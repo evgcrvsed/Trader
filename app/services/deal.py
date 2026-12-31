@@ -1,0 +1,44 @@
+from db.session import get_db
+from domain.deals import Trade, match
+from repositories.deal import DealRepository
+from schemas.deal import DealRead
+from steam.schemas import Deal
+
+
+class DealService:
+    """История покупок и продаж."""
+
+    def has_any(self, account_id: int) -> bool:
+        with get_db() as session:
+            return DealRepository(session).has_any(account_id)
+
+    def save(self, account_id: int, deals: list[Deal]) -> list[Deal]:
+        """Запоминает сделки и возвращает те, которых ещё не было."""
+        rows = [
+            {
+                'account_id': account_id,
+                'listing_id': deal.listing_id,
+                'is_sale': deal.is_sale,
+                'made_at': deal.made_at,
+                'money': deal.money,
+                'app_id': deal.app_id,
+                'name': deal.name,
+                **deal.look.model_dump(exclude={'details'}),
+            }
+            for deal in deals
+        ]
+        with get_db() as session:
+            added = DealRepository(session).save_new(rows)
+        return [deal for deal in deals if (deal.listing_id, deal.is_sale, deal.made_at) in added]
+
+    def get_trades(self) -> list[Trade]:
+        """Сделки целиком, сначала свежие."""
+        with get_db() as session:
+            events = DealRepository(session).get_events()
+        return sorted(match(events), key=lambda trade: trade.last.made_at, reverse=True)
+
+    def get_items(self, trades: list[Trade]) -> dict[int, DealRead]:
+        """Картинки и описания предметов: номер последнего события сделки -> предмет."""
+        with get_db() as session:
+            deals = DealRepository(session).get_by_ids([trade.last.id for trade in trades])
+            return {deal.id: DealRead.model_validate(deal) for deal in deals}

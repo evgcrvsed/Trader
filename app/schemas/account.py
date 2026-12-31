@@ -67,6 +67,7 @@ class AccountRead(BaseModel):
     auto_proxy: bool
     direct_fallback: bool
     is_trading: bool
+    old_deals_page: int | None
     cookies: str | None
     balance: int | None
     checked_at: datetime | None

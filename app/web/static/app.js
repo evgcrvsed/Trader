@@ -313,6 +313,9 @@ document.querySelectorAll('[data-confirmations]').forEach(watchConfirmations);
 document.querySelectorAll('[data-proxies]').forEach(watchProxies);
 document.querySelectorAll('[data-lots]').forEach(watchLots);
 document.querySelectorAll('[data-logs]').forEach(watchLogs);
+for (const select of document.querySelectorAll('[data-submit]')) {
+  select.addEventListener('change', () => select.form.requestSubmit());
+}
 for (const input of document.querySelectorAll('[data-timezone]')) {
   input.value = Intl.DateTimeFormat().resolvedOptions().timeZone;
 }

@@ -28,6 +28,9 @@ class Account(Base):
     # Нажат «Старт»: после перезапуска контейнера торговля продолжится сама
     is_trading: Mapped[bool] = mapped_column(server_default=false())
 
+    # С какой страницы догружать старые сделки. None — история загружена целиком
+    old_deals_page: Mapped[int | None] = mapped_column(server_default='2')
+
     # Последний успешный вход
     cookies: Mapped[str | None] = mapped_column(EncryptedText)
     balance: Mapped[int | None]

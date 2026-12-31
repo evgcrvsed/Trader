@@ -111,6 +111,32 @@ class Lot(SteamSchema):
         return self.status == self.WAITING
 
 
+class Deal(SteamSchema):
+    """Продажа или покупка из истории маркета."""
+
+    SALE: ClassVar = 3
+    PURCHASE: ClassVar = 4
+
+    listing_id: str = Field(validation_alias=AliasPath('listing', 'listingid'))
+    event: int = Field(validation_alias='event_type')
+    app_id: str = Field(validation_alias=AliasPath('description', 'appid'))
+    name: str = Field(validation_alias=AliasPath('description', 'market_hash_name'))
+    look: ItemLook = Field(validation_alias='description')
+    received: int = Field(0, validation_alias=AliasPath('purchase', 'received_amount'))
+    paid: int = Field(0, validation_alias=AliasPath('purchase', 'paid_amount'))
+    paid_fee: int = Field(0, validation_alias=AliasPath('purchase', 'paid_fee'))
+    made_at: datetime = Field(validation_alias='time_event')
+
+    @property
+    def is_sale(self) -> bool:
+        return self.event == self.SALE
+
+    @property
+    def money(self) -> int:
+        """Сколько получили или сколько заплатили вместе с комиссией."""
+        return self.received if self.is_sale else self.paid + self.paid_fee
+
+
 class BuyOrder(SteamSchema):
     """Своя заявка на покупку."""
 

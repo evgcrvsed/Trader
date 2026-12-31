@@ -12,6 +12,7 @@ WEB_DIR = Path(__file__).resolve().parent
 templates = Jinja2Templates(directory=WEB_DIR / 'templates')
 templates.env.filters['rub'] = format_rub
 templates.env.filters['local_time'] = lambda moment: moment.astimezone().strftime('%d.%m %H:%M')
+templates.env.filters['local_date'] = lambda moment: moment.astimezone().strftime('%d.%m.%Y')
 
 MESSAGES = {
     'missing': 'заполни это поле',

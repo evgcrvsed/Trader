@@ -1,0 +1,61 @@
+{% extends 'base.html' %}
+{% block title %}Сделки · Trader{% endblock %}
+{% macro event(event) %}<strong>{{ event.money | rub }}</strong><span class="hint">{{ event.made_at | local_date }}</span>{% endmacro %}
+{% block content %}
+<header class="top"><h1>Сделки</h1></header>
+
+<dl class="totals">
+  <div><dt>Получили за 30 дней</dt><dd>{{ month_income | rub }}</dd></div>
+  <div><dt>Заработали на перепродаже</dt><dd class="{{ 'plus' if profit > 0 else 'minus' if profit < 0 }}">{{ profit | rub }}</dd></div>
+  <div><dt>Куплено и ещё не продано</dt><dd>{{ held | rub }}</dd></div>
+</dl>
+{% if is_loading %}<p class="note">{% if since %}История загружена с {{ since | local_date }}.{% endif %} Более старые сделки бот догружает понемногу каждый круг, до этого прибыль посчитана не полностью.</p>{% endif %}
+
+<form class="filters" method="get" action="/deals">
+  <input type="search" name="q" value="{{ query }}" placeholder="Найти предмет" aria-label="Найти предмет">
+  <select name="kind" aria-label="Какие сделки" data-submit>
+    {% for value, label in kinds.items() %}<option value="{{ value }}" {{ 'selected' if value == kind }}>{{ label }}</option>{% endfor %}
+  </select>
+  <button class="button">Найти</button>
+</form>
+
+{% if trades %}
+<div class="card deals">
+  <table>
+    <thead><tr><th>Предмет</th><th>Купили за</th><th>Получили</th><th>Прибыль</th></tr></thead>
+    <tbody>
+      {% for trade in trades %}
+      {% set item = items[trade.last.id] %}
+      <tr>
+        <td>
+          <div class="item-cell">
+            {% if item.icon %}<img src="https://community.akamai.steamstatic.com/economy/image/{{ item.icon }}/96fx96f" alt="" width="48" height="48" loading="lazy">{% endif %}
+            <div>{{ item.title or item.name }}<span class="hint">{{ item.kind }}</span></div>
+          </div>
+        </td>
+        <td>{% if trade.purchase %}{{ event(trade.purchase) }}{% else %}<span class="muted">не покупали</span>{% endif %}</td>
+        <td>
+          {% if trade.sale %}{{ event(trade.sale) }}
+          {% elif on_sale.get((item.app_id, item.name)) %}<span class="muted">на продаже за {{ on_sale[(item.app_id, item.name)] | rub }}</span>
+          {% else %}<span class="muted">ещё не продан</span>{% endif %}
+        </td>
+        <td>
+          {% if trade.profit is not none %}
+          <strong class="{{ 'plus' if trade.profit > 0 else 'minus' if trade.profit < 0 }}">{{ '+' if trade.profit > 0 }}{{ trade.profit | rub }}</strong>
+          {% if trade.purchase.money %}<span class="hint">{{ '%+d' | format((trade.profit / trade.purchase.money * 100) | round | int) }}%</span>{% endif %}
+          {% else %}<span class="muted">—</span>{% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+<nav class="pager" aria-label="Страницы">
+  <span class="muted">Найдено: {{ count }}</span>
+  {% if newer %}<a class="button" href="{{ newer }}">Новее</a>{% endif %}
+  {% if older %}<a class="button" href="{{ older }}">Старше</a>{% endif %}
+</nav>
+{% else %}
+<p class="muted">{{ 'По этому запросу сделок нет.' if query or kind != 'all' else 'Сделок пока нет. Запусти торговлю, и бот загрузит историю из Steam.' }}</p>
+{% endif %}
+{% endblock %}

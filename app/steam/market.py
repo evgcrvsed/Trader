@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, Any
 
 from steam.exceptions import ApiException, InvalidCredentials, TooManyRequests
 from steam.models import SteamUrl
-from steam.schemas import BuyOrder, BuyOrderResult, InventoryItem, Lot, OrderBook, SellResult
+from steam.schemas import BuyOrder, BuyOrderResult, Deal, InventoryItem, Lot, OrderBook, SellResult
 from steam.utils import login_required
 
 if TYPE_CHECKING:
@@ -90,6 +90,23 @@ class SteamMarket:
     def cancel_lot(self, listing_id: str) -> None:
         if (code := self._change('CancelSellListing', listing_id)) != OK:
             raise ApiException(f'Steam не снял лот {listing_id}, код {code}')
+
+    # История
+
+    @login_required
+    def get_deals(self, page: int) -> list[Deal] | None:
+        """Продажи и покупки, новые сверху, до 50 на странице. None — страницы кончились."""
+        url, params = f'{MARKET_PAGE}history', {'p': page}
+        headers = {'x-valve-request-type': 'routeData'}
+        response = self.session.http.get(url, params=params, headers=headers, allow_redirects=False)
+        if self._is_sent_to_check(response):
+            response = self.session.http.get(url, params=params, headers=headers, allow_redirects=False)
+        self._check_status(response)
+
+        rows = self._find_query(response.text, 'history')['rgItems']
+        if not rows:
+            return None
+        return [Deal.model_validate(row) for row in rows if row['event_type'] in (Deal.SALE, Deal.PURCHASE)]
 
     # Свои заявки на покупку
 
@@ -187,12 +204,25 @@ class SteamMarket:
             raise ApiException(f'Steam ответил кодом {code}')
         return page
 
+    def _find_query(self, page: str, name: str) -> dict:
+        """Данные для страницы Steam шлёт построчно, в одной из строк лежат ответы на её запросы."""
+        for line in page.split('\n'):
+            if '"queryData"' not in line:
+                continue
+            for query in json.loads(json.loads(line)['queryData'])['queries']:
+                if query['queryKey'][0] == name and query['state'].get('data'):
+                    return self._check(query['state']['data'])
+        raise ApiException(f'Steam не прислал данные страницы ({name})')
+
     @staticmethod
-    def _read(response: Response) -> Any:
+    def _check_status(response: Response) -> None:
         if response.status_code == HTTPStatus.TOO_MANY_REQUESTS:
             raise TooManyRequests('Steam временно ограничил запросы к маркету (429)')
         if response.is_redirect or response.status_code == HTTPStatus.UNAUTHORIZED:
             raise InvalidCredentials('Вход больше не действует')
+
+    def _read(self, response: Response) -> Any:
+        self._check_status(response)
         try:
             return response.json()
         except ValueError:

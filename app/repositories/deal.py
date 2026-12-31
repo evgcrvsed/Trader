@@ -1,0 +1,29 @@
+from sqlalchemy import func, select
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.orm import Session
+
+from domain.deals import Event
+from models import Deal
+from repositories.base import BaseRepository
+
+
+class DealRepository(BaseRepository[Deal]):
+    def __init__(self, session: Session):
+        super().__init__(session, Deal)
+
+    def save_new(self, rows: list[dict]) -> set[tuple]:
+        """Добавляет сделки, которых ещё нет, и возвращает, какие добавились: (лот, продажа ли, когда)."""
+        if not rows:
+            return set()
+        stmt = insert(Deal).values(rows).on_conflict_do_nothing().returning(Deal.listing_id, Deal.is_sale, Deal.made_at)
+        return {tuple(row) for row in self.session.execute(stmt)}
+
+    def get_events(self) -> list[Event]:
+        columns = (Deal.id, Deal.account_id, Deal.app_id, Deal.name, Deal.is_sale, Deal.money, Deal.made_at)
+        return [Event(*row) for row in self.session.execute(select(*columns).order_by(Deal.made_at, Deal.id))]
+
+    def get_by_ids(self, ids: list[int]) -> list[Deal]:
+        return list(self.session.scalars(select(Deal).where(Deal.id.in_(ids))).all())
+
+    def has_any(self, account_id: int) -> bool:
+        return self.session.scalar(select(func.count()).where(Deal.account_id == account_id)) > 0

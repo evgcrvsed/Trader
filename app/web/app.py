@@ -8,7 +8,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from core.crypto import derive_key
 from services.trading import TradingManager
-from web import accounts, auth, logs, lots, proxies, settings
+from web import accounts, auth, deals, logs, lots, proxies, settings
 from web.render import WEB_DIR
 
 SESSION_LIFETIME = 30 * 24 * 60 * 60
@@ -44,7 +44,7 @@ def create_app(trading: TradingManager) -> FastAPI:
     app = FastAPI(title='Trader', docs_url=None, redoc_url=None, openapi_url=None)
     app.state.trading = trading
     app.mount('/static', StaticFiles(directory=WEB_DIR / 'static'), name='static')
-    for page in (auth, accounts, lots, proxies, settings, logs):
+    for page in (auth, accounts, lots, deals, proxies, settings, logs):
         app.include_router(page.router)
 
     app.middleware('http')(protect)

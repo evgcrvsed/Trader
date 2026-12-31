@@ -66,6 +66,10 @@ class AccountService:
         with get_db() as session:
             AccountRepository(session).get_by_id(account_id).is_trading = is_trading
 
+    def set_old_deals_page(self, account_id: int, page: int | None) -> None:
+        with get_db() as session:
+            AccountRepository(session).get_by_id(account_id).old_deals_page = page
+
     def set_proxy(self, account_id: int, proxy_id: int) -> None:
         with get_db() as session:
             AccountRepository(session).get_by_id(account_id).proxy_id = proxy_id
