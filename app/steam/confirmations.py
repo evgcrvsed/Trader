@@ -4,23 +4,25 @@ import enum
 import json
 import time
 from http import HTTPStatus
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
 
 from bs4 import BeautifulSoup
 
-from steampy import guard
-from steampy.exceptions import ConfirmationExpected
-from steampy.login import InvalidCredentials
+from steam import guard
+from steam.exceptions import ConfirmationExpected, InvalidCredentials
+from steam.models import ConfirmationType
 
 if TYPE_CHECKING:
     import requests
 
+    from steam.session import SteamSession
 
-class Confirmation:
-    def __init__(self, data_confid, nonce, creator_id) -> None:
-        self.data_confid = data_confid
-        self.nonce = nonce
-        self.creator_id = creator_id
+
+class Confirmation(NamedTuple):
+    data_confid: str
+    nonce: str
+    creator_id: str
+    type: int | None
 
 
 class Tag(enum.Enum):
@@ -31,21 +33,34 @@ class Tag(enum.Enum):
 
 
 class ConfirmationExecutor:
+    """Мобильные подтверждения Steam Guard."""
+
     CONF_URL = 'https://steamcommunity.com/mobileconf'
 
-    def __init__(self, identity_secret: str, my_steam_id: str, session: requests.Session) -> None:
-        self._my_steam_id = my_steam_id
-        self._identity_secret = identity_secret
-        self._session = session
+    def __init__(self, session: SteamSession) -> None:
+        self.session = session
 
-    def send_trade_allow_request(self, trade_offer_id: str) -> dict:
-        confirmations = self._get_confirmations()
-        confirmation = self._select_trade_offer_confirmation(confirmations, trade_offer_id)
-        return self._send_confirmation(confirmation)
+    def confirm_market_listings(self) -> int:
+        """Подтверждает все ожидающие лоты на продажу. Обмены и смену данных аккаунта не трогает."""
+        listings = [conf for conf in self._get_confirmations() if conf.type == ConfirmationType.MARKET_LISTING]
+        for confirmation in listings:
+            self._send_confirmation(confirmation)
+        return len(listings)
 
     def confirm_sell_listing(self, asset_id: str) -> dict:
         confirmations = self._get_confirmations()
         confirmation = self._select_sell_listing_confirmation(confirmations, asset_id)
+        return self._send_confirmation(confirmation)
+
+    def confirm_buy_order(self, confirmation_id: str) -> dict:
+        for confirmation in self._get_confirmations():
+            if confirmation.creator_id == confirmation_id:
+                self._send_confirmation(confirmation)
+        return {'success': True, 'message': 'All pending confirmations have been accepted.'}
+
+    def send_trade_allow_request(self, trade_offer_id: str) -> dict:
+        confirmations = self._get_confirmations()
+        confirmation = self._select_trade_offer_confirmation(confirmations, trade_offer_id)
         return self._send_confirmation(confirmation)
 
     def _send_confirmation(self, confirmation: Confirmation) -> dict:
@@ -55,29 +70,24 @@ class ConfirmationExecutor:
         params['cid'] = confirmation.data_confid
         params['ck'] = confirmation.nonce
         headers = {'X-Requested-With': 'XMLHttpRequest'}
-        return self._session.get(f'{self.CONF_URL}/ajaxop', params=params, headers=headers).json()
+        return self.session.http.get(f'{self.CONF_URL}/ajaxop', params=params, headers=headers).json()
 
     def _get_confirmations(self) -> list[Confirmation]:
-        confirmations = []
-        for i in range(5):
+        for _ in range(5):
             confirmations_page = self._fetch_confirmations_page()
-            if confirmations_page.status_code == 200:
+            if confirmations_page.status_code == HTTPStatus.OK:
                 confirmations_json = json.loads(confirmations_page.text)
-                for conf in confirmations_json['conf']:
-                    data_confid = conf['id']
-                    nonce = conf['nonce']
-                    creator_id = conf['creator_id']
-                    confirmations.append(Confirmation(data_confid, nonce, creator_id))
-                return confirmations
+                return [
+                    Confirmation(conf['id'], conf['nonce'], conf['creator_id'], conf.get('type'))
+                    for conf in confirmations_json['conf']
+                ]
             time.sleep(1)
-        else:
-            raise ConfirmationExpected
+        raise ConfirmationExpected('Steam не отдал список подтверждений')
 
     def _fetch_confirmations_page(self) -> requests.Response:
-        tag = Tag.CONF.value
-        params = self._create_confirmation_params(tag)
+        params = self._create_confirmation_params(Tag.CONF.value)
         headers = {'X-Requested-With': 'com.valvesoftware.android.steam.community'}
-        response = self._session.get(f'{self.CONF_URL}/getlist', params=params, headers=headers)
+        response = self.session.http.get(f'{self.CONF_URL}/getlist', params=params, headers=headers)
         if 'Steam Guard Mobile Authenticator is providing incorrect Steam Guard codes.' in response.text:
             raise InvalidCredentials('Invalid Steam Guard file')
         return response
@@ -85,16 +95,18 @@ class ConfirmationExecutor:
     def _fetch_confirmation_details_page(self, confirmation: Confirmation) -> str:
         tag = f'details{confirmation.data_confid}'
         params = self._create_confirmation_params(tag)
-        response = self._session.get(f'{self.CONF_URL}/details/{confirmation.data_confid}', params=params)
+        response = self.session.http.get(f'{self.CONF_URL}/details/{confirmation.data_confid}', params=params)
         return response.json()['html']
 
     def _create_confirmation_params(self, tag_string: str) -> dict:
+        steam_id = self.session.guard['steamid']
         timestamp = int(time.time())
-        confirmation_key = guard.generate_confirmation_key(self._identity_secret, tag_string, timestamp)
-        android_id = guard.generate_device_id(self._my_steam_id)
+        confirmation_key = guard.generate_confirmation_key(
+            self.session.guard['identity_secret'], tag_string, timestamp,
+        )
         return {
-            'p': android_id,
-            'a': self._my_steam_id,
+            'p': guard.generate_device_id(steam_id),
+            'a': steam_id,
             'k': confirmation_key,
             't': timestamp,
             'm': 'android',
@@ -107,7 +119,7 @@ class ConfirmationExecutor:
             confirmation_id = self._get_confirmation_trade_offer_id(confirmation_details_page)
             if confirmation_id == trade_offer_id:
                 return confirmation
-        raise ConfirmationExpected
+        raise ConfirmationExpected(f'нет подтверждения для обмена {trade_offer_id}')
 
     def _select_sell_listing_confirmation(self, confirmations: list[Confirmation], asset_id: str) -> Confirmation:
         for confirmation in confirmations:
@@ -115,7 +127,7 @@ class ConfirmationExecutor:
             confirmation_id = self._get_confirmation_sell_listing_id(confirmation_details_page)
             if confirmation_id == asset_id:
                 return confirmation
-        raise ConfirmationExpected
+        raise ConfirmationExpected(f'нет подтверждения для лота с предметом {asset_id}')
 
     @staticmethod
     def _get_confirmation_sell_listing_id(confirmation_details_page: str) -> str:

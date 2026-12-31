@@ -1,26 +1,80 @@
-## Quick start
+# Trader
 
-```commandline
-git clone https://github.com/evgcrvsed/Trader.git
+Бот для торговли на маркете Steam: держит заявки на покупку предметов с большим спредом, продаёт то, что купил, и собирает предметы новых игр.
+
+## Запуск
+
+Нужны [git](https://git-scm.com/download/win) и [Docker Desktop](https://www.docker.com/products/docker-desktop/).
+
+1. Запусти `start.bat`. Он скачает или обновит проект с GitHub, поднимет базу и бота и покажет логи.
+2. При первом запуске откроется файл `.env`: впиши данные аккаунта, сохрани и нажми любую клавишу в окне скрипта.
+
+`start.bat` можно положить отдельно, в любую папку: проект скачается рядом, в папку `Trader`.
+
+**При каждом старте бот снимает с маркета все лоты и заявки и выставляет их заново.** Отключается строкой `CANCEL_ALL_ON_START=false` в `.env`.
+
+После сбоя бот ждёт 30 минут и поднимается сам. После перезагрузки компьютера сам не стартует, нужен `start.bat`.
+
+## Команды
+
+Выполняются в папке проекта.
+
+| Что сделать | Команда |
+| --- | --- |
+| Остановить | `docker compose stop` |
+| Смотреть логи | `docker compose logs -f bot` |
+| Поставить собранную игру в очередь снайпера | `docker compose run --rm bot snipe 590830` |
+| Собрать игру заново | `docker compose run --rm bot reparse 590830` |
+| Перенести старые `app/data/*.json` и `database.db` в базу | `docker compose run --rm bot import-old` |
+
+Логи пишутся и в файл `app/data/app.log`. Подробные включает `LOG_LEVEL=DEBUG` в `.env`. Остальные настройки описаны в `.env.example`.
+
+## База
+
+PostgreSQL доступен с этого компьютера на `localhost:5433`, логин и пароль лежат в `.env`. Цены в копейках.
+
+| Таблица | Что в ней |
+| --- | --- |
+| `sniper_items` | очередь снайпера, последние цены и наши заявки; `in_trash` — предмет не подошёл |
+| `parsed_games`, `parsed_items` | собранные игры и ссылки на их предметы |
+| `ignored_items` | предметы, которые продавец больше не выставляет |
+
+## Как устроено
+
+Точка входа одна: `app/main.py`. Она собирает всё вместе и по кругу запускает ботов.
+
+```
+app/
+├── main.py         точка входа
+├── bots/           сценарии: продавец, снайпер, сборщик, уборщик
+├── domain/         правила торговли и расчёт цен, без сети и базы
+├── steam/          клиент Steam: вход, маркет, подтверждения, обмены
+├── services/       операции с хранилищем, вход в аккаунт
+├── repositories/   запросы к базе
+├── models/         таблицы (SQLAlchemy)
+├── schemas/        проверка данных (pydantic)
+├── core/           настройки и логи
+└── legacy/         команды ASF, которые ещё не переписаны на прямые запросы
 ```
 
-```commandline
-python -m venv venv
-```
+Пороги, по которым снайпер отбирает предметы, — в `domain/rules.py`, их значения — в `core/config.py`.
 
-```commandline
-venv\Scripts\activate
-```
+## Планы
 
-```commandline
+Заготовки лежат в `app/bots/`, в каждой записана идея и что для неё нужно:
+
+- `holder.py` — покупать забытые предметы и держать их на продаже месяцами;
+- `scanner.py` — обходить все игры по очереди и самому находить, что закупать;
+- `couriers.py` — искать курьеров Dota 2, у которых гем внутри дороже лота.
+
+Команды из `app/legacy/asf.py` предстоит переписать на прямые запросы, после этого файл удаляется.
+
+## Запуск без контейнера
+
+```
 pip install -r requirements.txt
+docker compose up -d db
+python app/main.py
 ```
 
-Создай файл app/.env
-```commandline
-STEAM_LOGIN='login'
-STEAM_PASSWORD='passw'
-STEAM_SHARED_SECRET='secret'
-STEAM_IDENTITY_SECRET='secret'
-STEAM_STEAM_ID=123
-```
+Папка `app/steam` выросла из библиотеки [steampy](https://github.com/bukson/steampy) (MIT).

@@ -1,29 +1,35 @@
+from __future__ import annotations
+
 from enum import IntEnum
 from typing import NamedTuple
 
 
-class PredefinedOptions(NamedTuple):
+class Game(NamedTuple):
     app_id: str
     context_id: str
+    title: str
 
 
 class GameOptions:
-    STEAM = PredefinedOptions('753', '6')
-    DOTA2 = PredefinedOptions('570', '2')
-    CS = PredefinedOptions('730', '2')
-    TF2 = PredefinedOptions('440', '2')
-    PUBG = PredefinedOptions('578080', '2')
-    RUST = PredefinedOptions('252490', '2')
-    DST = PredefinedOptions('322330', '1')
-    SBOX = PredefinedOptions('590830', '2')
+    STEAM = Game('753', '6', 'Steam')
+    DOTA2 = Game('570', '2', 'Dota 2')
+    CS = Game('730', '2', 'CS')
+    TF2 = Game('440', '2', 'TF2')
+    PUBG = Game('578080', '2', 'PUBG')
+    RUST = Game('252490', '2', 'Rust')
+    DST = Game('322330', '1', "Don't Starve Together")
+    SBOX = Game('590830', '2', 's&box')
 
-    def __init__(self, app_id: str, context_id: str) -> None:
-        self.app_id = app_id
-        self.context_id = context_id
+    @classmethod
+    def by_app_id(cls, app_id: str) -> Game:
+        for game in vars(cls).values():
+            if isinstance(game, Game) and game.app_id == app_id:
+                return game
+        raise ValueError(f'Неизвестная игра {app_id}: добавь её в GameOptions (steam/models.py)')
 
 
 class Asset:
-    def __init__(self, asset_id: str, game: GameOptions, amount: int = 1) -> None:
+    def __init__(self, asset_id: str, game: Game, amount: int = 1) -> None:
         self.asset_id = asset_id
         self.game = game
         self.amount = amount
@@ -99,6 +105,11 @@ class TradeOfferState(IntEnum):
     ConfirmationNeed = 9
     CanceledBySecondaryFactor = 10
     StateInEscrow = 11
+
+
+class ConfirmationType(IntEnum):
+    TRADE = 2
+    MARKET_LISTING = 3
 
 
 class SteamUrl:

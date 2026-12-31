@@ -1,9 +1,21 @@
-from sqlalchemy.orm import sessionmaker, Session
-from .engine import engine
-from typing import Generator
+from collections.abc import Generator
 from contextlib import contextmanager
 
-SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session, sessionmaker
+
+from core.config import DatabaseSettings
+from models import Base
+
+SessionLocal = sessionmaker(autoflush=False)
+
+
+def init_db(settings: DatabaseSettings) -> None:
+    """Подключается к PostgreSQL и создаёт недостающие таблицы."""
+    engine = create_engine(settings.url, pool_pre_ping=True)
+    Base.metadata.create_all(engine)
+    SessionLocal.configure(bind=engine)
+
 
 @contextmanager
 def get_db() -> Generator[Session, None, None]:

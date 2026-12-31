@@ -1,0 +1,8 @@
+# В образ попадает только то, что разрешено явно
+*
+!requirements.txt
+!app
+app/data
+app/.env
+app/*.log
+**/__pycache__

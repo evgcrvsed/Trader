@@ -1,68 +1,134 @@
-from bots.canceler_lots_bot import CancelerBot
-from core.config import steam_settings
+"""Единственная точка входа в проект.
+
+python main.py                  запустить бота
+python main.py import-old       перенести старые data/*.json и database.db в PostgreSQL
+python main.py snipe 590830     поставить собранную игру в очередь снайпера
+python main.py reparse 590830   собрать игру заново на следующем проходе
+"""
+
+import argparse
+import logging
+import sys
 import time
 
-from bots.inventory_seller import MarketBot
-from bots.game_parser import ParserBot
+from requests.exceptions import ConnectionError
+from sqlalchemy.exc import OperationalError
+
+from bots.canceler import CancelerBot
+from bots.parser import ParserBot
+from bots.seller import SellerBot
 from bots.sniper import SniperBot
-
-from requests.exceptions import SSLError, ConnectionError
-
-from services.Steam import Steam
-from services.ASF import ASF
-from services.logger import CustomLogger
-
+from core.config import DATA_DIR, ConfigError, Settings, load_settings
+from core.logger import setup_logging
+from db.session import init_db
+from domain.pricing import format_rub
+from schemas.sniper_item import SniperItemCreate
 from services.ignored_item import IgnoredItemService
-from models.base import Base
-from db.engine import engine
+from services.legacy_import import import_old_storage
+from services.parsed_game import ParsedGameService
+from services.sniper_item import SniperItemService
+from services.steam_auth import SteamAuthService
+from steam.client import SteamClient
 
-from schemas.ignored_item import IgnoredItemCreate
+LOOP_PAUSE = 30
+CRASH_PAUSE = 30 * 60
 
-from db.session import get_db
+log = logging.getLogger('Бот')
 
-logger = CustomLogger()
 
-def main():
-    steam = Steam(
-        username=steam_settings.STEAM_LOGIN,
-        password=steam_settings.STEAM_PASSWORD,
-        steamid=steam_settings.STEAM_STEAM_ID,
-        shared_secret=steam_settings.STEAM_SHARED_SECRET,
-        identity_secret=steam_settings.STEAM_IDENTITY_SECRET,
+def run_bot(settings: Settings) -> None:
+    """Входит в Steam и по кругу запускает продавца, снайпера и сборщика."""
+    account = settings.steam
+    steam = SteamClient(
+        username=account.login,
+        password=account.password,
+        steam_guard={
+            'steamid': str(account.steam_id),
+            'shared_secret': account.shared_secret,
+            'identity_secret': account.identity_secret,
+        },
     )
-    steam_balance = steam.auth(new=False)
-    # print(steam_balance)
+    wallet = SteamAuthService(steam, DATA_DIR / f'session_{account.login}.json').connect()
+    log.info('Вошёл в Steam, баланс %s', format_rub(wallet.balance))
 
-    Base.metadata.create_all(bind=engine)
+    bots = [
+        SellerBot(steam, wallet, IgnoredItemService(), settings.seller),
+        SniperBot(steam, SniperItemService(), settings.sniper),
+        ParserBot(steam, ParsedGameService(), settings.parser),
+    ]
 
-    ignored_item_service = IgnoredItemService()
-    # ignored_item_service.create(IgnoredItemCreate(market_hash_name='123'))
-    # print(ignored_item_service.get_by_market_hash_name(market_hash_name='123'))
-
-    asf = ASF()
-
-    sniper = SniperBot(steam=steam, asf=asf)
-    market = MarketBot(steam=steam, asf=asf, ignored_item_service=ignored_item_service)
-    parser = ParserBot(steam=steam, asf=asf, game_for_parsing=590830, count_of_pages=11)
-    canceler = CancelerBot(steam=steam, asf=asf)
-    canceler.process()
-    # return
+    if settings.app.cancel_all_on_start:
+        CancelerBot(steam).process()
 
     while True:
         try:
-            for bot in [market, sniper, parser]:
+            for bot in bots:
                 bot.process()
-        except SSLError:
-            logger.exception("SSLError")
-        except ConnectionError:
-            logger.exception("ConnectionError")
+        except ConnectionError as error:
+            log.warning('Пропала связь со Steam (%s), повторю через %d с', type(error).__name__, LOOP_PAUSE)
+        time.sleep(LOOP_PAUSE)
 
-        time.sleep(30)
-        # break
 
-if __name__ == "__main__":
+def snipe(game_id: str) -> None:
+    urls = ParsedGameService().get_urls(game_id)
+    if not urls:
+        log.error('Игра %s ещё не собрана', game_id)
+        return
     try:
-        main()
-    except Exception as e:
-        logger.exception("КРАШНУЛСЯ В ЦИКЛЕ!")
-        time.sleep(30 * 60)
+        items = [SniperItemCreate.from_url(url) for url in urls]
+    except ValueError as error:
+        log.error('%s', error)
+        return
+    added = SniperItemService().add(items)
+    log.info('Игра %s: в очередь снайпера добавлено %d, уже были %d', game_id, added, len(urls) - added)
+
+
+def reparse(game_id: str) -> None:
+    if ParsedGameService().forget(game_id):
+        log.info('Игра %s: ссылки удалены, сборщик пройдёт её заново', game_id)
+    else:
+        log.error('Игра %s и так не собрана', game_id)
+
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description='Бот для торговли на маркете Steam. Без команды запускает торговлю.')
+    commands = parser.add_subparsers(dest='command', metavar='команда')
+    commands.add_parser('import-old', help='перенести старые data/*.json и database.db в PostgreSQL')
+    commands.add_parser('snipe', help='поставить собранную игру в очередь снайпера').add_argument('game_id')
+    commands.add_parser('reparse', help='собрать игру заново на следующем проходе').add_argument('game_id')
+    return parser.parse_args()
+
+
+def main() -> None:
+    args = parse_args()
+
+    try:
+        settings = load_settings()
+    except ConfigError as error:
+        print(error, file=sys.stderr)
+        return  # код 0: Docker не станет перезапускать, без правки .env это бесполезно
+
+    setup_logging(settings.app.log_level)
+    try:
+        init_db(settings.database)
+    except OperationalError as error:
+        log.error('Нет связи с PostgreSQL: %s', error.orig)
+        sys.exit(1)
+
+    if args.command == 'import-old':
+        import_old_storage(DATA_DIR)
+    elif args.command == 'snipe':
+        snipe(args.game_id)
+    elif args.command == 'reparse':
+        reparse(args.game_id)
+    else:
+        try:
+            run_bot(settings)
+        except Exception:
+            log.exception('Бот упал, пауза 30 минут')
+            time.sleep(CRASH_PAUSE)
+            sys.exit(1)
+
+
+if __name__ == '__main__':
+    main()

@@ -1,3 +1,4 @@
+# Команды ASF, которые ещё не переписаны на прямые запросы. Бот этим файлом не пользуется.
 import os
 import json
 import time
@@ -8,7 +9,7 @@ from pprint import pprint
 
 from urllib3 import HTTPConnectionPool
 
-from steampy.models import Asset, GameOptions
+from steam.models import Asset, GameOptions
 class ASF:
     def __init__(self):
         self.url = 'http://localhost:1242/Api/Command'
@@ -213,7 +214,7 @@ class ASF:
             requests.post(self.url, headers=self.headers, json=self.data).json()
             time.sleep(random.randint(5, 10))
             cart_len += 1
-            # addcartgift eevgeniy4 sub/68915 botnick
+            # addcartgift main_bot sub/68915 botnick
             if cart_len >= 15:
                 self.data['Command'] = f'purchase {main_bot}'
                 req = requests.post(self.url, headers=self.headers, json=self.data).json()
@@ -233,13 +234,6 @@ class ASF:
             # self.data['Command'] = f'purchase {main_bot}'
             # req = requests.post(self.url, headers=self.headers, json=self.data).json()
             # pprint(req['Result'])
-
-    def auto_confirm(self, bot_name: str):
-        self.data['Command'] = f'2faok {bot_name}'
-        try:
-            requests.post(self.url, headers=self.headers, json=self.data)
-        except Exception as ex:
-            pass
 
     def make_review(self, bot_name: str, game_id: int, review: str):
         self.data['Command'] = f'PUBLISHRECOMMENT {bot_name} +{game_id} {review}'

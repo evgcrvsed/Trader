@@ -6,10 +6,10 @@ from typing import TYPE_CHECKING
 
 from rsa import PublicKey, encrypt
 
-from steampy import guard
-from steampy.exceptions import ApiException, CaptchaRequired, InvalidCredentials
-from steampy.models import SteamUrl
-from steampy.utils import create_cookie
+from steam import guard
+from steam.exceptions import ApiException, CaptchaRequired, InvalidCredentials
+from steam.models import SteamUrl
+from steam.utils import create_cookie
 
 if TYPE_CHECKING:
     from requests import Response, Session
@@ -41,7 +41,6 @@ class LoginExecutor:
         self._check_for_captcha(login_response)
         self._update_steam_guard(login_response)
         finalized_response = self._finalize_login()
-        print(finalized_response.text)
         self._perform_redirects(finalized_response.json())
         self.set_sessionid_cookies()
         return self.session
