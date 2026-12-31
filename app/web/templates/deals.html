@@ -35,13 +35,13 @@
             <div><a href="{{ market_url(item.app_id, item.name) }}" target="_blank" rel="noopener">{{ item.title or item.name }}</a><span class="hint">{{ item.kind }}</span></div>
           </div>
         </td>
-        <td data-tip="{{ tip }}">{% if trade.purchase %}{{ event(trade.purchase) }}{% else %}<span class="muted">-</span>{% endif %}</td>
-        <td data-tip="{{ tip }}">
+        <td data-label="Купили за" data-tip="{{ tip }}">{% if trade.purchase %}{{ event(trade.purchase) }}{% else %}<span class="muted">-</span>{% endif %}</td>
+        <td data-label="Получили" data-tip="{{ tip }}">
           {% if trade.sale %}{{ event(trade.sale) }}
           {% elif trade.lot %}<span class="muted">получим {{ trade.lot.seller_price | rub }}</span><span class="hint">на продаже за {{ trade.lot.price | rub }}</span>
           {% else %}<span class="muted">ещё не продан</span>{% endif %}
         </td>
-        <td data-tip="{{ tip }}">
+        <td data-label="Прибыль" data-tip="{{ tip }}">
           {% set profit = trade.profit if trade.sale else trade.expected_profit %}
           {% if profit is not none %}
           <strong class="{{ 'plus' if profit > 0 else 'minus' if profit < 0 }} {{ 'expected' if trade.lot }}">{{ '+' if profit > 0 }}{{ profit | rub }}</strong>

@@ -21,8 +21,8 @@
             <div><a href="{{ market_url(item.app_id, item.market_hash_name) }}" target="_blank" rel="noopener">{{ item.title or item.market_hash_name }}</a><span class="hint">{{ item.kind }}</span></div>
           </div>
         </td>
-        <td>{{ item.price | rub if item.price else '-' }}</td>
-        <td>{{ item.until | local_time }}</td>
+        <td data-label="Цена">{{ item.price | rub if item.price else '-' }}</td>
+        <td data-label="Проверю снова">{{ item.until | local_time }}</td>
         <td><form method="post" action="/ignored/{{ item.id }}/delete"><button class="button">Убрать</button></form></td>
       </tr>
       {% endfor %}
