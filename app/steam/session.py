@@ -21,7 +21,6 @@ class HttpSession(requests.Session):
     """Соблюдает лимит запросов к маркету и не ждёт ответа вечно, если Steam или прокси замолчали."""
 
     TIMEOUT = 30
-    ATTEMPTS = 4
     MARKET_URL = f'{SteamUrl.COMMUNITY_URL}/market'
 
     def __init__(self, limiter: RateLimiter | None = None) -> None:
@@ -34,15 +33,11 @@ class HttpSession(requests.Session):
         if not url.startswith(self.MARKET_URL):
             return super().request(method, url, *args, **kwargs)
 
-        for _ in range(self.ATTEMPTS):
-            self.limiter.wait()
-            response = super().request(method, url, *args, **kwargs)
-            if response.status_code != HTTPStatus.TOO_MANY_REQUESTS:
-                break
+        self.limiter.wait()
+        response = super().request(method, url, *args, **kwargs)
+        if response.status_code == HTTPStatus.TOO_MANY_REQUESTS:  # сам не повторяю: паузу выдержит следующий запрос
             self.limiter.punish()
             log.warning('Steam просит не частить (429), молчу %d мин', self.limiter.PENALTY / 60)
-            if method != 'GET':  # продажу и заявки сам не повторяем: за время паузы цена устареет
-                break
         return response
 
 

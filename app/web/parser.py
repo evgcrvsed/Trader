@@ -23,7 +23,7 @@ DEMANDS = {
     'warm': ('Горячие и средние', (Demand.HOT, Demand.WARM)),
     'hot': ('Только горячие', (Demand.HOT,)),
 }
-MARGINS = {-1000: 'Все предметы', 0: 'Выгодные', 20: 'Выгода от 20%', 40: 'Выгода от 40%', 100: 'Выгода от 100%'}
+MARGINS = {20: 'Выгода от 20%', 40: 'Выгода от 40%', 70: 'Выгода от 70%', 100: 'Выгода от 100%'}  # меньше не окупает возни
 
 router = APIRouter()
 
@@ -67,7 +67,7 @@ def load_games(service: MarketItemService) -> list[dict]:
 
 @router.get('/parser')
 def parser_page(
-    request: Request, game: str = '', q: str = '', sort: str = 'low_margin', demand: str = 'warm', margin: int = 0, safe: str = '1',
+    request: Request, game: str = '', q: str = '', sort: str = 'low_margin', demand: str = 'warm', margin: int = min(MARGINS), safe: str = '1',
     page: int = 1,
 ):
     service = MarketItemService()
@@ -76,11 +76,11 @@ def parser_page(
     minimum = service.get_market_minimum()
     wallet = WalletInfo(currency=Currency.RUB, market_minimum=minimum // 3)
 
-    flips = [estimate(item, wallet) for item in service.get_priced(app_id) if item.sell_order > get_junk_price(minimum)]
+    priced = [item for item in service.get_priced(app_id) if item.sell_order > get_junk_price(minimum)]
+    flips = [flip for item in priced if (flip := estimate(item, wallet)).margin >= max(margin, min(MARGINS))]
     found = [
         flip for flip in flips
         if q.strip().lower() in f'{flip.item.title} {flip.item.name} {flip.item.kind}'.lower()
-        and flip.margin > margin
         and flip.demand in DEMANDS.get(demand, DEMANDS['any'])[1]
         and (safe != '1' or flip.is_reliable)
     ]
@@ -89,9 +89,9 @@ def parser_page(
     return render(
         request, 'parser.html', page='parser',
         games=games, app_id=app_id, explain=explain,
+        is_collected=any(row['game'].app_id == app_id and row['game'].parsed_at for row in games),
         flips=found[(page - 1) * PAGE_SIZE:page * PAGE_SIZE],
-        count=len(found), priced=len(flips), profitable=sum(flip.profit > 0 for flip in flips if flip.item.sold),
-        reliable=sum(flip.is_reliable for flip in flips),
+        count=len(found), priced=len(priced), profitable=sum(bool(flip.item.sold) for flip in flips),
         sorts={value: label for value, (label, _) in SORTS.items()}, sort=sort,
         demands={value: label for value, (label, _) in DEMANDS.items()}, demand=demand,
         margins=MARGINS, margin=margin, safe=safe, query=q,

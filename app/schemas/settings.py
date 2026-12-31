@@ -28,10 +28,11 @@ class SniperSettings(BaseModel):
 
 class ParserSettings(BaseModel):
     is_on: bool = True
-    games: list[str] = [  # по очереди, от маленьких к большим
-        game.app_id for game in (GameOptions.DST, GameOptions.RUST, GameOptions.CS, GameOptions.DOTA2)
+    games: list[str] = [  # по очереди
+        game.app_id for game in (GameOptions.DST, GameOptions.TF2, GameOptions.RUST, GameOptions.CS, GameOptions.DOTA2)
     ]
     max_price: PositiveInt = 200_000
+    max_items: PositiveInt = 2_000  # из каждой игры, начиная с самых ходовых
 
 
 class TradeSettings(BaseModel):

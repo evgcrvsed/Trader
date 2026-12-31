@@ -28,7 +28,7 @@
     {% for value, label in sorts.items() %}<option value="{{ value }}" {{ 'selected' if value == sort }}>{{ label }}</option>{% endfor %}
   </select>
 </form>
-<p class="muted counts">Стоящих предметов с ценой: {{ priced }}, на перепродаже можно заработать на {{ profitable }}, даже при просадке — на {{ reliable }}. Показано: {{ count }}.</p>
+<p class="muted counts">Предметов с ценой: {{ priced }}, с такой выгодой: {{ profitable }}, показано: {{ count }}.</p>
 {% endif %}
 
 {% if flips %}
@@ -68,7 +68,7 @@
 <nav class="pager" aria-label="Страницы">
   {% if newer %}<a class="button" href="{{ newer }}">Назад</a>{% endif %}
   {% if older %}<a class="button" href="{{ older }}">Дальше</a>{% endif %}
-  <form method="post" action="/parser/{{ app_id }}/restart"><button class="button">Обновить цены</button></form>
+  {% if is_collected %}<form method="post" action="/parser/{{ app_id }}/restart"><button class="button">Обновить цены</button></form>{% endif %}
 </nav>
 {% elif app_id %}
 <p class="muted">Пока нечего показать: парсер ещё собирает эту игру или под фильтр ничего не подошло.</p>

@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 from http import HTTPStatus
 from typing import TYPE_CHECKING, Any
+from urllib.parse import quote
 
 from steam.exceptions import ApiException, InvalidCredentials, TooManyRequests
 from steam.models import SteamUrl
@@ -58,6 +59,15 @@ class SteamMarket:
         self._check_currency(history.currency)
         return history
 
+    @login_required
+    def get_item(self, app_id: str, name: str) -> tuple[OrderBook, PriceHistory]:
+        """Стакан и продажи со страницы предмета: один запрос вместо двух."""
+        page = self._load_page(f'{MARKET_PAGE}listings/{app_id}/{quote(name, safe="")}')
+        book = OrderBook.model_validate(self._find_query(page, 'market', 'orderbook', int(app_id), name))
+        history = PriceHistory.model_validate(self._find_query(page, 'market', 'pricehistory', int(app_id), name))
+        self._check_currency(book.currency)
+        return book, history
+
     def _check_currency(self, currency: int) -> None:
         """Ошибки не будет: гостю Steam молча отвечает в другой валюте."""
         if self.currency and currency != self.currency:
@@ -66,16 +76,16 @@ class SteamMarket:
     # Поиск
 
     @login_required
-    def search(self, app_id: str, start: int, max_price: int) -> SearchPage:
-        """Предметы игры, у которых самый дешёвый лот стоит не дороже max_price. Сначала дорогие, по 30 за раз."""
-        filters = {
+    def search(self, app_id: str, start: int, max_price: int, filters: dict[str, list[str]]) -> SearchPage:
+        """Предметы игры, у которых самый дешёвый лот стоит не дороже max_price. Сначала ходовые, по 30 за раз."""
+        query = {
             'appid': int(app_id),
             'start': start,
-            'sort': 3,  # по цене
-            'direction': 2,  # по убыванию
+            'sort': 5,  # по популярности
+            'filters': filters,
             'price': {'unMin': 0, 'unMax': max_price, 'eCurrency': self.currency},  # нижнюю границу Steam не соблюдает
         }
-        return SearchPage.model_validate(self._check(self._query(ACTIONS, 'Search', filters)))
+        return SearchPage.model_validate(self._check(self._query(ACTIONS, 'Search', query)))
 
     # Свои лоты
 
@@ -118,14 +128,7 @@ class SteamMarket:
     @login_required
     def get_deals(self, page: int) -> list[Deal] | None:
         """Продажи и покупки, новые сверху, до 50 на странице. None — страницы кончились."""
-        url, params = f'{MARKET_PAGE}history', {'p': page}
-        headers = {'x-valve-request-type': 'routeData'}
-        response = self.session.http.get(url, params=params, headers=headers, allow_redirects=False)
-        if self._is_sent_to_check(response):
-            response = self.session.http.get(url, params=params, headers=headers, allow_redirects=False)
-        self._check_status(response)
-
-        rows = self._find_query(response.text, 'history')['rgItems']
+        rows = self._check(self._find_query(self._load_page(f'{MARKET_PAGE}history', p=page), 'history'))['rgItems']
         if not rows:
             return None
         return [Deal.model_validate(row) for row in rows if row['event_type'] in (Deal.SALE, Deal.PURCHASE)]
@@ -226,15 +229,27 @@ class SteamMarket:
             raise ApiException(f'Steam ответил кодом {code}')
         return page
 
-    def _find_query(self, page: str, name: str) -> dict:
-        """Данные для страницы Steam шлёт построчно, в одной из строк лежат ответы на её запросы."""
+    def _load_page(self, url: str, **params: Any) -> str:
+        """Страница сайта без вёрстки: только данные, которые на ней показаны."""
+        headers = {'x-valve-request-type': 'routeData'}
+        response = self.session.http.get(url, params=params, headers=headers, allow_redirects=False)
+        if self._is_sent_to_check(response):
+            response = self.session.http.get(url, params=params, headers=headers, allow_redirects=False)
+        if '/market/listings/' in response.headers.get('Location', ''):
+            raise ApiException('Steam перевёл на страницу другого предмета')
+        self._check_status(response)
+        return response.text
+
+    @staticmethod
+    def _find_query(page: str, *key: Any) -> dict:
+        """Данные страницы Steam шлёт построчно, в одной из строк лежат ответы на её запросы."""
         for line in page.split('\n'):
             if '"queryData"' not in line:
                 continue
             for query in json.loads(json.loads(line)['queryData'])['queries']:
-                if query['queryKey'][0] == name and query['state'].get('data'):
-                    return self._check(query['state']['data'])
-        raise ApiException(f'Steam не прислал данные страницы ({name})')
+                if tuple(query['queryKey'][:len(key)]) == key and query['state'].get('data'):
+                    return query['state']['data']
+        raise ApiException(f'Steam не прислал данные страницы ({key[-1]})')
 
     @staticmethod
     def _check_status(response: Response) -> None:

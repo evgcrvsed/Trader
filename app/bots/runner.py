@@ -72,13 +72,10 @@ def trade(account: AccountRead, settings: TradeSettings, stopper: Stopper, is_re
             for bot in bots:
                 run(bot, steam)
             next_round = time.monotonic() + settings.sell_every * 60
-        if settings.parser.is_on and parser.next_game():
-            # Запросы к Steam у них общие, поэтому между кругами продажи всё время достаётся парсеру
-            if not run(parser, steam):
-                stopper.pause(LOOP_PAUSE)
-        else:
+        # Запросы к Steam у них общие, поэтому между кругами продажи всё время достаётся парсеру
+        if not (settings.parser.is_on and parser.next_game() and run(parser, steam)):
             stopper.pause(LOOP_PAUSE)
-            next_round = 0.0
+            next_round = 0.0  # и после сбоя парсера первым идёт продавец
 
 
 def run(bot: BaseBot, steam: SteamClient) -> bool:

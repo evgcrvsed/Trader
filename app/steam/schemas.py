@@ -178,11 +178,21 @@ class InventoryItem(SteamSchema):
 
 
 class FoundItem(SteamSchema):
-    """Строка поиска по маркету. Цену отсюда не берём: её валюта у разных игр разная."""
+    """Строка поиска по маркету."""
 
     name: str = Field(validation_alias=AliasPath('asset_description', 'market_hash_name'))
     look: ItemLook = Field(validation_alias='asset_description')
     game: str = Field('', validation_alias=AliasPath('app', 'strName'))
+    # Скины CS поиск склеивает: в строке один износ, а страница у всех общая
+    group: str | None = Field(None, validation_alias=AliasPath('asset_description', 'market_bucket_group_id'))
+    price_text: str | None = Field(None, validation_alias='strMinSellSubtotal')
+    currency: int | None = Field(None, validation_alias='eCurrency')
+
+    def get_price(self, currency: int) -> int | None:
+        """Цена самого дешёвого лота. None — Steam назвал её не в той валюте: у разных игр она разная."""
+        if self.currency != currency or not re.search(r'[.,]\d\d$', self.price_text or ''):
+            return None
+        return int(re.sub(r'\D', '', self.price_text))
 
 
 class SearchPage(SteamSchema):

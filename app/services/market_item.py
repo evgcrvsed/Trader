@@ -23,15 +23,9 @@ class MarketItemService:
             game = ParsedGameRepository(session).get_by_id(app_id)
             return ParsedGameRead.model_validate(game) if game else ParsedGameRead(app_id=app_id)
 
-    def save_progress(self, app_id: str, page: SearchPage, next_start: int, is_finished: bool) -> None:
-        values = {
-            **({'title': page.game} if page.game else {}),
-            'total': page.total,
-            'next_start': 0 if is_finished else next_start,
-            'parsed_at': datetime.now(UTC) if is_finished else None,
-        }
+    def save_game(self, game: ParsedGameRead) -> None:
         with get_db() as session:
-            ParsedGameRepository(session).save(app_id, values)
+            ParsedGameRepository(session).save(game.app_id, game.model_dump(exclude={'app_id'}))
 
     def restart(self, app_id: str) -> None:
         """Собрать игру заново: предметы остаются, обновятся цены и продажи."""
@@ -46,8 +40,9 @@ class MarketItemService:
 
     def save_found(self, app_id: str, page: SearchPage) -> None:
         rows = [{'app_id': app_id, 'name': item.name, **item.look.model_dump(exclude={'details'})} for item in page.items]
-        with get_db() as session:
-            MarketItemRepository(session).save_all(rows)
+        if rows:
+            with get_db() as session:
+                MarketItemRepository(session).save_all(rows)
 
     def save_sales(self, app_id: str, name: str, sales: Sales) -> None:
         values = sales._asdict() | {'sold_checked_at': datetime.now(UTC)}
