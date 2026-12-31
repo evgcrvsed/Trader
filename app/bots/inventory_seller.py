@@ -70,7 +70,7 @@ class MarketBot(BaseBot):
                  self.logger.info(f'Предмет и так в топе: {my_price}:{lowest_price}')
                  items_no_need_to_remove.append(market_hash_name)
 
-         for game in [GameOptions.TF2, GameOptions.DOTA2, GameOptions.DST, GameOptions.RUST, GameOptions.STEAM]:
+         for game in [GameOptions.STEAM, GameOptions.TF2, GameOptions.DOTA2, GameOptions.DST, GameOptions.RUST]:
              items = self.steam.get_inventory(game=game)
              self.logger.info(f'Предметов игры {game.app_id} в инвентаре: {len(items)}')
              time.sleep(15)
@@ -108,7 +108,7 @@ class MarketBot(BaseBot):
 
                  price -= 1
 
-                 price_with_fee = get_item_price_from_total(price)
+                 price_with_fee = self.steam.get_item_price_from_total(price)
                  self.logger.info(f'Цена предмета: {price}')
                  self.logger.info(f'Выставляю по {price_with_fee}')
 

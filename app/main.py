@@ -50,7 +50,7 @@ def main():
 
     while True:
         try:
-            for bot in [sniper, market, parser]:
+            for bot in [market, sniper, parser]:
                 bot.process()
         except SSLError:
             logger.exception("SSLError")
@@ -58,6 +58,7 @@ def main():
             logger.exception("ConnectionError")
 
         time.sleep(30)
+        # break
 
 if __name__ == "__main__":
     try:

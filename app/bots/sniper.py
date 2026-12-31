@@ -5,6 +5,10 @@ import random
 import time
 
 
+class OrderbookCurrencyError(Exception):
+    """Стакан пришёл в чужой валюте — считать по нему цены нельзя."""
+
+
 class States:
     IDLE = 'IDLE'
     SELLING = 'SELLING'
@@ -12,15 +16,47 @@ class States:
     AFK = 'AFK'
 
 class SniperBot(BaseBot):
+    CURRENCY_RUB = 5
+
+    @staticmethod
+    def calc_kf(buy_order: int, sell_order: int) -> float:
+        if buy_order <= 0:  # автобаев нет — считать спред не от чего
+            return 0.0
+        return round((sell_order - buy_order) / buy_order * 100, 2)
+
     def get_price_by_id(self, id):
+        """Старый путь: гистограмма по item_nameid. Дешёвый, но id больше не выдают."""
+        item_data = self.steam.get_item_itemordershistogram(id)
+        buy_order = int(item_data.get('highest_buy_order') or 0)
+        sell_order = int(item_data.get('lowest_sell_order') or 9999999)
+        return buy_order, sell_order, self.calc_kf(buy_order, sell_order)
+
+    def get_price_by_url(self, url):
+        """Новый путь: стакан с SSR-страницы по appid + имени предмета, item_nameid не нужен."""
+        data = self.steam.get_item_orderbook(url)
+        if not data:
+            raise ValueError('в ответе нет стакана')
+
+        currency = data.get('eCurrency')
+        if currency != self.CURRENCY_RUB:
+            raise OrderbookCurrencyError(
+                f'стакан в валюте {currency}, а не {self.CURRENCY_RUB} (RUB): {url}'
+            )
+
+        buy_order = int(data.get('amtMaxBuyOrder') or 0)
+        sell_order = int(data.get('amtMinSellOrder') or 9999999)
+        return buy_order, sell_order, self.calc_kf(buy_order, sell_order)
+
+    def get_prices(self, item):
+        """Цены предмета. (0, 0, 0) — прогрузить не удалось, предмет уедет в трэш."""
         try:
-            item_data = self.steam.get_item_itemordershistogram(id)
-            buy_order = int(item_data.get('highest_buy_order', 0))
-            sell_order = int(item_data.get('lowest_sell_order', 9999999))
-            kf = round((sell_order - buy_order) / buy_order * 100, 2)
-            # self.logger.info(item_data)
-            return buy_order, sell_order, kf
-        except:
+            if item.get('id'):
+                return self.get_price_by_id(item['id'])
+            return self.get_price_by_url(item['url'])
+        except OrderbookCurrencyError:
+            raise  # это не про предмет, это бот считает не в той валюте — тормозим
+        except Exception as e:
+            self.logger.warning(f'Не прогрузились цены ({self.get_item_name(item["url"])}): {e}')
             return 0, 0, 0
 
     @staticmethod
@@ -31,21 +67,10 @@ class SniperBot(BaseBot):
         raise ValueError(f'Неизвестный game_id: {game_id}. Добавьте в GameOptions.')
 
     def ensure_items_metadata(self, data, db):
-        for key in data.keys():
-            updated = False
-            if 'id' not in data[key]:
-                info = self.steam.get_item_id(data[key]['url'])
-                print(info)
-                data[key]['id'] = info['id']
-                data[key]['item_name'] = info['item_name']
-
-                updated = True
-
-                time.sleep(random.uniform(4, 6))  # Ограничение частоты запросов
-
-            if updated:
-                db.set_data(data)
-
+        # 'id' (item_nameid) в обязательные ключи больше не входит: Steam перевёл
+        # страницу лота на SSR и убрал оттуда Market_LoadOrderSpread, достать его
+        # неоткуда. У старых предметов id остаётся и работает через гистограмму,
+        # новые идут по стакану — там хватает appid и имени предмета.
         for key in data.keys():
             if 'status' not in data[key]:
                 data[key]['status'] = 'IDLE'
@@ -164,7 +189,7 @@ class SniperBot(BaseBot):
                 self.logger.info(f'Предмет в наличии, надо продавать!')
                 continue
 
-            buy_order, sell_order, kf = self.get_price_by_id(item['id'])
+            buy_order, sell_order, kf = self.get_prices(item)
             self.logger.info(f'Автобай на маркете: {buy_order}')
             self.logger.info(f'Автобай мой: {item["buy_order"]}')
             self.logger.info(f'Автоселл на маркете {sell_order}')

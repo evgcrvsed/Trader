@@ -76,6 +76,38 @@ class SteamMarket:
         # print(response.text)
         return response.json()
 
+    def orderbook(self, url: str) -> dict | None:
+        """Стакан заявок со страницы лота.
+
+        Steam перевёл страницу на SSR и выпилил из HTML Market_LoadOrderSpread,
+        поэтому item_nameid оттуда больше не достать. Но та же страница с
+        заголовком routeData отдаёт NDJSON с кэшем React Query, где стакан лежит
+        под ключом ['market', 'orderbook', appid, market_hash_name] —
+        то есть по имени предмета, без всякого item_nameid.
+
+        Цены приходят целыми числами в копейках, парсить ' руб.' не надо.
+        """
+        response = self._session.get(url, headers={'x-valve-request-type': 'routeData'})
+        if response.status_code == HTTPStatus.TOO_MANY_REQUESTS:
+            raise TooManyRequests('You can fetch maximum 20 prices in 60s period')
+
+        for line in response.text.splitlines():
+            if not line.strip():
+                continue
+            try:
+                chunk = json.loads(line)
+            except ValueError:
+                continue
+
+            if not isinstance(chunk, dict) or 'queryData' not in chunk:
+                continue
+
+            for query in json.loads(chunk['queryData']).get('queries', []):
+                if query.get('queryKey', [])[:2] == ['market', 'orderbook']:
+                    return query['state']['data']
+
+        return None
+
     def get_game(self, appid: str, count: int) -> dict:
         data = {}
         start = 0
@@ -125,9 +157,6 @@ class SteamMarket:
         import re
 
         html_content = response.text
-        with open("page.html", "w", encoding="utf-8") as file:
-            file.write(html_content)
-
         soup = BeautifulSoup(html_content, 'html.parser')
 
         # Находим скрипт с нужным содержимым
@@ -163,9 +192,6 @@ class SteamMarket:
             raise TooManyRequests('You can fetch maximum 20 prices in 60s period')
 
         soup = BeautifulSoup(response.text, "html.parser")
-        with open('page.html', 'w', encoding=response.encoding or 'utf-8') as file:
-            file.write(response.text)
-
         inp = soup.find("input", class_="market_dialog_input market_multi_price")
         value = inp.get("value")
 
@@ -190,8 +216,6 @@ class SteamMarket:
             raise ApiException(f'There was a problem getting the listings. HTTP code: {response.status_code}')
 
         assets_descriptions = json.loads(text_between(response.text, "var g_rgAssets = ", ";\n"))
-        # with open('page.html', 'w', encoding=response.encoding or 'utf-8') as file:
-        #     file.write(response.text)
         listing_id_to_assets_address = get_listing_id_to_assets_address_from_html(response.text)
         listings = get_market_listings_from_html(response.text)
         listings = merge_items_with_descriptions_from_listing(

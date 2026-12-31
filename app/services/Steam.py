@@ -53,7 +53,7 @@ class Steam:
             balance = self.client.get_wallet_balance()
             # print(balance)
             # input(self.client.get_my_g_rgWalletInfo())
-
+            self.g_rgWalletInfo = self.get_my_g_rgWalletInfo()
             return self.client.get_my_g_rgWalletInfo()
         except Exception:
             import traceback
@@ -78,70 +78,57 @@ class Steam:
     def get_item_itemordershistogram(self, item_nameid):
         return self.client.market.itemordershistogram(item_nameid)
 
+    def get_item_orderbook(self, url):
+        return self.client.market.orderbook(url)
+
     def get_my_market_listings(self):
         return self.client.market.get_my_market_listings()
 
     def get_my_g_rgWalletInfo(self):
         return self.client.get_my_g_rgWalletInfo()
 
-    def get_item_price_from_total(self, nTotal: int) -> int:
-        # Захардкоженные данные кошелька (как в твоём JS)
-        g_rgWalletInfo = self.g_rgWalletInfo
+    def get_item_price_from_total(self, nTotal: int, publisher_fee_percent: float = None) -> int:
+        """Максимальная цена продавца, при которой покупатель заплатит не больше nTotal.
 
-        # === Вспомогательные функции внутри (чтобы всё было в одной функции) ===
+        Прямая формула Steam (цена продавца -> цена покупателя) однозначна и
+        проверяема. Обратная — нет: когда упирается минимальная комиссия, шаг в
+        одну копейку по цене продавца перестаёт давать шаг в копейку по цене
+        покупателя, и итеративный подбор промахивается. Поэтому считаем прямую,
+        а нужную цену находим бинарным поиском по ней.
+        """
+        wallet = getattr(self, 'g_rgWalletInfo', None) or self.get_my_g_rgWalletInfo()
+        if not wallet:
+            raise RuntimeError('Не получили g_rgWalletInfo — считать комиссию не по чему')
+        self.g_rgWalletInfo = wallet
 
-        def ToValidMarketPrice(nPrice: int) -> int:
-            nFloor = int(g_rgWalletInfo.get('wallet_market_minimum', 1))
-            nIncrement = int(g_rgWalletInfo.get('wallet_currency_increment', 1))
+        fee_percent = float(wallet.get('wallet_fee_percent', 0.05))
+        fee_minimum = int(wallet.get('wallet_fee_minimum', 1))
+        fee_base = int(wallet.get('wallet_fee_base', 0))
+        market_minimum = int(wallet.get('wallet_market_minimum', 1))
+        increment = int(wallet.get('wallet_currency_increment', 1))
 
-            if nPrice <= nFloor:
-                return nFloor
-            if nPrice <= nIncrement:
-                return nIncrement
-            if nIncrement > 1:
-                dAmount = nPrice / nIncrement
-                dSign = -1 if dAmount < 0 else 1
-                dAmount = dSign * int(abs(dAmount) + 0.5) * nIncrement
-                return int(dAmount)
-            return nPrice
+        if publisher_fee_percent is None:
+            publisher_fee_percent = float(wallet.get('wallet_publisher_fee_percent_default', 0.10))
 
-        def CalculateFee(base_amt: int, pct: float) -> int:
-            if pct > 0:
-                return ToValidMarketPrice(int(base_amt * pct))
-            return 0
+        def buyer_pays(base: int) -> int:
+            # Минимум fee_minimum действует на ОБЕ комиссии по отдельности.
+            # Проверено на живых лотах: 241 -> 241+85+85 = 411,
+            # 944 -> 944+85+94 = 1123 (там процент от издательской уже больше минимума).
+            steam_fee = max(int(base * fee_percent), fee_minimum) + fee_base
+            publisher_fee = max(int(base * publisher_fee_percent), fee_minimum) if publisher_fee_percent > 0 else 0
+            return base + steam_fee + publisher_fee
 
-        def GetTotalWithFees(base_amt: int, ppct: float, spct: float) -> int:
-            nBase = ToValidMarketPrice(base_amt)
-            nPubFee = CalculateFee(base_amt, ppct)
-            nSteamFee = CalculateFee(base_amt, spct)
-            return nBase + nPubFee + nSteamFee
+        if buyer_pays(market_minimum) > nTotal:
+            return market_minimum  # дешевле маркет выставить не даст
 
-        # === Основная логика GetItemPriceFromTotal ===
-
-        ppct = float(g_rgWalletInfo.get('wallet_publisher_fee_percent_default', 0.1))
-        spct = float(g_rgWalletInfo.get('wallet_fee_percent', 0.05))
-        nIncrement = int(g_rgWalletInfo.get('wallet_currency_increment', 1))
-        nFloor = int(g_rgWalletInfo.get('wallet_market_minimum', 1))
-
-        # Начальное приближение
-        nInitialGuess = int(nTotal / (1.0 + ppct + spct))
-        nMaxBase = nTotal - 2 * nFloor
-
-        # Приводим к валидной цене
-        nBase = ToValidMarketPrice(min(nInitialGuess, nMaxBase))
-
-        # Пытаемся подобрать точное значение (максимум 3 итерации, как в оригинале)
-        for _ in range(3):
-            nCalculated = GetTotalWithFees(nBase, ppct, spct)
-
-            if nCalculated == nTotal:
-                return nBase
-
-            if nCalculated < nTotal:
-                nBase += nIncrement
+        # Ищем максимальный base вида market_minimum + k * increment,
+        # при котором покупатель платит не больше nTotal.
+        lo, hi = 0, max(0, (nTotal - market_minimum) // increment)
+        while lo < hi:
+            mid = (lo + hi + 1) // 2
+            if buyer_pays(market_minimum + mid * increment) <= nTotal:
+                lo = mid
             else:
-                nBase -= nIncrement
-                break
+                hi = mid - 1
 
-        return max(nFloor, nBase)
-
+        return market_minimum + lo * increment

@@ -15,6 +15,7 @@ class GameOptions:
     PUBG = PredefinedOptions('578080', '2')
     RUST = PredefinedOptions('252490', '2')
     DST = PredefinedOptions('322330', '1')
+    SBOX = PredefinedOptions('590830', '2')
 
     def __init__(self, app_id: str, context_id: str) -> None:
         self.app_id = app_id

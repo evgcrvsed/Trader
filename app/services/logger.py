@@ -1,6 +1,6 @@
 import logging
 
-# --- НАСТРОЙКА ЛОГОВ ---
+
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s | %(filename)s:%(lineno)d | %(funcName)s | %(levelname)s | %(message)s",
@@ -11,8 +11,6 @@ logging.basicConfig(
     ]
 )
 
-
-# --- ТВОЙ ЛОГГЕР ---
 class CustomLogger:
     def __init__(self):
         self.logger = logging.getLogger(__name__)
