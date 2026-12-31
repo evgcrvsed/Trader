@@ -97,6 +97,7 @@ textarea { padding: 10px 12px; min-height: 260px; resize: vertical; font: 13px/1
 .totals div { display: grid; gap: 2px; } .totals dt { font-size: 13px; }
 .totals dd { text-align: left; font-size: 22px; font-weight: 650; line-height: 1.2; }
 .filters { display: grid; grid-template-columns: minmax(180px, 1fr) repeat(2, minmax(150px, 200px)); gap: 10px; margin-bottom: 16px; }
+.filters.one { grid-template-columns: minmax(180px, 420px); }
 .lots { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 190px), 1fr)); gap: 12px; align-items: start; }
 .lot { display: grid; gap: 10px; padding: 10px 10px 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); }
 .lot > :not(.picture) { margin: 0 4px; }
@@ -107,17 +108,15 @@ textarea { padding: 10px 12px; min-height: 260px; resize: vertical; font: 13px/1
 .count { position: absolute; top: 8px; right: 8px; padding: 2px 8px; border-radius: 6px; background: var(--accent); color: #fff; font-size: 13px; font-weight: 650; }
 .cost { display: grid; font-variant-numeric: tabular-nums; } .cost strong { font-size: 18px; line-height: 1.3; }
 .waiting { color: var(--warn); } .plus { color: var(--good); } .minus { color: var(--bad); }
-.deals { padding: 4px 20px; overflow-x: auto; } .deals table { width: 100%; border-collapse: collapse; }
-.deals th { color: var(--muted); font-weight: 500; font-size: 13px; } .deals th, .deals td { text-align: left; padding: 10px 16px 10px 0; border-bottom: 1px solid var(--line); }
-.deals tr:last-child td { border-bottom: 0; } .deals td:not(:first-child) { white-space: nowrap; font-variant-numeric: tabular-nums; }
-.deals .hint { display: block; } .item-cell { display: flex; align-items: center; gap: 12px; min-width: 220px; overflow-wrap: anywhere; }
+.table { padding: 4px 20px; overflow-x: auto; } .table table { width: 100%; border-collapse: collapse; }
+.table th { color: var(--muted); font-weight: 500; font-size: 13px; } .table th, .table td { text-align: left; padding: 10px 16px 10px 0; border-bottom: 1px solid var(--line); }
+.table tr:last-child td { border-bottom: 0; } .table td:not(:first-child) { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.table .hint { display: block; } .item-cell { display: flex; align-items: center; gap: 12px; min-width: 220px; overflow-wrap: anywhere; }
+.item-cell a { text-decoration: none; } .item-cell a:hover { color: var(--accent-hover); text-decoration: underline; }
 .item-cell img { flex: none; object-fit: contain; border-radius: 6px; background: var(--bg); }
 .pager { display: flex; align-items: center; justify-content: flex-end; gap: 10px; margin-top: 14px; }
 summary { cursor: pointer; } .lot summary { color: var(--muted); font-size: 13px; }
 .lot details p { margin-top: 6px; max-height: 220px; overflow: auto; font-size: 13px; white-space: pre-line; overflow-wrap: anywhere; }
-.ignored { margin-top: 24px; } .ignored table { width: 100%; margin-top: 14px; border-collapse: collapse; }
-.ignored th { color: var(--muted); font-weight: 500; font-size: 13px; } .ignored th, .ignored td { text-align: left; padding: 8px 12px 8px 0; border-top: 1px solid var(--line); }
-.ignored td:not(:first-child) { white-space: nowrap; font-variant-numeric: tabular-nums; }
 
 @media (max-width: 760px) {
   body { grid-template-columns: 1fr; align-content: start; }

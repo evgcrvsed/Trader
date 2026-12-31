@@ -12,8 +12,7 @@ class IgnoredItemRepository(BaseRepository[IgnoredItem]):
     def __init__(self, session: Session):
         super().__init__(session, IgnoredItem)
 
-    def save(self, market_hash_name: str, price: int, until: datetime) -> None:
-        values = {'price': price, 'until': until}
+    def save(self, market_hash_name: str, values: dict) -> None:
         stmt = insert(IgnoredItem).values(market_hash_name=market_hash_name, **values)
         self.session.execute(stmt.on_conflict_do_update(index_elements=['market_hash_name'], set_=values))
 

@@ -1,4 +1,3 @@
-import time
 from collections import defaultdict
 from collections.abc import Iterable
 from typing import NamedTuple
@@ -17,7 +16,7 @@ from steam.exceptions import ApiException, ConfirmationExpected, InvalidCredenti
 from steam.models import GameOptions
 from steam.schemas import InventoryItem, Lot, WalletInfo
 
-WALLET_LIFETIME = 24 * 60 * 60
+JUNK_MARGIN = 1.06
 PROGRESS_STEP = 20
 MAX_FAILURES = 3  # столько сбоев подряд — это уже не случайность, круг прерываем
 
@@ -25,6 +24,9 @@ MAX_FAILURES = 3  # столько сбоев подряд — это уже н�
 class ItemKey(NamedTuple):
     app_id: str
     name: str
+
+
+CHEAPEST_ITEM = ItemKey('2923300', 'Banana')  # всегда стоит ровно минимум маркета
 
 
 class SellerBot(BaseBot):
@@ -46,7 +48,6 @@ class SellerBot(BaseBot):
         super().__init__(steam)
         self.account_id = account_id
         self.wallet = wallet
-        self.wallet_checked_at = time.monotonic()
         self.inventories = inventories
         self.prices = prices
         self.ignored_items = ignored_items
@@ -56,10 +57,11 @@ class SellerBot(BaseBot):
 
     @property
     def min_price(self) -> int:
-        return max(self.wallet.lowest_price, self.settings.min_price or 0)
+        """До этой цены предмет — мусор, его никто не купит. Берём с запасом: минимум маркета Steam меняет вслед за курсом."""
+        return self.settings.min_price or int(self.wallet.lowest_price * JUNK_MARGIN)
 
     def process(self) -> None:
-        self._refresh_wallet()
+        self._check_minimum()
         on_sale = self._review_lots()
         found = self._find_items(on_sale)
         self.log.info('К продаже разных предметов: %d', len(found))
@@ -68,7 +70,7 @@ class SellerBot(BaseBot):
         try:
             for number, (key, items) in enumerate(found.items(), start=1):
                 try:
-                    if price := self._choose_price(key, on_sale.get(key, [])):
+                    if price := self._choose_price(items[0], on_sale.get(key, [])):
                         listed += self._sell(items, price)
                     failures = 0
                 except (ApiException, RequestException):
@@ -84,9 +86,10 @@ class SellerBot(BaseBot):
                 self.log.warning('Ждут подтверждения в Steam Guard: %d, повторю в начале следующего круга', len(self.unconfirmed))
         self.log.info('Готово, выставил %d', listed)
 
-    def _refresh_wallet(self) -> None:
-        """Минимальную цену и комиссии Steam иногда меняет, поэтому раз в сутки сверяемся с ними."""
-        if time.monotonic() - self.wallet_checked_at < WALLET_LIFETIME:
+    def _check_minimum(self) -> None:
+        """Минимум маркета Steam меняет вслед за курсом, а с ним и комиссии. Видно это по цене Banana."""
+        book = self.prices.load(*CHEAPEST_ITEM)
+        if book is None or book.sell_order == self.wallet.lowest_price:
             return
         wallet = self.steam.get_wallet_info()
         if wallet is None:
@@ -94,7 +97,6 @@ class SellerBot(BaseBot):
         if wallet.lowest_price != self.wallet.lowest_price:
             self.log.info('Минимум маркета теперь %s, был %s', format_rub(wallet.lowest_price), format_rub(self.wallet.lowest_price))
         self.wallet = wallet
-        self.wallet_checked_at = time.monotonic()
 
     def _review_lots(self) -> dict[ItemKey, list[Lot]]:
         """Снимает лоты, которые перебили по цене, и возвращает остальные."""
@@ -114,7 +116,7 @@ class SellerBot(BaseBot):
     def _why_remove(self, key: ItemKey, lots: list[Lot]) -> str | None:
         my_price = min(lot.price for lot in lots)
         if my_price <= self.min_price:
-            return f'лот {format_rub(my_price)}, это минимум маркета'
+            return f'лот {format_rub(my_price)}, это почти минимум маркета'
         lot = lots[0]
         if lot.market_low and lot.market_low_currency == self.wallet.currency and lot.market_low >= my_price:
             return None
@@ -154,11 +156,11 @@ class SellerBot(BaseBot):
             self.log.info('%s: предметов %d, выставить можно %d', game.title, len(inventory), count)
         return found
 
-    def _choose_price(self, key: ItemKey, my_lots: list[Lot]) -> int | None:
+    def _choose_price(self, item: InventoryItem, my_lots: list[Lot]) -> int | None:
         """Сколько должен заплатить покупатель. None — выставлять не стоит."""
-        book = self.prices.get(*key)
+        book = self.prices.get(item.app_id, item.name)
         if book is None or not book.has_sellers:
-            self.log.info('%s: никто не продаёт, цену взять неоткуда, пропускаю', key.name)
+            self.log.info('%s: никто не продаёт, цену взять неоткуда, пропускаю', item.name)
             return None
 
         price = book.sell_order - 1
@@ -166,8 +168,8 @@ class SellerBot(BaseBot):
         if my_price and my_price <= book.sell_order:
             price = my_price  # самый дешёвый лот — наш: встаём рядом, а не сбиваем цену самим себе
         if price <= self.min_price:
-            self.ignored_items.ignore(key.name, book.sell_order, self.settings.ignore_days)
-            self.log.info('%s: стоит %s, это почти минимум, пока не продаю', key.name, format_rub(book.sell_order))
+            self.ignored_items.ignore(item, book.sell_order, self.settings.ignore_days)
+            self.log.info('%s: стоит %s, это почти минимум, пока не продаю', item.name, format_rub(book.sell_order))
             return None
         return price
 

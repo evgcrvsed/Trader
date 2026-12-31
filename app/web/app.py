@@ -6,9 +6,11 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from core.config import CabinetSettings
 from core.crypto import derive_key
 from services.trading import TradingManager
-from web import accounts, auth, deals, logs, lots, proxies, settings
+from web import accounts, auth, deals, ignored, logs, lots, proxies
+from web import settings as settings_page
 from web.render import WEB_DIR
 
 SESSION_LIFETIME = 30 * 24 * 60 * 60
@@ -40,14 +42,17 @@ async def protect(request: Request, call_next):
     return response
 
 
-def create_app(trading: TradingManager) -> FastAPI:
+def create_app(trading: TradingManager, settings: CabinetSettings) -> FastAPI:
     app = FastAPI(title='Trader', docs_url=None, redoc_url=None, openapi_url=None)
     app.state.trading = trading
+    app.state.is_public = settings.is_public
     app.mount('/static', StaticFiles(directory=WEB_DIR / 'static'), name='static')
-    for page in (auth, accounts, lots, deals, proxies, settings, logs):
+    for page in (auth, accounts, lots, deals, ignored, proxies, settings_page, logs):
         app.include_router(page.router)
 
     app.middleware('http')(protect)
-    app.add_middleware(SessionMiddleware, secret_key=derive_key('cabinet'), max_age=SESSION_LIFETIME)
-    app.add_middleware(TrustedHostMiddleware, allowed_hosts=['localhost', '127.0.0.1'])
+    app.add_middleware(
+        SessionMiddleware, secret_key=derive_key('cabinet'), max_age=SESSION_LIFETIME, https_only=settings.is_public,
+    )
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=settings.allowed_hosts)
     return app

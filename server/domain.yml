@@ -1,0 +1,20 @@
+# Кабинет на своём домене: сертификат получает и продлевает Caddy. Нужны свободные порты 80 и 443.
+# Файл подключает trader.sh, значения лежат в .env
+services:
+  bot:
+    environment:
+      CABINET_ADDRESS: https://${DOMAIN}
+
+  https:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on: [bot]
+    command: caddy reverse-proxy --from ${DOMAIN} --to bot:8321
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - https:/data
+
+volumes:
+  https:

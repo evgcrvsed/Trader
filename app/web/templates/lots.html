@@ -48,17 +48,5 @@
     {% endfor %}
   </div>
   <p class="muted" data-nothing hidden>По этому запросу лотов нет.</p>
-
-  <details class="card ignored" data-part="ignored">
-    <summary>Не продаю, стоят почти минимум: {{ ignored | length }}</summary>
-    {% if ignored %}
-    <table>
-      <thead><tr><th>Предмет</th><th>Цена</th><th>Проверю снова</th></tr></thead>
-      <tbody>
-        {% for item in ignored %}<tr><td>{{ item.market_hash_name }}</td><td>{{ item.price | rub if item.price else '—' }}</td><td>{{ item.until | local_time }}</td></tr>{% endfor %}
-      </tbody>
-    </table>
-    {% endif %}
-  </details>
 </div>
 {% endblock %}

@@ -5,11 +5,13 @@ from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
 from pydantic import ValidationError
 
+from domain.links import make_url
 from domain.pricing import format_rub
 
 WEB_DIR = Path(__file__).resolve().parent
 
 templates = Jinja2Templates(directory=WEB_DIR / 'templates')
+templates.env.globals['market_url'] = make_url
 templates.env.filters['rub'] = format_rub
 templates.env.filters['local_time'] = lambda moment: moment.astimezone().strftime('%d.%m %H:%M')
 templates.env.filters['local_date'] = lambda moment: moment.astimezone().strftime('%d.%m.%Y')

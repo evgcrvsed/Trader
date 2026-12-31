@@ -13,5 +13,9 @@ class IgnoredItem(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     market_hash_name: Mapped[str] = mapped_column(Text, unique=True)
+    app_id: Mapped[str] = mapped_column(Text, server_default='')
+    title: Mapped[str] = mapped_column(Text, server_default='')
+    kind: Mapped[str] = mapped_column(Text, server_default='')
+    icon: Mapped[str] = mapped_column(Text, server_default='')
     price: Mapped[int | None]
     until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

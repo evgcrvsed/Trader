@@ -8,6 +8,13 @@ from repositories.setting import SettingRepository
 from schemas.settings import TradeSettings
 
 
+MIN_PASSWORD_LENGTH = 10
+
+
+class WeakPassword(Exception):
+    pass
+
+
 class SettingsService:
     def get_trade(self) -> TradeSettings:
         return TradeSettings.model_validate(self._get('trade') or {})
@@ -19,6 +26,8 @@ class SettingsService:
         return self._get('cabinet_password') is not None
 
     def set_password(self, password: str) -> None:
+        if len(password) < MIN_PASSWORD_LENGTH:
+            raise WeakPassword(f'Пароль должен быть не короче {MIN_PASSWORD_LENGTH} символов')
         self._save('cabinet_password', hash_password(password))
 
     def check_password(self, password: str) -> bool:

@@ -1,2 +1,5 @@
 # cmd понимает только CRLF, поэтому git не трогает переносы строк
 *.bat -text
+# а bash на сервере — только LF
+*.sh text eol=lf
+server/* text eol=lf

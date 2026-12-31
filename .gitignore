@@ -14,3 +14,5 @@
 /ASF
 /app/data/*
 !/app/data/.gitkeep
+
+/backups

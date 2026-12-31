@@ -1,6 +1,7 @@
 """Пути и подключение к базе. Всё остальное настраивается в кабинете и хранится в базе."""
 
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import URL
@@ -28,3 +29,12 @@ class CabinetSettings(BaseSettings):
 
     host: str = '127.0.0.1'
     port: int = 8321
+    address: str = ''  # адрес для входа из интернета. Пусто — кабинет открыт только на этом компьютере
+
+    @property
+    def is_public(self) -> bool:
+        return bool(self.address)
+
+    @property
+    def allowed_hosts(self) -> list[str]:
+        return ['localhost', '127.0.0.1', *filter(None, [urlsplit(self.address).hostname])]

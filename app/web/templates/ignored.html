@@ -1,0 +1,35 @@
+{% extends 'base.html' %}
+{% block title %}Игнор · Trader{% endblock %}
+{% block content %}
+<header class="top">
+  <h1>Игнор</h1>
+  <span class="muted">Предметов: {{ items | length }}</span>
+</header>
+<p class="note">Эти предметы стоят почти минимум маркета, поэтому бот их пока не продаёт. Когда срок выйдет, он проверит цену снова. Уберёшь предмет отсюда, и бот проверит его в ближайшем круге.</p>
+
+{% if items %}
+<div class="filters one"><input type="search" placeholder="Найти предмет" aria-label="Найти предмет" data-filter=".table tbody tr"></div>
+<div class="card table">
+  <table>
+    <thead><tr><th>Предмет</th><th>Цена</th><th>Проверю снова</th><th></th></tr></thead>
+    <tbody>
+      {% for item in items %}
+      <tr>
+        <td>
+          <div class="item-cell">
+            {% if item.icon %}<img src="https://community.akamai.steamstatic.com/economy/image/{{ item.icon }}/96fx96f" alt="" width="48" height="48" loading="lazy">{% endif %}
+            <div><a href="{{ market_url(item.app_id, item.market_hash_name) }}" target="_blank" rel="noopener">{{ item.title or item.market_hash_name }}</a><span class="hint">{{ item.kind }}</span></div>
+          </div>
+        </td>
+        <td>{{ item.price | rub if item.price else '-' }}</td>
+        <td>{{ item.until | local_time }}</td>
+        <td><form method="post" action="/ignored/{{ item.id }}/delete"><button class="button">Убрать</button></form></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+<p class="muted">Пока пусто: бот ещё не встретил предметов по минимальной цене.</p>
+{% endif %}
+{% endblock %}

@@ -284,6 +284,13 @@ function watchLots(box) {
   setInterval(refresh, 10000);
 }
 
+function watchFilter(input) {
+  input.addEventListener('input', () => {
+    const text = input.value.trim().toLowerCase();
+    for (const row of document.querySelectorAll(input.dataset.filter)) row.hidden = !row.textContent.toLowerCase().includes(text);
+  });
+}
+
 function watchLogs(box) {
   let last = null;
   async function load() {
@@ -312,6 +319,7 @@ document.querySelectorAll('[data-account-form]').forEach(watchMafile);
 document.querySelectorAll('[data-confirmations]').forEach(watchConfirmations);
 document.querySelectorAll('[data-proxies]').forEach(watchProxies);
 document.querySelectorAll('[data-lots]').forEach(watchLots);
+document.querySelectorAll('[data-filter]').forEach(watchFilter);
 document.querySelectorAll('[data-logs]').forEach(watchLogs);
 for (const select of document.querySelectorAll('[data-submit]')) {
   select.addEventListener('change', () => select.form.requestSubmit());

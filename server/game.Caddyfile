@@ -1,0 +1,8 @@
+{
+	auto_https disable_redirects
+}
+
+https://{$DOMAIN}:8443 {
+	tls {$CERT}.crt {$CERT}.key
+	reverse_proxy bot:8321
+}

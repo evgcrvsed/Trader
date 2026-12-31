@@ -1,0 +1,29 @@
+# Кабинет на домене соседней игры, но на своём порту. Порты 80 и 443 держит Caddy игры, он же получает и продлевает
+# сертификат. Здесь он только читается, раз в 12 часов заново. Файл подключает trader.sh, значения лежат в .env
+services:
+  bot:
+    environment:
+      CABINET_ADDRESS: https://${DOMAIN}:${PORT}
+
+  https:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on: [bot]
+    environment:
+      DOMAIN: ${DOMAIN}
+      CERT: ${CERT}
+    command:
+      - sh
+      - -c
+      - |
+        while sleep 12h; do caddy reload --force --config /etc/caddy/Caddyfile; done &
+        exec caddy run --config /etc/caddy/Caddyfile
+    ports:
+      - "${PORT}:8443"
+    volumes:
+      - ./server/game.Caddyfile:/etc/caddy/Caddyfile:ro
+      - ferma_https:/game:ro
+
+volumes:
+  ferma_https:
+    external: true

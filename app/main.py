@@ -4,6 +4,7 @@ python main.py                  открыть кабинет на http://localh
 python main.py import-old data  перенести .env и старые файлы из папки data в PostgreSQL
 python main.py snipe 590830     поставить собранную игру в очередь снайпера
 python main.py reparse 590830   собрать игру заново на следующем проходе
+python main.py set-password     задать пароль кабинета, сам пароль читается с ввода
 """
 
 import argparse
@@ -20,7 +21,7 @@ from db.session import init_db
 from schemas.sniper_item import SniperItemCreate
 from services.legacy_import import import_old_storage
 from services.parsed_game import ParsedGameService
-from services.settings import SettingsService
+from services.settings import SettingsService, WeakPassword
 from services.sniper_item import SniperItemService
 from services.trading import TradingManager
 from web.app import create_app
@@ -32,8 +33,19 @@ def open_cabinet() -> None:
     settings = CabinetSettings()
     trading = TradingManager()
     trading.resume()
-    log.info('Кабинет открыт: http://localhost:%d', settings.port)
-    uvicorn.run(create_app(trading), host=settings.host, port=settings.port, log_config=None, access_log=False)
+    log.info('Кабинет открыт: %s', settings.address or f'http://localhost:{settings.port}')
+    uvicorn.run(
+        create_app(trading, settings), host=settings.host, port=settings.port, log_config=None, access_log=False,
+        forwarded_allow_ips='*' if settings.is_public else None,  # адрес посетителя сообщает Caddy, напрямую сюда не попасть
+    )
+
+
+def set_password() -> None:
+    try:
+        SettingsService().set_password(sys.stdin.readline().rstrip('\r\n'))
+    except WeakPassword as error:
+        sys.exit(str(error))
+    print('Пароль сохранён')
 
 
 def snipe(game_id: str) -> None:
@@ -63,6 +75,7 @@ def parse_args() -> argparse.Namespace:
     commands.add_parser('import-old', help='перенести .env и старые файлы в PostgreSQL').add_argument('folder', type=Path)
     commands.add_parser('snipe', help='поставить собранную игру в очередь снайпера').add_argument('game_id')
     commands.add_parser('reparse', help='собрать игру заново на следующем проходе').add_argument('game_id')
+    commands.add_parser('set-password', help='задать пароль кабинета')
     return parser.parse_args()
 
 
@@ -86,6 +99,8 @@ def main() -> None:
         snipe(args.game_id)
     elif args.command == 'reparse':
         reparse(args.game_id)
+    elif args.command == 'set-password':
+        set_password()
     else:
         open_cabinet()
 

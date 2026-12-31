@@ -2,7 +2,6 @@ from fastapi import APIRouter, Request
 
 from domain.links import make_url
 from schemas.lot import LotRead
-from services.ignored_item import IgnoredItemService
 from services.lot import LotService
 from steam.models import GameOptions
 from web.render import render
@@ -45,5 +44,4 @@ def lots_page(request: Request):
         waiting=sum(lot.is_waiting for lot in lots),
         price=sum(lot.price for lot in lots),
         income=sum(lot.seller_price for lot in lots),
-        ignored=IgnoredItemService().get_active(),
     )

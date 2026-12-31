@@ -14,18 +14,22 @@
     <h1>{{ 'Придумай пароль' if is_new else 'Вход в кабинет' }}</h1>
     {% if is_new %}<p class="muted">Он защищает кабинет: здесь видны коды Steam Guard. Пароль от Steam сюда не подходит, придумай другой.</p>{% endif %}
     {% if error %}<p class="note bad" role="alert">{{ error }}</p>{% endif %}
+    {% if is_new and is_public %}
+    <p class="note">Пароль для кабинета задаётся на самом сервере: <code>bash trader.sh password</code></p>
+    {% else %}
     <label class="field">
       <span class="label">Пароль</span>
-      <input name="password" type="password" required autofocus autocomplete="{{ 'new-password' if is_new else 'current-password' }}" {% if is_new %}minlength="8"{% endif %}>
+      <input name="password" type="password" required autofocus autocomplete="{{ 'new-password' if is_new else 'current-password' }}" {% if is_new %}minlength="{{ min_length }}"{% endif %}>
     </label>
     {% if is_new %}
     <label class="field">
       <span class="label">Ещё раз</span>
-      <input name="repeat" type="password" required autocomplete="new-password" minlength="8">
+      <input name="repeat" type="password" required autocomplete="new-password" minlength="{{ min_length }}">
     </label>
     {% endif %}
     <input type="hidden" name="timezone" data-timezone>
     <button class="button main">{{ 'Создать и войти' if is_new else 'Войти' }}</button>
+    {% endif %}
   </form>
 </body>
 </html>
