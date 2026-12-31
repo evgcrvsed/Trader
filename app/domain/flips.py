@@ -11,7 +11,7 @@ from steam.schemas import WalletInfo
 @dataclass
 class Flip:
     item: MarketItemRead
-    cost: int  # встаём первыми в очередь заявок
+    cost: int  # по такой цене заявка и правда сработает
     sale_price: int  # заплатит наш покупатель
     income: int  # придёт нам после комиссии
     low_income: int | None  # придёт, если предмет к продаже подешевеет. None — его давно не покупали, судить не по чему
@@ -44,8 +44,11 @@ class Flip:
 
 
 def estimate(item: MarketItemRead, wallet: WalletInfo) -> Flip:
-    """Продать надеемся не дороже, чем предмет обычно покупают, даже если лоты сейчас стоят больше."""
-    cost = max(item.buy_order + 1, wallet.lowest_price)
+    """Лучшая заявка бывает такой низкой, что за неё никто не отдаёт, а лоты — такими дорогими, что их не берут.
+
+    Поэтому обе цены сверяем с настоящими продажами.
+    """
+    cost = max(item.buy_order + 1, item.cheap_price or 0, wallet.lowest_price)
     sale_price = item.sell_order - 1
     if item.usual_price:
         sale_price = min(sale_price, item.usual_price)

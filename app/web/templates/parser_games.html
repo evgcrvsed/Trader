@@ -1,0 +1,15 @@
+{% for row in games %}
+{% set game = row.game %}
+<a class="card game" href="/parser?game={{ game.app_id }}" {% if game.app_id == app_id %}aria-current="true"{% endif %}>
+  <strong>{{ row.title }}</strong>
+  {% if game.parsed_at %}
+  <progress value="1" max="1"></progress><span class="hint">собрана {{ game.parsed_at | local_time }}</span>
+  {% elif game.total %}
+  <progress value="{{ game.next_start }}" max="{{ game.total }}"></progress><span class="hint">{{ 'проверено' if row.is_queued else 'остановлена, проверено' }} предметов: {{ game.next_start }} из {{ game.total }}</span>
+  {% else %}
+  <progress value="0" max="1"></progress><span class="hint">{{ 'ждёт очереди' if row.is_queued else 'цены не собраны' }}</span>
+  {% endif %}
+</a>
+{% else %}
+<p class="muted">Добавь игры на странице «Торговля», и парсер возьмётся за них.</p>
+{% endfor %}

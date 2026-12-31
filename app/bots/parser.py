@@ -11,7 +11,7 @@ from services.market_item import MarketItemService
 from services.price import PriceService
 from steam.client import SteamClient
 from steam.exceptions import ApiException
-from steam.schemas import OrderBook, WalletInfo
+from steam.schemas import OrderBook, SearchPage, WalletInfo
 
 MAX_FAILURES = 3  # подряд: значит, дело не в предмете, а в Steam
 SALES_LIFETIME = timedelta(days=1)  # после перезапуска продажи недавних предметов заново не спрашиваем
@@ -43,17 +43,17 @@ class ParserBot(BaseBot):
         start = self.items.get_game(app_id).next_start
         page = self.steam.market.search(app_id, start, self.settings.max_price)
         self.items.save_found(app_id, page)
-        worthy = self._check_all(app_id, [item.name for item in page.items])
+        worthy = self._check_all(app_id, page, start)
 
         done = start + len(page.items)
         # Предметы идут от дорогих к дешёвым: если вся страница — мусор, дальше только он
         is_finished = not worthy or done >= page.total
         self.items.save_progress(app_id, page, done, is_finished)
-        self.log.info('%s: %d из %d', page.game or app_id, done, page.total)
+        self.log.info('%s: проверено предметов: %d из %d', page.game or app_id, done, page.total)
         if is_finished:
             self.log.info('%s: собрал, результат на странице «Парсер»', page.game or app_id, extra=IMPORTANT)
 
-    def _check_all(self, app_id: str, names: list[str]) -> int:
+    def _check_all(self, app_id: str, page: SearchPage, start: int) -> int:
         """Возвращает, сколько предметов дороже мусора.
 
         Предмет, на котором Steam спотыкается, пропускаем: иначе сбор застрянет на нём навсегда.
@@ -61,15 +61,17 @@ class ParserBot(BaseBot):
         junk_price = get_junk_price(self.prices.get_minimum())
         known = self.items.get_with_sales(app_id, datetime.now(UTC) - SALES_LIFETIME)
         worthy = failures = 0
-        for name in names:
+        for number, item in enumerate(page.items, start + 1):
             try:
-                worthy += name in known or self._check(app_id, name, junk_price)
-                failures = 0
+                worthy += item.name in known or self._check(app_id, item.name, junk_price)
             except (ApiException, ValidationError) as error:
                 failures += 1
                 if failures == MAX_FAILURES:
                     raise ApiException('Steam не отвечает на несколько предметов подряд') from error
-                self.log.info('%s: Steam ответил с ошибкой, пропускаю', name)
+                self.log.info('%s: Steam ответил с ошибкой, пропускаю', item.name)
+                continue
+            failures = 0
+            self.items.save_progress(app_id, page, number, is_finished=False)  # счётчик в кабинете идёт по предметам
         return worthy
 
     def _check(self, app_id: str, name: str, junk_price: int) -> bool:

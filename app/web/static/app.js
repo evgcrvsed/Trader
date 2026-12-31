@@ -331,6 +331,16 @@ function watchLogs(box) {
   setInterval(load, 3000);
 }
 
+function watchGames(box) {
+  setInterval(async () => {
+    try {
+      const response = await fetch(`/parser/games?game=${box.dataset.games}`);
+      if (response.redirected) location.href = '/login';
+      if (response.ok) box.innerHTML = await response.text();
+    } catch { /* кабинет перезапускается, спросим ещё раз */ }
+  }, 5000);
+}
+
 function watchTips() {
   const tip = document.createElement('div');
   tip.className = 'tip';
@@ -365,6 +375,7 @@ document.querySelectorAll('[data-proxies]').forEach(watchProxies);
 document.querySelectorAll('[data-lots]').forEach(watchLots);
 document.querySelectorAll('[data-filter]').forEach(watchFilter);
 document.querySelectorAll('[data-logs]').forEach(watchLogs);
+document.querySelectorAll('[data-games]').forEach(watchGames);
 for (const select of document.querySelectorAll('[data-submit]')) {
   select.addEventListener('change', () => select.form.requestSubmit());
 }

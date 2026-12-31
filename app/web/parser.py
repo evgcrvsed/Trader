@@ -32,16 +32,24 @@ def explain(flip: Flip) -> str:
     """Откуда взялись цифры в строке, словами."""
     item = flip.item
     usual = f' Обычно его покупают за {format_rub(item.usual_price)}.' if item.usual_price else ''
+    if flip.cost == item.buy_order + 1:
+        order = f'Наша будет на копейку выше: {format_rub(flip.cost)}.'
+    else:
+        order = f'Но так дёшево его почти не отдают, поэтому считаем покупку по {format_rub(flip.cost)}.'
     lines = [
-        f'Сейчас за предмет дают {format_rub(item.buy_order)}, заявок {item.orders_count}. Наша будет на копейку выше: {format_rub(flip.cost)}.',
+        f'Сейчас за предмет дают {format_rub(item.buy_order)}, заявок {item.orders_count}. {order}',
         f'Самый дешёвый лот стоит {format_rub(item.sell_order)}, продавцов {item.sellers_count}.{usual}',
         f'Продадим за {format_rub(flip.sale_price)}, после комиссии придёт {format_rub(flip.income)}.',
         f'Чистыми: {format_rub(flip.income)} − {format_rub(flip.cost)} = {format_rub(flip.profit)}.',
     ]
     if flip.low_income is None:
         lines.append('За месяц его ни разу не купили, поэтому насколько он дешевеет, неизвестно.')
+    elif flip.low_income == flip.income:
+        lines.append('Дешевле он обычно и не стоит, поэтому при просадке выйдет столько же.')
     else:
-        lines.append(f'Если за время ожидания подешевеет: {format_rub(flip.low_income)} − {format_rub(flip.cost)} = {format_rub(flip.low_profit)}.')
+        lines.append(
+            f'Если подешевеет до {format_rub(item.low_price)}: {format_rub(flip.low_income)} − {format_rub(flip.cost)} = {format_rub(flip.low_profit)}.',
+        )
     return '\n'.join(lines)
 
 
@@ -90,6 +98,12 @@ def parser_page(
         newer=request.url.include_query_params(page=page - 1) if page > 1 else None,
         older=request.url.include_query_params(page=page + 1) if page * PAGE_SIZE < len(found) else None,
     )
+
+
+@router.get('/parser/games')
+def games_progress(request: Request, game: str = ''):
+    """Только карточки игр: открытая страница спрашивает их сама, чтобы счётчик не стоял."""
+    return render(request, 'parser_games.html', games=load_games(MarketItemService()), app_id=game)
 
 
 @router.post('/parser/{app_id}/restart')

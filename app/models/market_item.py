@@ -17,8 +17,9 @@ class MarketItem(Base):
     kind: Mapped[str] = mapped_column(Text, server_default='')
     icon: Mapped[str] = mapped_column(Text, server_default='')
 
-    # Продажи за последние 30 дней, подробности в domain/sales.py
+    # Что известно о продажах, подробности в domain/sales.py
     sold: Mapped[int | None]
     usual_price: Mapped[int | None]
+    cheap_price: Mapped[int | None]
     low_price: Mapped[int | None]
     sold_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

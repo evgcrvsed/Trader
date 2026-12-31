@@ -6,22 +6,8 @@
   <a class="button" href="/settings">Выбрать игры</a>
 </header>
 
-<div class="games">
-  {% for row in games %}
-  {% set game = row.game %}
-  <a class="card game" href="/parser?game={{ game.app_id }}" {% if game.app_id == app_id %}aria-current="true"{% endif %}>
-    <strong>{{ row.title }}</strong>
-    {% if game.parsed_at %}
-    <progress value="1" max="1"></progress><span class="hint">собрана {{ game.parsed_at | local_time }}</span>
-    {% elif game.total %}
-    <progress value="{{ game.next_start }}" max="{{ game.total }}"></progress><span class="hint">{{ 'собираю' if row.is_queued else 'остановлена' }}: {{ game.next_start }} из {{ game.total }}</span>
-    {% else %}
-    <progress value="0" max="1"></progress><span class="hint">{{ 'ждёт очереди' if row.is_queued else 'цены не собраны' }}</span>
-    {% endif %}
-  </a>
-  {% else %}
-  <p class="muted">Добавь игры на странице «Торговля», и парсер возьмётся за них.</p>
-  {% endfor %}
+<div class="games" data-games="{{ app_id }}">
+  {% include 'parser_games.html' %}
 </div>
 
 {% if app_id %}
@@ -51,10 +37,10 @@
     <thead>
       <tr>
         <th>Предмет</th>
-        <th data-tip="Заявка на покупку на копейку выше самой лучшей.">Купим за</th>
+        <th data-tip="Заявка на копейку выше самой лучшей. Если так дёшево предмет почти не отдают, здесь цена, за которую его отдали хотя бы два раза за месяц.">Купим за</th>
         <th data-tip="На копейку дешевле самого дешёвого лота, но не дороже, чем предмет обычно покупают.">Продадим за</th>
         <th data-tip="Сколько останется после комиссии и цены покупки. Процент — от вложенных денег.">Чистыми</th>
-        <th data-tip="Купленное обычно можно продать только через неделю, и цена может упасть. Здесь расчёт по осторожной цене: дороже неё предмет покупали три раза из четырёх, а если он дешевеет, берём цену последней недели.">Если просядет</th>
+        <th data-tip="Купленное обычно можно продать только через неделю, и цена может упасть. Здесь расчёт на случай, если она вернётся к обычной за год или за последнюю неделю, смотря какая ниже.">Если просядет</th>
         <th data-tip="Сколько раз предмет купили на маркете за последние 30 дней, все продавцы вместе. Горячий — хотя бы раз в день, средний — хотя бы два раза в неделю.">Продаж за месяц</th>
       </tr>
     </thead>

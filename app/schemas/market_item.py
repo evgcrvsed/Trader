@@ -27,6 +27,7 @@ class MarketItemRead(BaseModel):
     icon: str
     sold: int | None
     usual_price: int | None
+    cheap_price: int | None
     low_price: int | None
     buy_order: int = 0
     sell_order: int = 0
