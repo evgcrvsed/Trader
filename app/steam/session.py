@@ -22,6 +22,7 @@ class HttpSession(requests.Session):
 
     TIMEOUT = 30
     MARKET_URL = f'{SteamUrl.COMMUNITY_URL}/market'
+    INVENTORY_URL = f'{SteamUrl.COMMUNITY_URL}/inventory/'  # у инвентарей свой лимит, маркету он не мешает
 
     def __init__(self, limiter: RateLimiter | None = None) -> None:
         super().__init__()
@@ -30,12 +31,11 @@ class HttpSession(requests.Session):
 
     def request(self, method: str, url: str, *args, **kwargs) -> requests.Response:
         kwargs.setdefault('timeout', self.TIMEOUT)
-        if not url.startswith(self.MARKET_URL):
-            return super().request(method, url, *args, **kwargs)
-
-        self.limiter.wait()
+        if url.startswith(self.MARKET_URL):
+            self.limiter.wait()
         response = super().request(method, url, *args, **kwargs)
-        if response.status_code == HTTPStatus.TOO_MANY_REQUESTS:  # сам не повторяю: паузу выдержит следующий запрос
+        # Сам не повторяю: паузу выдержит следующий запрос к маркету
+        if response.status_code == HTTPStatus.TOO_MANY_REQUESTS and not url.startswith(self.INVENTORY_URL):
             self.limiter.punish()
             log.warning('Steam просит не частить (429), молчу %d мин', self.limiter.PENALTY / 60)
         return response

@@ -29,6 +29,6 @@ class IgnoredItemService:
             items = IgnoredItemRepository(session).get_active(datetime.now(UTC))
             return [IgnoredItemRead.model_validate(item) for item in items]
 
-    def get_active_names(self) -> set[str]:
+    def get_active_keys(self) -> set[tuple[str, str]]:
         with get_db() as session:
-            return IgnoredItemRepository(session).get_active_names(datetime.now(UTC))
+            return IgnoredItemRepository(session).get_active_keys(datetime.now(UTC))

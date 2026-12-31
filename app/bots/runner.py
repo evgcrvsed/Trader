@@ -69,9 +69,8 @@ def trade(account: AccountRead, settings: TradeSettings, stopper: Stopper, is_re
     next_round = 0.0
     while True:
         if time.monotonic() >= next_round:
-            for bot in bots:
-                run(bot, steam)
-            next_round = time.monotonic() + settings.sell_every * 60
+            are_finished = [run(bot, steam) for bot in bots]
+            next_round = time.monotonic() + (settings.sell_every * 60 if all(are_finished) else LOOP_PAUSE)
         # Запросы к Steam у них общие, поэтому между кругами продажи всё время достаётся парсеру
         if not (settings.parser.is_on and parser.next_game() and run(parser, steam)):
             stopper.pause(LOOP_PAUSE)
@@ -86,6 +85,11 @@ def run(bot: BaseBot, steam: SteamClient) -> bool:
         bot.log.warning('Прервался, продолжу позже: %s', explain(error))
         if not steam.is_session_alive():
             raise InvalidCredentials('Вход больше не действует') from None
+        return False
+    except (InvalidCredentials, ProxyConnectionError):
+        raise
+    except Exception:  # сломался один бот, остальные ни при чём
+        bot.log.exception('Сбой, попробую в следующий раз')
         return False
     return True
 

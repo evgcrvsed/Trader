@@ -199,8 +199,12 @@ class SteamMarket:
     def _load_all(self, action: str, option: Any) -> list[dict]:
         """Все строки списка. Неполный список считаем ошибкой: по нему бот решает, что уже выставлено."""
         rows: list[dict] = []
+        total = None
         while True:
             page = self._check(self._query(ACTIONS, action, len(rows), PAGE_SIZE, option))
+            if rows and page['cTotal'] != total:  # лот купили, строки сдвинулись, и одну мы могли пропустить
+                raise ApiException(f'Список изменился, пока его читали ({action})')
+            total = page['cTotal']
             rows += page['rgItems']
             if len(rows) >= page['cTotal']:
                 return rows
@@ -215,9 +219,9 @@ class SteamMarket:
             raise ApiException(f'Steam отклонил запрос: HTTP {response.status_code}, код {code}')
         return answer['data']
 
-    @staticmethod
-    def _raise_for_code(code: Any) -> None:
+    def _raise_for_code(self, code: Any) -> None:
         if code == TOO_OFTEN:
+            self.session.http.limiter.punish()
             raise TooManyRequests('Steam просит подождать (код 84)')
         if code == NOT_LOGGED_ON:
             raise InvalidCredentials('Вход больше не действует')

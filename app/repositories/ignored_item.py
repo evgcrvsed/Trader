@@ -20,5 +20,6 @@ class IgnoredItemRepository(BaseRepository[IgnoredItem]):
         query = select(IgnoredItem).where(IgnoredItem.until > now).order_by(IgnoredItem.market_hash_name)
         return list(self.session.scalars(query).all())
 
-    def get_active_names(self, now: datetime) -> set[str]:
-        return set(self.session.scalars(select(IgnoredItem.market_hash_name).where(IgnoredItem.until > now)).all())
+    def get_active_keys(self, now: datetime) -> set[tuple[str, str]]:
+        query = select(IgnoredItem.app_id, IgnoredItem.market_hash_name).where(IgnoredItem.until > now)
+        return {tuple(row) for row in self.session.execute(query)}

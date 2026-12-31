@@ -155,6 +155,8 @@ class SteamClient:
 
         while True:
             response = self.session.http.get(url, params=params)
+            if response.status_code == HTTPStatus.TOO_MANY_REQUESTS:
+                raise TooManyRequests(f'Steam просит не частить с инвентарями (429), {game.title}')
             try:
                 page = response.json()
             except ValueError:

@@ -81,6 +81,11 @@ class ItemLook(SteamSchema):
     details: str = Field('', validation_alias='descriptions')
     icon: str = Field('', validation_alias='icon_url')
 
+    @field_validator('title', 'kind', 'icon', mode='before')
+    @classmethod
+    def empty_text(cls, value: Any) -> Any:
+        return value or ''
+
     @field_validator('details', mode='before')
     @classmethod
     def join_lines(cls, value: Any) -> Any:

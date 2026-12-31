@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, NamedTuple
 from bs4 import BeautifulSoup
 
 from steam import guard
-from steam.exceptions import ConfirmationExpected, InvalidCredentials
+from steam.exceptions import ConfirmationExpected, InvalidCredentials, TooManyRequests
 from steam.models import ConfirmationType
 
 if TYPE_CHECKING:
@@ -87,12 +87,15 @@ class ConfirmationExecutor:
             'cid[]': [confirmation.data_confid for confirmation in confirmations],
             'ck[]': [confirmation.nonce for confirmation in confirmations],
         }
-        return bool(self.session.http.post(f'{self.CONF_URL}/multiajaxop', data=data).json().get('success'))
+        answer = self.session.http.post(f'{self.CONF_URL}/multiajaxop', data=data).json()
+        return bool(answer and answer.get('success'))
 
     def _get_confirmations(self) -> list[Confirmation]:
         for _ in range(5):
             response = self._fetch_confirmations_page()
-            page = response.json() if response.status_code == HTTPStatus.OK else {}
+            if response.status_code == HTTPStatus.TOO_MANY_REQUESTS:
+                raise TooManyRequests('Steam Guard просит не частить (429)')
+            page = (response.json() if response.status_code == HTTPStatus.OK else None) or {}
             if page.get('needauth'):
                 raise InvalidCredentials('Вход больше не действует')
             if 'conf' in page:

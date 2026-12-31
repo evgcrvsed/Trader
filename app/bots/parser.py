@@ -1,7 +1,5 @@
 from datetime import UTC, datetime, timedelta
 
-from pydantic import ValidationError
-
 from bots.base import BaseBot
 from core.telegram import IMPORTANT
 from domain.pricing import get_junk_price, get_seller_price
@@ -11,11 +9,10 @@ from schemas.settings import ParserSettings
 from services.market_item import MarketItemService
 from services.price import PriceService
 from steam.client import SteamClient
-from steam.exceptions import ApiException, TooManyRequests
+from steam.exceptions import TooManyRequests
 from steam.models import GameOptions
 from steam.schemas import FoundItem, OrderBook, WalletInfo
 
-MAX_FAILURES = 3  # подряд: значит, дело не в предмете, а в Steam
 SALES_LIFETIME = timedelta(days=1)  # после перезапуска продажи недавних предметов заново не спрашиваем
 # В TF2 сорок тысяч предметов, а перепродажа у владельца окупалась только на скинах оружия
 SECTIONS = {GameOptions.TF2.app_id: ('скины оружия', {'Quality': ['paintkitweapon']})}
@@ -61,25 +58,17 @@ class ParserBot(BaseBot):
         self.items.save_game(game)
 
     def _check_all(self, game: ParsedGameRead, items: list[FoundItem]) -> None:
-        """Предмет, на котором Steam спотыкается, пропускаем: иначе сбор застрянет на нём навсегда."""
         junk_price = get_junk_price(self.prices.get_minimum())
         known = self.items.get_with_sales(game.app_id, datetime.now(UTC) - SALES_LIFETIME)
-        start, failures = game.next_start, 0
+        start = game.next_start
         for number, item in enumerate(items, start + 1):
             price = item.get_price(self.wallet.currency)
             is_junk = price is not None and price <= junk_price
-            if not is_junk and item.name not in known:
-                try:
+            with self.patience.attempt(item.name):
+                if not is_junk and item.name not in known:
                     self._check(game.app_id, item)
-                except (ApiException, ValidationError) as error:
-                    failures += 1
-                    if failures == MAX_FAILURES:
-                        raise ApiException('Steam не отвечает на несколько предметов подряд') from error
-                    self.log.info('%s: Steam ответил с ошибкой, пропускаю', item.name)
-                    continue
-            failures = 0
-            game.next_start = number
-            self.items.save_game(game)  # счётчик в кабинете идёт по предметам
+                game.next_start = number
+                self.items.save_game(game)  # счётчик в кабинете идёт по предметам
         game.next_start = start + len(items)
 
     def _check(self, app_id: str, item: FoundItem) -> None:
