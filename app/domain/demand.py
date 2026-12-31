@@ -1,10 +1,13 @@
-"""Насколько быстро предмет купят. Судим по заявкам на покупку: сколько их и как близко они к нашей цене."""
+"""Насколько быстро предмет купят."""
 
 from enum import StrEnum
 
 MANY_ORDERS = 1000  # при такой очереди покупают и по цене заметно выше заявок
 HOT_SHARE = 0.75
 COLD_SHARE = 0.40
+
+HOT_SALES = 30  # в месяц, то есть хотя бы раз в день
+WARM_SALES = 8  # хотя бы два раза в неделю
 
 
 class Demand(StrEnum):
@@ -13,7 +16,15 @@ class Demand(StrEnum):
     COLD = 'холодный'
 
 
+def get_demand_by_sales(sold: int) -> Demand:
+    """По числу продаж за месяц."""
+    if sold >= HOT_SALES:
+        return Demand.HOT
+    return Demand.WARM if sold >= WARM_SALES else Demand.COLD
+
+
 def get_demand(price: int, best_order: int, orders_count: int) -> Demand:
+    """По заявкам на покупку: сколько их и как близко они к нашей цене."""
     share = best_order / price
     if share >= HOT_SHARE or orders_count >= MANY_ORDERS:
         return Demand.HOT

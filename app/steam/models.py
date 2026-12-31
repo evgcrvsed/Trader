@@ -19,6 +19,7 @@ class GameOptions:
     RUST = Game('252490', '2', 'Rust')
     DST = Game('322330', '1', "Don't Starve Together")
     SBOX = Game('590830', '2', 's&box')
+    UNTURNED = Game('304930', '2', 'Unturned')
 
     @classmethod
     def all(cls) -> list[Game]:

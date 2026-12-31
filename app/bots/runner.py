@@ -1,6 +1,7 @@
 import logging
 from datetime import timedelta
 
+from pydantic import ValidationError
 from requests.exceptions import RequestException
 
 from bots.canceler import CancelerBot
@@ -34,7 +35,8 @@ from steam.exceptions import (
 from steam.limiter import RateLimiter
 
 LOOP_PAUSE = 5 * 60
-PASSING_ERRORS = (RequestException, ApiException, TooManyRequests, ConfirmationExpected)  # достаточно подождать
+# Достаточно подождать. ValidationError — Steam ответил не так, как мы ждём
+PASSING_ERRORS = (RequestException, ApiException, TooManyRequests, ConfirmationExpected, ValidationError)
 EXPECTED_ERRORS = (*PASSING_ERRORS, InvalidCredentials, ProxyConnectionError)  # нужно входить заново
 
 log = logging.getLogger('Бот')
@@ -85,5 +87,10 @@ def run(bot: BaseBot, steam: SteamClient) -> bool:
 
 def explain(error: Exception) -> str:
     """Текст ошибок сети содержит адреса с ключами, поэтому называем только вид ошибки."""
-    text = 'нет связи со Steam' if isinstance(error, RequestException) else str(error)
+    if isinstance(error, RequestException):
+        return 'Нет связи со Steam'
+    if isinstance(error, ValidationError):
+        fields = ', '.join('.'.join(map(str, item['loc'])) for item in error.errors()[:3])
+        return f'Steam ответил не по форме: {error.title}, {fields}'
+    text = str(error)
     return text[:1].upper() + text[1:]

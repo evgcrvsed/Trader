@@ -1,15 +1,19 @@
 from datetime import UTC, datetime, timedelta
 
+from pydantic import ValidationError
+
 from bots.base import BaseBot
 from core.telegram import IMPORTANT
 from domain.pricing import get_junk_price, get_seller_price
+from domain.sales import summarize
 from schemas.settings import ParserSettings
 from services.market_item import MarketItemService
 from services.price import PriceService
 from steam.client import SteamClient
-from steam.schemas import OrderBook, PriceHistory, WalletInfo
+from steam.exceptions import ApiException
+from steam.schemas import OrderBook, WalletInfo
 
-SALES_PERIOD = timedelta(days=30)
+MAX_FAILURES = 3  # подряд: значит, дело не в предмете, а в Steam
 SALES_LIFETIME = timedelta(days=1)  # после перезапуска продажи недавних предметов заново не спрашиваем
 
 
@@ -40,10 +44,7 @@ class ParserBot(BaseBot):
         junk_price = get_junk_price(self.prices.get_minimum())
         page = self.steam.market.search(app_id, start, junk_price + 1, self.settings.max_price)
         self.items.save_found(app_id, page)
-        known = self.items.get_with_sales(app_id, datetime.now(UTC) - SALES_LIFETIME)
-        for item in page.items:
-            if item.name not in known:
-                self._check(app_id, item.name)
+        self._check_all(app_id, [item.name for item in page.items])
 
         done = start + len(page.items)
         is_finished = not page.items or done >= page.total
@@ -52,25 +53,29 @@ class ParserBot(BaseBot):
         if is_finished:
             self.log.info('%s: собрал, результат на странице «Парсер»', page.game or app_id, extra=IMPORTANT)
 
+    def _check_all(self, app_id: str, names: list[str]) -> None:
+        """Предмет, на котором Steam спотыкается, пропускаем: иначе сбор застрянет на нём навсегда."""
+        known = self.items.get_with_sales(app_id, datetime.now(UTC) - SALES_LIFETIME)
+        failures = 0
+        for name in names:
+            if name in known:
+                continue
+            try:
+                self._check(app_id, name)
+                failures = 0
+            except (ApiException, ValidationError) as error:
+                failures += 1
+                if failures == MAX_FAILURES:
+                    raise ApiException('Steam не отвечает на несколько предметов подряд') from error
+                self.log.info('%s: Steam ответил с ошибкой, пропускаю', name)
+
     def _check(self, app_id: str, name: str) -> None:
         """Узнаёт цену предмета. Продажи спрашивает, только если на нём вообще можно заработать."""
         book = self.prices.get(app_id, name)
         if book and book.has_sellers and self._is_profitable(book):
-            sold, usual_price = count_sales(self.steam.market.get_price_history(app_id, name))
-            self.items.save_sales(app_id, name, sold, usual_price)
+            history = self.steam.market.get_price_history(app_id, name)
+            self.items.save_sales(app_id, name, summarize(history.points, datetime.now(UTC)))
 
     def _is_profitable(self, book: OrderBook) -> bool:
         return get_seller_price(book.sell_order - 1, self.wallet) > max(book.buy_order + 1, self.wallet.lowest_price)
 
-
-def count_sales(history: PriceHistory) -> tuple[int, int | None]:
-    """Сколько раз предмет купили за месяц и какая цена стоит посередине этих покупок."""
-    since = datetime.now(UTC) - SALES_PERIOD
-    recent = sorted((point.price, point.count) for point in history.points if point.time >= since)
-    sold = sum(count for _, count in recent)
-    passed = 0
-    for price, count in recent:
-        passed += count
-        if passed * 2 >= sold:
-            return sold, price
-    return 0, None

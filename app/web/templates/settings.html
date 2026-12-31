@@ -56,7 +56,7 @@
       {{ field('requests_per_minute', 'Запросов к маркету в минуту', values, errors, type='number', unit='шт.', hint='12 — это пауза 5 секунд. Чаще 25 в минуту Steam надолго блокирует') }}
     </div>
     <div class="pair">
-      {{ field('price_lifetime', 'Помнить цены', values, errors, type='number', unit='мин', hint='После перезапуска бот не спросит их заново') }}
+      {{ field('price_lifetime', 'Помнить цены', values, errors, type='number', unit='мин', hint='Чтобы не спрашивать о мусоре заново. Выставляет бот всегда по свежей цене') }}
       {{ field('inventory_lifetime', 'Помнить инвентари', values, errors, type='number', unit='мин', hint='Новые предметы бот заметит не позже этого срока') }}
     </div>
     {{ switch('cancel_all_on_start', 'При запуске снимать все лоты и заявки', values.cancel_all_on_start, hint='Обычно не нужно: бот и так переставляет то, что перебили') }}

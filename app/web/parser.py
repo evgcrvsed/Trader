@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Request
 from fastapi.responses import RedirectResponse
 
+from domain.demand import Demand
 from domain.flips import Flip, estimate
 from domain.pricing import format_rub, get_junk_price
 from services.market_item import MarketItemService
@@ -11,12 +12,18 @@ from web.render import render
 
 PAGE_SIZE = 100
 SORTS = {
+    'low_margin': ('Надёжнее', lambda flip: flip.low_margin),
     'margin': ('Выгоднее, %', lambda flip: flip.margin),
     'profit': ('Выгоднее, ₽', lambda flip: flip.profit),
     'sold': ('Чаще покупают', lambda flip: flip.item.sold or 0),
     'price': ('Дороже', lambda flip: flip.cost),
 }
-SOLD = {0: 'Любые продажи', 5: 'От 5 в месяц', 30: 'От 30 в месяц', 100: 'От 100 в месяц'}
+DEMANDS = {
+    'any': ('Любой спрос', tuple(Demand)),
+    'warm': ('Горячие и средние', (Demand.HOT, Demand.WARM)),
+    'hot': ('Только горячие', (Demand.HOT,)),
+}
+MARGINS = {-1000: 'Все предметы', 0: 'Выгодные', 20: 'Выгода от 20%', 40: 'Выгода от 40%', 100: 'Выгода от 100%'}
 
 router = APIRouter()
 
@@ -30,6 +37,7 @@ def explain(flip: Flip) -> str:
         f'Самый дешёвый лот стоит {format_rub(item.sell_order)}, продавцов {item.sellers_count}.{usual}',
         f'Продадим за {format_rub(flip.sale_price)}, после комиссии придёт {format_rub(flip.income)}.',
         f'Чистыми: {format_rub(flip.income)} − {format_rub(flip.cost)} = {format_rub(flip.profit)}.',
+        f'Если за время ожидания подешевеет: {format_rub(flip.low_income)} − {format_rub(flip.cost)} = {format_rub(flip.low_profit)}.',
     ))
 
 
@@ -47,7 +55,8 @@ def load_games(service: MarketItemService) -> list[dict]:
 
 @router.get('/parser')
 def parser_page(
-    request: Request, game: str = '', q: str = '', sort: str = 'margin', sold: int = 5, show: str = 'profitable', page: int = 1,
+    request: Request, game: str = '', q: str = '', sort: str = 'low_margin', demand: str = 'warm', margin: int = 0, safe: str = '1',
+    page: int = 1,
 ):
     service = MarketItemService()
     games = load_games(service)
@@ -59,17 +68,21 @@ def parser_page(
     found = [
         flip for flip in flips
         if q.strip().lower() in f'{flip.item.title} {flip.item.name} {flip.item.kind}'.lower()
-        and (show == 'all' or (flip.profit > 0 and (flip.item.sold or 0) >= sold))
+        and flip.margin > margin
+        and flip.demand in DEMANDS.get(demand, DEMANDS['any'])[1]
+        and (safe != '1' or flip.low_profit > 0)
     ]
-    found.sort(key=SORTS.get(sort, SORTS['margin'])[1], reverse=True)
+    found.sort(key=SORTS.get(sort, SORTS['low_margin'])[1], reverse=True)
     page = max(1, page)
     return render(
         request, 'parser.html', page='parser',
         games=games, app_id=app_id, explain=explain,
         flips=found[(page - 1) * PAGE_SIZE:page * PAGE_SIZE],
         count=len(found), priced=len(flips), profitable=sum(flip.profit > 0 for flip in flips),
+        reliable=sum(flip.low_profit > 0 for flip in flips),
         sorts={value: label for value, (label, _) in SORTS.items()}, sort=sort,
-        sold_options=SOLD, sold=sold, show=show, query=q,
+        demands={value: label for value, (label, _) in DEMANDS.items()}, demand=demand,
+        margins=MARGINS, margin=margin, safe=safe, query=q,
         newer=request.url.include_query_params(page=page - 1) if page > 1 else None,
         older=request.url.include_query_params(page=page + 1) if page * PAGE_SIZE < len(found) else None,
     )

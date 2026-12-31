@@ -38,10 +38,9 @@ class HttpSession(requests.Session):
             self.limiter.wait()
             response = super().request(method, url, *args, **kwargs)
             if response.status_code != HTTPStatus.TOO_MANY_REQUESTS:
-                self.limiter.forgive()
                 break
-            penalty = self.limiter.punish()
-            log.warning('Steam просит не частить (429), пауза %d мин', penalty / 60)
+            self.limiter.punish()
+            log.warning('Steam просит не частить (429), молчу %d мин', self.limiter.PENALTY / 60)
             if method != 'GET':  # продажу и заявки сам не повторяем: за время паузы цена устареет
                 break
         return response

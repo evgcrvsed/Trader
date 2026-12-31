@@ -1,11 +1,12 @@
 from datetime import UTC, datetime
 
 from db.session import get_db
+from domain.sales import Sales
 from repositories.market_item import MarketItemRepository, ParsedGameRepository
 from repositories.price import PriceRepository
 from schemas.market_item import MarketItemRead, ParsedGameRead
 from services.price import CHEAPEST_ITEM
-from steam.schemas import SearchPage
+from steam.schemas import NO_SELLERS, SearchPage
 
 
 class MarketItemService:
@@ -48,8 +49,8 @@ class MarketItemService:
         with get_db() as session:
             MarketItemRepository(session).save_all(rows)
 
-    def save_sales(self, app_id: str, name: str, sold: int, usual_price: int | None) -> None:
-        values = {'sold': sold, 'usual_price': usual_price, 'sold_checked_at': datetime.now(UTC)}
+    def save_sales(self, app_id: str, name: str, sales: Sales) -> None:
+        values = sales._asdict() | {'sold_checked_at': datetime.now(UTC)}
         with get_db() as session:
             MarketItemRepository(session).update(app_id, name, values)
 
@@ -66,7 +67,7 @@ class MarketItemService:
         """Минимум маркета, каким его последний раз видел бот."""
         with get_db() as session:
             banana = PriceRepository(session).get_by_id(CHEAPEST_ITEM)
-            return banana.sell_order if banana else 0
+            return banana.sell_order if banana and banana.sell_order != NO_SELLERS else 0
 
     def get_priced(self, app_id: str) -> list[MarketItemRead]:
         """Предметы игры, у которых уже известна цена."""

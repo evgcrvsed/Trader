@@ -4,7 +4,10 @@ from __future__ import annotations
 
 import html
 import re
+from collections import Counter
+from collections.abc import Iterable
 from datetime import datetime
+from itertools import batched
 from typing import Any, ClassVar
 
 from pydantic import (
@@ -52,8 +55,10 @@ class OrderBook(SteamSchema):
     currency: int = Field(validation_alias='eCurrency')
     orders_count: int = Field(0, validation_alias='cBuyOrders')
     sellers_count: int = Field(0, validation_alias='cSellOrders')
+    # Начало очереди продавцов: цена, сколько лотов по ней, следующая цена… В базе не хранится
+    sell_levels: list[int] = Field([], validation_alias='rgCompactSellOrders', exclude=True)
 
-    @field_validator('buy_order', 'sell_order', mode='before')
+    @field_validator('buy_order', 'sell_order', 'sell_levels', mode='before')
     @classmethod
     def empty_means_nobody(cls, value: Any, info: ValidationInfo) -> Any:
         return value or cls.model_fields[info.field_name].default
@@ -61,6 +66,11 @@ class OrderBook(SteamSchema):
     @property
     def has_sellers(self) -> bool:
         return self.sell_order != NO_SELLERS
+
+    def get_cheapest_foreign(self, my_prices: Iterable[int]) -> int:
+        """Самый дешёвый чужой лот: свои из очереди вычитаем."""
+        mine = Counter(my_prices)
+        return next((price for price, count in batched(self.sell_levels, 2) if count > mine[price]), NO_SELLERS)
 
 
 class ItemLook(SteamSchema):
@@ -200,6 +210,11 @@ class SalePoint(SteamSchema):
 class PriceHistory(SteamSchema):
     currency: int = Field(validation_alias='ecurrency')
     points: list[SalePoint] = Field(validation_alias='prices')
+
+    @field_validator('points', mode='before')
+    @classmethod
+    def empty_means_no_sales(cls, value: Any) -> Any:
+        return value or []
 
 
 class SellResult(SteamSchema):

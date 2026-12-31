@@ -1,5 +1,6 @@
 from collections import defaultdict
 from collections.abc import Iterable
+from datetime import timedelta
 from typing import NamedTuple
 
 from requests.exceptions import RequestException
@@ -15,8 +16,9 @@ from services.price import PriceService
 from steam.client import SteamClient
 from steam.exceptions import ApiException, ConfirmationExpected, InvalidCredentials
 from steam.models import GameOptions
-from steam.schemas import InventoryItem, Lot, WalletInfo
+from steam.schemas import NO_SELLERS, InventoryItem, Lot, WalletInfo
 
+FRESH = timedelta(minutes=5)  # по цене старше этого не выставляем
 PROGRESS_STEP = 20
 MAX_FAILURES = 3  # столько сбоев подряд — это уже не случайность, круг прерываем
 
@@ -56,7 +58,7 @@ class SellerBot(BaseBot):
     @property
     def min_price(self) -> int:
         """До этой цены предмет — мусор, его никто не купит."""
-        return self.settings.min_price or get_junk_price(max(self.market_minimum, self.wallet.lowest_price))
+        return max(self.settings.min_price or 0, get_junk_price(max(self.market_minimum, self.wallet.lowest_price)))
 
     def process(self) -> None:
         self.market_minimum = self.prices.get_minimum()
@@ -101,7 +103,7 @@ class SellerBot(BaseBot):
             self._refresh_wallet()  # Steam меняет комиссии вслед за курсом, без этого промахнёмся мимо первого места
         lots = group(my_lots)
         for key, group_lots in lots.items():
-            if reason := self._why_remove(key, group_lots):
+            if key.app_id in self.settings.games and (reason := self._why_remove(key, group_lots)):
                 self.log.info('%s: снимаю %s', key.name, reason)
                 lots[key] = [lot for lot in group_lots if not self._cancel(lot)]
 
@@ -157,14 +159,21 @@ class SellerBot(BaseBot):
     def _choose_price(self, item: InventoryItem, my_lots: list[Lot]) -> int | None:
         """Сколько должен заплатить покупатель. None — выставлять не стоит."""
         book = self.prices.get(item.app_id, item.name)
+        if book and book.has_sellers and book.sell_order > self.min_price:  # не мусор: для продажи нужна свежая цена
+            if my_lots:
+                book = self.prices.load(item.app_id, item.name)
+            else:
+                book = self.prices.get(item.app_id, item.name, lifetime=FRESH)
         if book is None or not book.has_sellers:
             self.log.info('%s: никто не продаёт, цену взять неоткуда, пропускаю', item.name)
             return None
 
         price = book.sell_order - 1
-        my_price = min((lot.price for lot in my_lots), default=None)
-        if my_price and my_price <= book.sell_order:
-            price = my_price  # самый дешёвый лот — наш: встаём рядом, а не сбиваем цену самим себе
+        my_prices = [lot.price for lot in my_lots]
+        if my_prices and min(my_prices) <= book.sell_order:  # самый дешёвый лот — наш: себя не перебиваем
+            foreign = book.get_cheapest_foreign(my_prices)
+            price = min(my_prices) if foreign == NO_SELLERS else foreign - 1
+        price = get_buyer_price(get_seller_price(price, self.wallet), self.wallet)  # такой она выйдет после округления комиссий
         if price <= self.min_price:
             self.ignored_items.ignore(item, book.sell_order, self.settings.ignore_days)
             self.log.info('%s: стоит %s, это почти минимум, пока не продаю', item.name, format_rub(book.sell_order))
@@ -174,7 +183,6 @@ class SellerBot(BaseBot):
     def _sell(self, items: list[InventoryItem], price: int) -> int:
         """Выставляет одинаковые предметы и возвращает, сколько лотов Steam принял."""
         seller_price = get_seller_price(price, self.wallet)
-        price = get_buyer_price(seller_price, self.wallet)  # из-за округления комиссий бывает на копейку-две ниже
         listed = 0
         for item in items:
             result = self.steam.market.sell(item, seller_price)
