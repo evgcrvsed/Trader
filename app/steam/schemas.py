@@ -209,6 +209,35 @@ class SearchPage(SteamSchema):
         return self.items[0].game if self.items else ''
 
 
+class MarketLot(SteamSchema):
+    """Чужой лот. У курьеров и скинов важен сам экземпляр: какие в нём гемы."""
+
+    GEM: ClassVar = re.compile(r'>([^<>]+)</span><br><span[^>]*>(Prismatic|Ethereal) Gem</span>')
+
+    listing_id: str = Field(validation_alias='listingid')
+    seller_price: int = Field(validation_alias='unPricePerUnit')
+    fee: int = Field(validation_alias='unFeePerUnit')
+    currency: int = Field(validation_alias='eCurrency')
+    gems: list[str] = Field(validation_alias=AliasPath('description', 'descriptions'))
+
+    @field_validator('gems', mode='before')
+    @classmethod
+    def find_gems(cls, value: Any) -> Any:
+        """Названия — как у самих гемов на маркете: «Prismatic: Dredge Earth»."""
+        text = ''.join(line.get('value') or '' for line in value or [])
+        return [f'{kind}: {html.unescape(name)}' for name, kind in cls.GEM.findall(text)]
+
+    @property
+    def price(self) -> int:
+        """Сколько заплатит покупатель."""
+        return self.seller_price + self.fee
+
+
+class MarketLotsPage(SteamSchema):
+    total: int = Field(validation_alias='total_count')
+    lots: list[MarketLot] = Field(validation_alias='listings')
+
+
 class SalePoint(SteamSchema):
     """Продажи за час или за день."""
 

@@ -44,6 +44,7 @@
   <section class="card form">
     <h2>Парсер</h2>
     {{ switch('parser_is_on', 'Собирать предметы игр', values.parser_is_on, hint='Работает в паузах между кругами продажи. Результат — на странице «Парсер»') }}
+    {{ switch('parser_couriers', 'Искать курьеров Dota 2 с дорогими гемами', values.parser_couriers, hint='Каждые 6 часов, минут за двадцать. Результат — на странице «Курьеры»') }}
     {{ field('parser_games', 'Какие игры', values, errors, placeholder='322330, 440', hint='Номера игр из их адреса в магазине Steam, через запятую. Собираются по очереди. Из TF2 берутся только скины оружия') }}
     <div class="pair">
       {{ field('parser_max_items', 'Предметов из каждой игры', values, errors, type='number', unit='шт', hint='Начинаем с самых ходовых. 2000 штук — это около трёх часов') }}

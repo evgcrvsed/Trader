@@ -6,8 +6,7 @@ from domain.flips import Flip, estimate
 from domain.pricing import format_rub, get_junk_price
 from services.market_item import MarketItemService
 from services.settings import SettingsService
-from steam.models import Currency, GameOptions
-from steam.schemas import WalletInfo
+from steam.models import GameOptions
 from web.render import render
 
 PAGE_SIZE = 100
@@ -74,7 +73,7 @@ def parser_page(
     games = load_games(service)
     app_id = game or (games[0]['game'].app_id if games else '')
     minimum = service.get_market_minimum()
-    wallet = WalletInfo(currency=Currency.RUB, market_minimum=minimum // 3)
+    wallet = service.get_wallet()
 
     priced = [item for item in service.get_priced(app_id) if item.sell_order > get_junk_price(minimum)]
     flips = [flip for item in priced if (flip := estimate(item, wallet)).margin >= max(margin, min(MARGINS))]

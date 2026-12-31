@@ -17,14 +17,19 @@ class Sales(NamedTuple):
     usual_price: int | None = None  # половина покупок за месяц была не дешевле
     cheap_price: int | None = None  # за столько его и правда отдают: каждая десятая покупка, но не меньше двух за месяц
     low_price: int | None = None  # до стольких может подешеветь: обычная цена за год или за неделю, какая ниже
+    sold_year: int = 0  # сколько раз купили за год
+    year_price: int | None = None  # половина покупок за год была не дешевле
 
 
 def summarize(points: Iterable[SalePoint], now: datetime) -> Sales:
     """В истории видно, сколько платил покупатель. Самые дешёвые покупки — это заявки, в которые кто-то продал сразу."""
     year = [point for point in points if point.time >= now - YEAR]
+    if not year:
+        return Sales()
+    of_year = {'sold_year': sum(point.count for point in year), 'year_price': get_usual_price(year)}
     month = [point for point in year if point.time >= now - MONTH]
     if not month:
-        return Sales()
+        return Sales(**of_year)
     week = [point for point in month if point.time >= now - WEEK]
     sold = sum(point.count for point in month)
     return Sales(
@@ -32,6 +37,7 @@ def summarize(points: Iterable[SalePoint], now: datetime) -> Sales:
         usual_price=get_usual_price(month),
         cheap_price=get_price_at(month, max(MIN_FILLS, sold / 10)),
         low_price=min(get_usual_price(points) for points in (year, week) if points),
+        **of_year,
     )
 
 

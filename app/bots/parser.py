@@ -37,6 +37,9 @@ class ParserBot(BaseBot):
         """Первая игра из очереди, которая собрана ещё не вся."""
         return next((app_id for app_id in self.settings.games if not self.items.get_game(app_id).parsed_at), None)
 
+    def has_work(self) -> bool:
+        return self.next_game() is not None
+
     def process(self) -> None:
         """Одна страница поиска, до 30 предметов: это две-три минуты."""
         app_id = self.next_game()
@@ -44,7 +47,7 @@ class ParserBot(BaseBot):
             return
         section, filters = SECTIONS.get(app_id, ('', {}))
         game = self.items.get_game(app_id)
-        page = self.steam.market.search(app_id, game.next_start, self.settings.max_price, filters)
+        page = self.steam.market.search(app_id, game.next_start, filters, self.settings.max_price)
         if page.game:
             game.title = f'{page.game} ({section})' if section else page.game
         game.total = min(page.total, self.settings.max_items)

@@ -1,0 +1,30 @@
+from datetime import datetime
+
+from sqlalchemy import DateTime, ForeignKey, String, Text, func
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm import Mapped, mapped_column
+
+from models.base import Base
+
+
+class Courier(Base):
+    """Необычные курьеры Dota 2."""
+
+    __tablename__ = 'couriers'
+
+    name: Mapped[str] = mapped_column(Text, primary_key=True)
+    icon: Mapped[str] = mapped_column(Text, server_default='')
+    listed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))  # когда видели его в поиске
+    checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # когда читали его лоты
+
+
+class CourierLot(Base):
+    """Чужие лоты курьеров. Гемы у каждого экземпляра свои."""
+
+    __tablename__ = 'courier_lots'
+
+    listing_id: Mapped[str] = mapped_column(String(30), primary_key=True)
+    courier: Mapped[str] = mapped_column(ForeignKey('couriers.name', ondelete='CASCADE'), index=True)
+    price: Mapped[int]
+    gems: Mapped[list[str]] = mapped_column(JSONB)  # «Prismatic: Dredge Earth»
+    found_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

@@ -33,6 +33,7 @@ class ParserSettings(BaseModel):
     ]
     max_price: PositiveInt = 200_000
     max_items: PositiveInt = 2_000  # из каждой игры, начиная с самых ходовых
+    couriers: bool = True  # искать в Dota 2 курьеров с дорогими гемами
 
 
 class TradeSettings(BaseModel):

@@ -7,6 +7,7 @@ from requests.exceptions import RequestException
 
 from bots.canceler import CancelerBot
 from bots.base import BaseBot
+from bots.couriers import CourierBot
 from bots.history import HistoryBot
 from bots.parser import ParserBot
 from bots.seller import SellerBot
@@ -17,6 +18,7 @@ from domain.pricing import format_rub
 from schemas.account import AccountRead
 from schemas.settings import TradeSettings
 from services.account import AccountService
+from services.courier import CourierService
 from services.deal import DealService
 from services.ignored_item import IgnoredItemService
 from services.inventory import InventoryService
@@ -53,7 +55,11 @@ def trade(account: AccountRead, settings: TradeSettings, stopper: Stopper, is_re
     )
 
     prices = PriceService(steam, timedelta(minutes=settings.price_lifetime))
-    parser = ParserBot(steam, wallet, prices, MarketItemService(), settings.parser)
+    helpers = []  # работают между кругами продажи, первый — важнее
+    if settings.parser.couriers:
+        helpers.append(CourierBot(steam, prices, MarketItemService(), CourierService()))
+    if settings.parser.is_on:
+        helpers.append(ParserBot(steam, wallet, prices, MarketItemService(), settings.parser))
     bots: list[BaseBot] = [HistoryBot(account.id, steam, DealService(), AccountService())]
     if settings.seller.is_on:
         inventories = InventoryService(account.id, steam, stopper, timedelta(minutes=settings.inventory_lifetime))
@@ -71,10 +77,11 @@ def trade(account: AccountRead, settings: TradeSettings, stopper: Stopper, is_re
         if time.monotonic() >= next_round:
             are_finished = [run(bot, steam) for bot in bots]
             next_round = time.monotonic() + (settings.sell_every * 60 if all(are_finished) else LOOP_PAUSE)
-        # Запросы к Steam у них общие, поэтому между кругами продажи всё время достаётся парсеру
-        if not (settings.parser.is_on and parser.next_game() and run(parser, steam)):
+        # Запросы к Steam у всех общие, поэтому между кругами продажи всё время достаётся помощникам
+        helper = next((bot for bot in helpers if bot.has_work()), None)
+        if not (helper and run(helper, steam)):
             stopper.pause(LOOP_PAUSE)
-            next_round = 0.0  # и после сбоя парсера первым идёт продавец
+            next_round = 0.0  # и после сбоя первым идёт продавец
 
 
 def run(bot: BaseBot, steam: SteamClient) -> bool:

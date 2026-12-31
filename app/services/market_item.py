@@ -6,7 +6,8 @@ from repositories.market_item import MarketItemRepository, ParsedGameRepository
 from repositories.price import PriceRepository
 from schemas.market_item import MarketItemRead, ParsedGameRead
 from services.price import CHEAPEST_ITEM
-from steam.schemas import NO_SELLERS, SearchPage
+from steam.models import Currency
+from steam.schemas import NO_SELLERS, SearchPage, WalletInfo
 
 
 class MarketItemService:
@@ -49,6 +50,12 @@ class MarketItemService:
         with get_db() as session:
             MarketItemRepository(session).update(app_id, name, values)
 
+    def mark_checked(self, app_id: str, name: str) -> None:
+        """Отмечаем до запроса: если Steam на предмете споткнётся, вернёмся к нему нескоро."""
+        self.add(app_id, [name])
+        with get_db() as session:
+            MarketItemRepository(session).update(app_id, name, {'sold_checked_at': datetime.now(UTC)})
+
     def get_with_sales(self, app_id: str, since: datetime) -> set[str]:
         """Предметы, у которых продажи недавно уже узнавали."""
         with get_db() as session:
@@ -63,6 +70,10 @@ class MarketItemService:
         with get_db() as session:
             banana = PriceRepository(session).get_by_id(CHEAPEST_ITEM)
             return banana.sell_order if banana and banana.sell_order != NO_SELLERS else 0
+
+    def get_wallet(self) -> WalletInfo:
+        """Комиссии по последнему известному минимуму: кабинету незачем ради них ходить в Steam."""
+        return WalletInfo(currency=Currency.RUB, market_minimum=self.get_market_minimum() // 3)
 
     def get_priced(self, app_id: str) -> list[MarketItemRead]:
         """Предметы игры, у которых уже известна цена."""

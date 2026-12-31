@@ -22,4 +22,6 @@ class MarketItem(Base):
     usual_price: Mapped[int | None]
     cheap_price: Mapped[int | None]
     low_price: Mapped[int | None]
+    sold_year: Mapped[int | None]
+    year_price: Mapped[int | None]
     sold_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

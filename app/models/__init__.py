@@ -1,5 +1,6 @@
 from models.account import Account
 from models.base import Base
+from models.courier import Courier, CourierLot
 from models.deal import Deal
 from models.ignored_item import IgnoredItem
 from models.inventory import Inventory
@@ -12,6 +13,6 @@ from models.setting import Setting
 from models.sniper_item import SniperItem
 
 __all__ = [
-    'Account', 'Base', 'Deal', 'IgnoredItem', 'Inventory', 'Lot', 'MarketItem', 'ParsedGame', 'Price', 'Proxy', 'Setting',
-    'SniperItem',
+    'Account', 'Base', 'Courier', 'CourierLot', 'Deal', 'IgnoredItem', 'Inventory', 'Lot', 'MarketItem', 'ParsedGame', 'Price',
+    'Proxy', 'Setting', 'SniperItem',
 ]

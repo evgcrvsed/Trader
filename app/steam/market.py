@@ -13,6 +13,7 @@ from steam.schemas import (
     Deal,
     InventoryItem,
     Lot,
+    MarketLotsPage,
     OrderBook,
     PriceHistory,
     SearchPage,
@@ -76,16 +77,21 @@ class SteamMarket:
     # Поиск
 
     @login_required
-    def search(self, app_id: str, start: int, max_price: int, filters: dict[str, list[str]]) -> SearchPage:
+    def search(self, app_id: str, start: int, filters: dict[str, list[str]], max_price: int | None = None) -> SearchPage:
         """Предметы игры, у которых самый дешёвый лот стоит не дороже max_price. Сначала ходовые, по 30 за раз."""
-        query = {
-            'appid': int(app_id),
-            'start': start,
-            'sort': 5,  # по популярности
-            'filters': filters,
-            'price': {'unMin': 0, 'unMax': max_price, 'eCurrency': self.currency},  # нижнюю границу Steam не соблюдает
-        }
+        query = {'appid': int(app_id), 'start': start, 'sort': 5, 'filters': filters}  # 5 — по популярности
+        if max_price:  # нижнюю границу Steam не соблюдает
+            query['price'] = {'unMin': 0, 'unMax': max_price, 'eCurrency': self.currency}
         return SearchPage.model_validate(self._check(self._query(ACTIONS, 'Search', query)))
+
+    @login_required
+    def get_market_lots(self, app_id: str, name: str, start: int) -> MarketLotsPage:
+        """Все лоты предмета по одному, сначала дешёвые, по 20 за раз."""
+        query = {'appid': int(app_id), 'strItemName': name, 'start': start, 'filters': {}, 'accessoryFilters': {}, 'propertyFilters': {}}
+        page = MarketLotsPage.model_validate(self._check(self._query(ACTIONS, 'QueryListingsForItem', query)))
+        for lot in page.lots:
+            self._check_currency(lot.currency)
+        return page
 
     # Свои лоты
 
@@ -242,6 +248,8 @@ class SteamMarket:
         if '/market/listings/' in response.headers.get('Location', ''):
             raise ApiException('Steam перевёл на страницу другого предмета')
         self._check_status(response)
+        if not response.ok:
+            raise ApiException(f'Steam не отдал страницу: HTTP {response.status_code}')
         return response.text
 
     @staticmethod
