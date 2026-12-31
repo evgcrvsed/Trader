@@ -9,7 +9,7 @@
 <form method="post" action="/settings">
   <section class="card form">
     <h2>Продавец</h2>
-    <p class="muted">Выставляет предметы из инвентаря на копейку дешевле самого дешёвого лота.</p>
+    {{ switch('seller_is_on', 'Продавать предметы', values.seller_is_on, hint='Выставляет предметы из инвентаря на копейку дешевле самого дешёвого лота') }}
     <fieldset>
       <legend class="label">Что продавать</legend>
       <div class="switches">
@@ -17,14 +17,17 @@
       </div>
     </fieldset>
     <div class="pair">
-      {{ field('seller_min_price', 'Не продавать дешевле', values, errors, type='number', unit='₽', hint='Такие предметы попадают в игнор') }}
+      {{ field('seller_min_price', 'Не продавать дешевле', values, errors, type='number', unit='₽', placeholder='минимум маркета', hint='Пусто: порог бот берёт у Steam сам, раз в сутки') }}
       {{ field('seller_max_per_item', 'Одинаковых лотов', values, errors, type='number', unit='шт.', hint='Сколько держать на маркете одновременно') }}
+    </div>
+    <div class="pair">
+      {{ field('seller_ignore_days', 'Дешёвые проверять снова через', values, errors, type='number', unit='дн.', hint='Предмет по минимальной цене бот на это время пропускает') }}
     </div>
   </section>
 
   <section class="card form">
     <h2>Снайпер</h2>
-    <p class="muted">Держит заявки на покупку на копейку выше лучшей.</p>
+    {{ switch('sniper_is_on', 'Ставить заявки на покупку', values.sniper_is_on, hint='Пока не работает: переделывается под новый маркет Steam') }}
     <div class="pair">
       {{ field('sniper_min_spread', 'Спред больше', values, errors, type='number', unit='%', hint='На сколько продажа дороже покупки') }}
       {{ field('sniper_max_buy_price', 'Покупать дешевле', values, errors, type='number', unit='₽', hint='Дорогие предметы не трогаем') }}
@@ -40,16 +43,23 @@
 
   <section class="card form">
     <h2>Сборщик</h2>
-    <p class="muted">Собирает предметы игры, чтобы потом поставить их снайперу.</p>
+    <p class="muted">Собирает предметы игры, чтобы потом поставить их снайперу. Заработает вместе с ним.</p>
     <div class="pair">
       {{ field('parser_game_id', 'ID игры', values, errors, hint='Число из адреса игры в магазине Steam') }}
-      {{ field('parser_pages', 'Страниц поиска', values, errors, type='number', unit='шт.', hint='По 10 предметов на странице') }}
+      {{ field('parser_pages', 'Страниц поиска', values, errors, type='number', unit='шт.', hint='По 30 предметов на странице') }}
     </div>
   </section>
 
   <section class="card form">
     <h2>Общее</h2>
-    {{ switch('cancel_all_on_start', 'При запуске снимать все лоты и заявки', values.cancel_all_on_start, hint='Потом бот выставляет их заново по свежим ценам') }}
+    <div class="pair">
+      {{ field('requests_per_minute', 'Запросов к маркету в минуту', values, errors, type='number', unit='шт.', hint='12 — это пауза 5 секунд. Чаще 25 в минуту Steam надолго блокирует') }}
+    </div>
+    <div class="pair">
+      {{ field('price_lifetime', 'Помнить цены', values, errors, type='number', unit='мин', hint='После перезапуска бот не спросит их заново') }}
+      {{ field('inventory_lifetime', 'Помнить инвентари', values, errors, type='number', unit='мин', hint='Новые предметы бот заметит не позже этого срока') }}
+    </div>
+    {{ switch('cancel_all_on_start', 'При запуске снимать все лоты и заявки', values.cancel_all_on_start, hint='Обычно не нужно: бот и так переставляет то, что перебили') }}
     {{ switch('verbose_logs', 'Подробные логи', values.verbose_logs, hint='Показывает и те предметы, с которыми ничего не случилось') }}
   </section>
 

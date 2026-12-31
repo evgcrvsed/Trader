@@ -6,8 +6,6 @@
   <a class="button main" href="/accounts/new">Добавить</a>
 </header>
 
-<p class="note warn">Торговля пока выключена: Steam поменял маркет, бот переходит на новые запросы.</p>
-
 {% if not accounts %}
 <section class="card empty">
   <h2>Пока ни одного аккаунта</h2>
@@ -38,6 +36,11 @@
     </dl>
 
     <p class="note" data-message role="status" hidden></p>
+
+    <div class="trading">
+      <button class="button main" type="button" data-trading disabled>Запустить торговлю</button>
+      <p class="muted" data-activity></p>
+    </div>
 
     <footer>
       <button class="button" type="button" data-login>Проверить вход</button>

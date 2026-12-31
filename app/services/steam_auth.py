@@ -7,6 +7,7 @@ from services.account import AccountService
 from services.proxy import ProxyService
 from steam.client import SteamClient
 from steam.exceptions import InvalidCredentials, ProxyConnectionError
+from steam.limiter import RateLimiter
 from steam.schemas import WalletInfo
 
 log = logging.getLogger('Steam')
@@ -19,7 +20,7 @@ class SteamAuthService:
         self.accounts = AccountService()
         self.proxies = ProxyService()
 
-    def connect(self, account: AccountRead) -> tuple[SteamClient, WalletInfo]:
+    def connect(self, account: AccountRead, limiter: RateLimiter | None = None) -> tuple[SteamClient, WalletInfo]:
         proxy = self._pick_proxy(account)
         client = SteamClient(
             username=account.login,
@@ -29,12 +30,15 @@ class SteamAuthService:
                 'shared_secret': account.shared_secret,
                 'identity_secret': account.identity_secret,
             },
+            limiter=limiter,
             proxies={'http': proxy.url, 'https': proxy.url} if proxy else None,
         )
         wallet = self._restore(client, account) or self._login(client, account)
-        cookies = json.dumps(client.session.dump_cookies())
-        self.accounts.save_login(account.id, cookies, wallet.balance)
+        self._save_session(client, account, wallet.balance)
         return client, wallet
+
+    def _save_session(self, client: SteamClient, account: AccountRead, balance: int | None = None) -> None:
+        self.accounts.save_login(account.id, json.dumps(client.session.dump_cookies()), balance)
 
     def _pick_proxy(self, account: AccountRead) -> ProxyRead | None:
         """Аккаунт держится за один прокси и меняет его, только если тот не отвечает. Без прокси сам не выходит."""
@@ -51,6 +55,9 @@ class SteamAuthService:
                     self.accounts.set_proxy(account.id, proxy.id)
                     log.info('%s: теперь ходит через прокси %s', account.login, proxy.label)
                 return self.proxies.get(proxy.id)
+        if account.direct_fallback:
+            log.warning('%s: прокси не отвечают, работаю напрямую', account.login)
+            return None
         raise ProxyConnectionError('ни один прокси не работает' if account.auto_proxy else 'прокси не работает')
 
     @staticmethod
@@ -67,6 +74,7 @@ class SteamAuthService:
     def _login(self, client: SteamClient, account: AccountRead) -> WalletInfo:
         log.info('%s: вхожу в аккаунт', account.login)
         client.login()
+        self._save_session(client, account)  # сразу: дальше может помешать лимит, а вход уже удался
         wallet = client.get_wallet_info()
         if wallet is None:
             self.accounts.save_login(account.id, cookies=None)

@@ -7,12 +7,16 @@ from starlette.middleware.sessions import SessionMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from core.crypto import derive_key
-from web import accounts, auth, logs, proxies, settings
+from services.trading import TradingManager
+from web import accounts, auth, logs, lots, proxies, settings
 from web.render import WEB_DIR
 
 SESSION_LIFETIME = 30 * 24 * 60 * 60
 SECURITY_HEADERS = {
-    'Content-Security-Policy': "default-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+    'Content-Security-Policy': (
+        "default-src 'self'; img-src 'self' https://community.akamai.steamstatic.com; "
+        "form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
+    ),
     'X-Content-Type-Options': 'nosniff',
     'Referrer-Policy': 'same-origin',
     'Cache-Control': 'no-store',
@@ -36,10 +40,11 @@ async def protect(request: Request, call_next):
     return response
 
 
-def create_app() -> FastAPI:
+def create_app(trading: TradingManager) -> FastAPI:
     app = FastAPI(title='Trader', docs_url=None, redoc_url=None, openapi_url=None)
+    app.state.trading = trading
     app.mount('/static', StaticFiles(directory=WEB_DIR / 'static'), name='static')
-    for page in (auth, accounts, proxies, settings, logs):
+    for page in (auth, accounts, lots, proxies, settings, logs):
         app.include_router(page.router)
 
     app.middleware('http')(protect)

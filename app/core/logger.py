@@ -25,7 +25,7 @@ def setup_logging() -> None:
         handler.setFormatter(ShortFormatter())
     logging.basicConfig(level=logging.INFO, handlers=handlers)
     # На подробном уровне библиотеки печатают адреса с ключами Steam Guard и каждое обращение к кабинету
-    for library in ('urllib3', 'uvicorn', 'asyncio', 'python_multipart'):
+    for library in ('urllib3', 'uvicorn', 'asyncio', 'python_multipart', 'alembic'):
         logging.getLogger(library).setLevel(logging.WARNING)
 
 

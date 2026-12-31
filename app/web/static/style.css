@@ -45,6 +45,7 @@ main > .note { margin-bottom: 16px; }
 .status::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
 .status.on { color: var(--good); } .status.on::before { background: var(--good); }
 .account footer { display: flex; flex-wrap: wrap; gap: 8px; }
+.trading { display: grid; gap: 8px; } .trading p { font-size: 13px; overflow-wrap: anywhere; }
 .code { display: grid; gap: 6px; justify-items: center; padding: 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--text); font: inherit; cursor: pointer; }
 .code:hover { border-color: var(--accent); }
 .code .label { color: var(--muted); font-size: 13px; }
@@ -92,10 +93,31 @@ textarea { padding: 10px 12px; min-height: 260px; resize: vertical; font: 13px/1
 .confirmations li > div:first-child { flex: 1 1 240px; } .actions { display: flex; gap: 8px; }
 .logs { margin: 0; height: calc(100vh - 150px); overflow: auto; font: 13px/1.6 ui-monospace, "Cascadia Mono", Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
 
+.totals { display: flex; flex-wrap: wrap; gap: 12px 36px; margin-bottom: 20px; }
+.totals div { display: grid; gap: 2px; } .totals dt { font-size: 13px; }
+.totals dd { text-align: left; font-size: 22px; font-weight: 650; line-height: 1.2; }
+.filters { display: grid; grid-template-columns: minmax(180px, 1fr) repeat(2, minmax(150px, 200px)); gap: 10px; margin-bottom: 16px; }
+.lots { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 190px), 1fr)); gap: 12px; align-items: start; }
+.lot { display: grid; gap: 10px; padding: 10px 10px 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); }
+.lot > :not(.picture) { margin: 0 4px; }
+.lot h2 { font-size: 15px; overflow-wrap: anywhere; }
+.picture { position: relative; display: grid; place-items: center; height: 150px; border-radius: 8px; background: radial-gradient(circle, var(--raised), var(--bg)); }
+.picture:hover { outline: 1px solid var(--accent); }
+.picture img { width: 100%; height: 100%; object-fit: contain; padding: 12px; }
+.count { position: absolute; top: 8px; right: 8px; padding: 2px 8px; border-radius: 6px; background: var(--accent); color: #fff; font-size: 13px; font-weight: 650; }
+.cost { display: grid; font-variant-numeric: tabular-nums; } .cost strong { font-size: 18px; line-height: 1.3; }
+.waiting { color: var(--warn); }
+summary { cursor: pointer; } .lot summary { color: var(--muted); font-size: 13px; }
+.lot details p { margin-top: 6px; max-height: 220px; overflow: auto; font-size: 13px; white-space: pre-line; overflow-wrap: anywhere; }
+.ignored { margin-top: 24px; } .ignored table { width: 100%; margin-top: 14px; border-collapse: collapse; }
+.ignored th { color: var(--muted); font-weight: 500; font-size: 13px; } .ignored th, .ignored td { text-align: left; padding: 8px 12px 8px 0; border-top: 1px solid var(--line); }
+.ignored td:not(:first-child) { white-space: nowrap; font-variant-numeric: tabular-nums; }
+
 @media (max-width: 760px) {
   body { grid-template-columns: 1fr; align-content: start; }
   .side { position: static; height: auto; flex-direction: row; align-items: center; gap: 2px; padding: 8px 10px; border-right: 0; border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; }
   .brand { padding: 0 8px 0 0; font-size: 0; gap: 0; } .item { width: auto; padding: 8px 10px; white-space: nowrap; } .exit { margin: 0 0 0 auto; }
   main { padding-top: 20px; }
+  .filters { grid-template-columns: 1fr 1fr; } .filters input { grid-column: 1 / -1; }
 }
 @media (prefers-reduced-motion: reduce) { .bar i { transition: none; } }

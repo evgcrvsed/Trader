@@ -20,8 +20,14 @@ class SettingsForm(BaseModel):
 
     cancel_all_on_start: bool = False
     verbose_logs: bool = False
+    requests_per_minute: Annotated[int, Field(ge=1, le=60)]
+    price_lifetime: PositiveInt
+    inventory_lifetime: PositiveInt
+    seller_is_on: bool = False
+    sniper_is_on: bool = False
     seller_games: list[str] = []
-    seller_min_price: Rubles
+    seller_min_price: Rubles | None = None
+    seller_ignore_days: PositiveInt
     seller_max_per_item: PositiveInt
     sniper_min_spread: NonNegativeFloat
     sniper_max_buy_price: Annotated[Decimal, Field(gt=0)]
@@ -35,12 +41,18 @@ class SettingsForm(BaseModel):
         return TradeSettings(
             cancel_all_on_start=self.cancel_all_on_start,
             verbose_logs=self.verbose_logs,
+            requests_per_minute=self.requests_per_minute,
+            price_lifetime=self.price_lifetime,
+            inventory_lifetime=self.inventory_lifetime,
             seller=SellerSettings(
+                is_on=self.seller_is_on,
                 games=self.seller_games,
-                min_price=to_kopecks(self.seller_min_price),
+                min_price=None if self.seller_min_price is None else to_kopecks(self.seller_min_price),
+                ignore_days=self.seller_ignore_days,
                 max_per_item=self.seller_max_per_item,
             ),
             sniper=SniperSettings(
+                is_on=self.sniper_is_on,
                 min_spread=self.sniper_min_spread,
                 max_buy_price=to_kopecks(self.sniper_max_buy_price),
                 cheap_price=to_kopecks(self.sniper_cheap_price),
@@ -60,8 +72,14 @@ def to_form_values(settings: TradeSettings) -> dict:
     return {
         'cancel_all_on_start': settings.cancel_all_on_start,
         'verbose_logs': settings.verbose_logs,
+        'requests_per_minute': settings.requests_per_minute,
+        'price_lifetime': settings.price_lifetime,
+        'inventory_lifetime': settings.inventory_lifetime,
+        'seller_is_on': seller.is_on,
+        'sniper_is_on': sniper.is_on,
         'seller_games': seller.games,
-        'seller_min_price': f'{seller.min_price / 100:g}',
+        'seller_min_price': '' if seller.min_price is None else f'{seller.min_price / 100:g}',
+        'seller_ignore_days': seller.ignore_days,
         'seller_max_per_item': seller.max_per_item,
         'sniper_min_spread': f'{sniper.min_spread:g}',
         'sniper_max_buy_price': f'{sniper.max_buy_price / 100:g}',
@@ -82,7 +100,7 @@ def settings_page(request: Request):
 @router.post('/settings')
 async def save_settings(request: Request):
     form = await request.form()
-    values = dict(form) | {'seller_games': form.getlist('seller_games')}
+    values = {name: value for name, value in form.items() if value != ''} | {'seller_games': form.getlist('seller_games')}
     errors = {}
     try:
         settings = SettingsForm.model_validate(values).to_settings()

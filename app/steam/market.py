@@ -1,265 +1,199 @@
 from __future__ import annotations
 
-import re
-import time
-import urllib.parse
+import json
 from http import HTTPStatus
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
-from bs4 import BeautifulSoup
-
-from steam.exceptions import ApiException, TooManyRequests
-from steam.models import Currency, Game, SteamUrl
-from steam.parsers import (
-    get_assets_from_html,
-    get_links_from_search,
-    get_listing_id_to_assets_address_from_html,
-    get_market_listings_from_html,
-    get_market_sell_listings_from_api,
-    get_multibuy_price_from_html,
-    get_orderbook_from_route_data,
-    get_shown_and_total_listings,
-    merge_items_with_descriptions_from_listing,
-)
-from steam.schemas import BuyOrderResult, MarketListings, OrderBook
+from steam.exceptions import ApiException, InvalidCredentials, TooManyRequests
+from steam.models import SteamUrl
+from steam.schemas import BuyOrder, BuyOrderResult, InventoryItem, Lot, OrderBook, SellResult
 from steam.utils import login_required
 
 if TYPE_CHECKING:
     from requests import Response
 
-    from steam.confirmations import ConfirmationExecutor
     from steam.session import SteamSession
 
-MARKET_URL = f'{SteamUrl.COMMUNITY_URL}/market'
-SEARCH_PAGE_SIZE = 10
+ACTIONS = '/market/actions'
+MARKET_PAGE = f'{SteamUrl.COMMUNITY_URL}/market/'
+PAGE_SIZE = 100
+SEARCH_PAGE_SIZE = 30
+OK = 1
+NOT_LOGGED_ON = 21
+TOO_OFTEN = 84
 
 
 class SteamMarket:
-    """Маркет: цены, поиск предметов, свои лоты и заявки на покупку."""
+    """Маркет. Шлёт те же запросы, что и страницы сайта: чтение — queryAction, изменения — mutationAction."""
 
-    def __init__(self, session: SteamSession, confirmations: ConfirmationExecutor) -> None:
+    LOT_CATEGORIES = ('active', 'pendingconfirmation', 'onhold')
+
+    def __init__(self, session: SteamSession) -> None:
         self.session = session
-        self.confirmations = confirmations
+        self.currency: int | None = None  # валюта кошелька, известна после входа
 
     # Цены
 
-    def get_lowest_price(self, app_id: str, context_id: str, item_name: str) -> int:
-        """Самый дешёвый лот предмета, в копейках."""
-        params = {'appid': app_id, 'contextid': context_id, 'items[]': item_name}
-        return get_multibuy_price_from_html(self._get('/multibuy/', params=params).text)
+    def get_order_book(self, app_id: str, name: str) -> OrderBook | None:
+        """Стакан предмета в валюте кошелька. None — Steam не знает такой предмет."""
+        answer = self._query('/market/orderbook', 'Load', int(app_id), name)
+        if not answer.get('success') or not answer.get('data'):
+            return None
+        book = OrderBook.model_validate(answer['data'])
+        if self.currency and book.currency != self.currency:  # ошибки не будет: гостю Steam молча отвечает в другой валюте
+            raise InvalidCredentials('Вход больше не действует: Steam отвечает как гостю')
+        return book
 
-    def get_orders_by_nameid(self, item_nameid: int) -> OrderBook:
-        """Старый путь: гистограмма по item_nameid. Дешёвый, но id больше не выдают."""
-        params = {'country': 'RU', 'currency': Currency.RUB.value, 'language': 'russian', 'item_nameid': item_nameid}
-        return OrderBook.model_validate(self._get('/itemordershistogram', params=params).json())
-
-    def get_orders_by_url(self, url: str) -> OrderBook:
-        """Новый путь: стакан с SSR-страницы по appid + имени предмета, item_nameid не нужен."""
-        response = self._check_limit(self.session.http.get(url, headers={'x-valve-request-type': 'routeData'}))
-        orderbook = get_orderbook_from_route_data(response.text)
-        if not orderbook:
-            raise ApiException('в ответе нет стакана')
-        return OrderBook.model_validate(orderbook)
-
-    def fetch_price(self, item_hash_name: str, game: Game, currency: Currency = Currency.USD, country='PL') -> dict:
-        params = {
-            'country': country,
-            'currency': currency.value,
-            'appid': game.app_id,
-            'market_hash_name': item_hash_name,
-        }
-        return self._get('/priceoverview/', params=params).json()
-
-    @login_required
-    def fetch_price_history(self, item_hash_name: str, game: Game) -> dict:
-        params = {'country': 'PL', 'appid': game.app_id, 'market_hash_name': item_hash_name}
-        return self._get('/pricehistory/', params=params).json()
+    def get_price_history(self, app_id: str, name: str) -> dict:
+        return self._query(ACTIONS, 'QueryPriceHistory', int(app_id), name)
 
     # Поиск
 
-    def search_links(self, app_id: str, start: int) -> list[str]:
-        """Ссылки на лоты игры, страница из SEARCH_PAGE_SIZE штук, от дорогих к дешёвым."""
-        params = {
-            'query': '',
-            'start': start,
-            'count': SEARCH_PAGE_SIZE,
-            'search_descriptions': 0,
-            'sort_column': 'price',
-            'sort_dir': 'desc',
-            'appid': app_id,
-        }
-        return get_links_from_search(self._get('/search/render/', params=params).json())
+    def search(self, app_id: str, start: int = 0) -> list[str]:
+        """Названия предметов игры, сначала дорогие, по 30 за раз. Цены отсюда не берём: их валюта у разных игр разная."""
+        filters = {'appid': int(app_id), 'start': start, 'sort': 3, 'direction': 2}  # 3 — по цене, 2 — по убыванию
+        page = self._check(self._query(ACTIONS, 'Search', filters))
+        return [row['asset_description']['market_hash_name'] for row in page['results']]
 
-    def get_item_id(self, url: str) -> dict:
-        """item_nameid и имя со старой страницы лота. С SSR-страниц Steam его убрал, там вернётся {}."""
-        soup = BeautifulSoup(self.session.http.get(url).text, 'html.parser')
-        name_tag = soup.find('span', class_='market_listing_item_name')
-
-        for script in soup.find_all('script'):
-            if script.string and 'Market_LoadOrderSpread' in script.string:
-                match = re.search(r'Market_LoadOrderSpread\(\s*(\d+)\s*\)', script.string)
-                if match:
-                    return {'id': match.group(1), 'item_name': name_tag.text}
-        return {}
-
-    # Свои лоты и заявки
+    # Свои лоты
 
     @login_required
-    def get_my_market_listings(self) -> MarketListings:
-        response = self._get_listings_page('')
-        listings = merge_items_with_descriptions_from_listing(
-            get_market_listings_from_html(response.text),
-            get_listing_id_to_assets_address_from_html(response.text),
-            get_assets_from_html(response.text),
-        )
-
-        if counters := get_shown_and_total_listings(response.text):
-            shown, total = counters
-            if shown < total < 1000:
-                paths = [f'/mylistings/render/?query=&start={shown}&count=-1']
-            else:
-                paths = [f'/mylistings/?query=&start={shown + i}&count=100' for i in range(0, total, 100)]
-
-            for path in paths:
-                payload = self._get_listings_page(path).json()
-                page = merge_items_with_descriptions_from_listing(
-                    get_market_sell_listings_from_api(payload.get('results_html')),
-                    get_listing_id_to_assets_address_from_html(payload.get('hovers')),
-                    payload.get('assets'),
-                )
-                listings['sell_listings'].update(page['sell_listings'])
-
-        return MarketListings.model_validate(listings)
+    def get_my_lots(self) -> list[Lot]:
+        lots = {}
+        for category in self.LOT_CATEGORIES:
+            rows = self._load_all('QueryMyListings', {'category': category, 'bGetAllData': True})
+            lots |= {lot.listing_id: lot for lot in map(Lot.model_validate, rows)}
+        return list(lots.values())
 
     @login_required
-    def create_sell_order(self, asset_id: str, game: Game, money_to_receive: str, amount: int) -> dict:
-        data = {
-            'assetid': asset_id,
+    def sell(self, item: InventoryItem, seller_price: int) -> SellResult:
+        """Выставляет предмет. seller_price — сколько получим мы, без комиссий.
+
+        Сбой сети не значит, что лот не появился: перед повтором нужно перечитать свои лоты.
+        """
+        form = {
             'sessionid': self.session.session_id,
-            'contextid': game.context_id,
-            'appid': game.app_id,
-            'amount': amount,
-            'price': money_to_receive,
+            'appid': item.app_id,
+            'contextid': item.context_id,
+            'assetid': item.asset_id,
+            'amount': item.amount,
+            'price': seller_price,
         }
         headers = {'Referer': f'{SteamUrl.COMMUNITY_URL}/profiles/{self.session.guard["steamid"]}/inventory'}
-
-        response = self.session.http.post(f'{MARKET_URL}/sellitem/', data, headers=headers).json()
-        has_pending_confirmation = 'pending confirmation' in response.get('message', '')
-        if response.get('needs_mobile_confirmation') or (not response.get('success') and has_pending_confirmation):
-            return self.confirmations.confirm_sell_listing(asset_id)
-
-        return response
+        url = f'{SteamUrl.COMMUNITY_URL}/market/sellitem/'
+        answer = self._read(self._post(url, data=form, headers=headers))
+        if not isinstance(answer, dict) or 'success' not in answer:
+            raise ApiException('Steam непонятно ответил на продажу')
+        return SellResult.model_validate(answer)
 
     @login_required
-    def create_buy_order(self, item_name: str, price: int, game: Game) -> BuyOrderResult:
-        """Заявка на покупку одной штуки, цена в копейках."""
-        data = {
-            'sessionid': self.session.session_id,
-            'currency': Currency.RUB.value,
-            'appid': game.app_id,
-            'market_hash_name': item_name,
+    def cancel_lot(self, listing_id: str) -> None:
+        if (code := self._change('CancelSellListing', listing_id)) != OK:
+            raise ApiException(f'Steam не снял лот {listing_id}, код {code}')
+
+    # Свои заявки на покупку
+
+    @login_required
+    def get_my_orders(self) -> list[BuyOrder]:
+        return [BuyOrder.model_validate(row) for row in self._load_all('QueryMyBuyOrders', True)]
+
+    @login_required
+    def create_order(self, app_id: str, name: str, price: int, currency: int, confirmation_id: str | None = None) -> BuyOrderResult:
+        """Заявка на покупку одной штуки. Цена — сколько заплатим, в копейках."""
+        order = {
+            'appid': int(app_id),
+            'market_hash_name': name,
+            'eCurrency': currency,
             'price_total': price,
-            'tradefee_tax': '0',
             'quantity': 1,
-            'billing_state': '',
-            'save_my_address': '0',
-            'confirmation': 0,
+            'tradefee_tax': 0,
+            'bSaveAddress': False,
         }
-        headers = {'Referer': f'{MARKET_URL}/listings/{game.app_id}/{urllib.parse.quote(item_name)}'}
-        url = f'{MARKET_URL}/createbuyorder/'
-        response = self.session.http.post(url, data, headers=headers).json()
-
-        if response.get('success') == 15:
-            raise ApiException('Steam не дал создать заявку: нет доступа к маркету (success 15)')
-
-        if self._needs_confirmation(response):
-            response = self._confirm_and_repeat(url, data, headers, response)
-
-        return BuyOrderResult.model_validate(response)
+        if confirmation_id:
+            order['confirmation_id'] = confirmation_id
+        return BuyOrderResult.model_validate(self._change('CreateBuyOrder', order))
 
     @login_required
-    def buy_item(
-        self,
-        market_name: str,
-        market_id: str,
-        price: int,
-        fee: int,
-        game: Game,
-        currency: Currency = Currency.USD,
-    ) -> dict:
-        data = {
-            'sessionid': self.session.http.cookies.get_dict('steamcommunity.com')['sessionid'],
-            'currency': currency.value,
-            'subtotal': price - fee,
-            'fee': fee,
-            'total': price,
-            'quantity': '1',
-            'billing_state': '',
-            'save_my_address': '0',
-            'confirmation': '0',
-        }
-        headers = {'Referer': f'{MARKET_URL}/listings/{game.app_id}/{urllib.parse.quote(market_name)}'}
-        url = f'{MARKET_URL}/buylisting/{market_id}'
-        response = self.session.http.post(url, data, headers=headers).json()
-
-        if response.get('wallet_info') and response.get('wallet_info').get('success') == 1:
-            return response
-
-        if self._needs_confirmation(response):
-            return self._confirm_and_repeat(url, data, headers, response)
-
-        message = response.get('message')
-        if not message and response.get('wallet_info'):
-            message = response['wallet_info'].get('message')
-        raise ApiException(f'Failed to buy item. Steam message: {message}')
-
-    @login_required
-    def cancel_sell_order(self, listing_id: str) -> None:
-        data = {'sessionid': self.session.session_id}
-        headers = {'Referer': f'{MARKET_URL}/'}
-        response = self.session.http.post(f'{MARKET_URL}/removelisting/{listing_id}', data=data, headers=headers)
-        if response.status_code != HTTPStatus.OK:
-            raise ApiException(f'Steam не снял лот {listing_id}: HTTP {response.status_code}')
-
-    @login_required
-    def cancel_buy_order(self, order_id: str) -> dict:
-        data = {'sessionid': self.session.session_id, 'buy_orderid': order_id}
-        headers = {'Referer': MARKET_URL}
-        response = self.session.http.post(f'{MARKET_URL}/cancelbuyorder/', data, headers=headers).json()
-
-        if (success := response.get('success')) != 1:
-            raise ApiException(f'Steam не снял заявку {order_id}: success {success}')
-
-        return response
+    def cancel_order(self, order_id: str) -> None:
+        if (code := self._change('CancelBuyOrder', order_id)) != OK:
+            raise ApiException(f'Steam не снял заявку {order_id}, код {code}')
 
     # Общее
 
-    def _get(self, path: str, **kwargs) -> Response:
-        return self._check_limit(self.session.http.get(f'{MARKET_URL}{path}', **kwargs))
+    def _query(self, path: str, action: str, *args: Any) -> Any:
+        params = {'q': action, 'qp': json.dumps(args, ensure_ascii=False, separators=(',', ':'))}
+        headers = {'x-valve-request-type': 'queryAction'}
+        url = f'{SteamUrl.COMMUNITY_URL}{path}'
+
+        response = self.session.http.get(url, params=params, headers=headers, allow_redirects=False)
+        if self._is_sent_to_check(response):
+            response = self.session.http.get(url, params=params, headers=headers, allow_redirects=False)
+        return self._get_data(response)
+
+    def _change(self, action: str, *args: Any) -> Any:
+        body = json.dumps({'m': action, 'mp': args}, ensure_ascii=False, separators=(',', ':')).encode()
+        headers = {
+            'x-valve-request-type': 'mutationAction',
+            'Content-Type': 'application/json; charset=utf-8',
+            'Origin': SteamUrl.COMMUNITY_URL,
+            'Referer': MARKET_PAGE,
+        }
+        url = f'{SteamUrl.COMMUNITY_URL}{ACTIONS}'
+        return self._get_data(self._post(url, data=body, headers=headers))
+
+    def _post(self, url: str, **kwargs: Any) -> Response:
+        response = self.session.http.post(url, allow_redirects=False, **kwargs)
+        if self._is_sent_to_check(response):
+            raise ApiException('Steam перепроверил доступ к маркету, запрос нужно повторить')
+        return response
+
+    def _is_sent_to_check(self, response: Response) -> bool:
+        """Время от времени Steam проверяет, можно ли аккаунту на маркет. Достаточно открыть страницу маркета."""
+        if not response.is_redirect or 'eligibilitycheck' not in response.headers.get('Location', ''):
+            return False
+        self.session.http.get(MARKET_PAGE)
+        return True
+
+    def _load_all(self, action: str, option: Any) -> list[dict]:
+        """Все строки списка. Неполный список считаем ошибкой: по нему бот решает, что уже выставлено."""
+        rows: list[dict] = []
+        while True:
+            page = self._check(self._query(ACTIONS, action, len(rows), PAGE_SIZE, option))
+            rows += page['rgItems']
+            if len(rows) >= page['cTotal']:
+                return rows
+            if not page['rgItems']:
+                raise ApiException(f'Steam отдал не всё: {len(rows)} из {page["cTotal"]} ({action})')
+
+    def _get_data(self, response: Response) -> Any:
+        answer = self._read(response)
+        code = answer.get('success') if isinstance(answer, dict) else None
+        self._raise_for_code(code)
+        if not response.ok or not isinstance(answer, dict) or answer.get('data') is None:
+            raise ApiException(f'Steam отклонил запрос: HTTP {response.status_code}, код {code}')
+        return answer['data']
 
     @staticmethod
-    def _check_limit(response: Response) -> Response:
+    def _raise_for_code(code: Any) -> None:
+        if code == TOO_OFTEN:
+            raise TooManyRequests('Steam просит подождать (код 84)')
+        if code == NOT_LOGGED_ON:
+            raise InvalidCredentials('Вход больше не действует')
+
+    def _check(self, page: dict) -> dict:
+        code = page.get('eResult')
+        self._raise_for_code(code)
+        if code != OK:
+            raise ApiException(f'Steam ответил кодом {code}')
+        return page
+
+    @staticmethod
+    def _read(response: Response) -> Any:
         if response.status_code == HTTPStatus.TOO_MANY_REQUESTS:
-            raise TooManyRequests('слишком много запросов, Steam ответил 429')
-        return response
-
-    def _get_listings_page(self, path: str) -> Response:
-        response = self.session.http.get(f'{MARKET_URL}{path}')
-        if response.status_code != HTTPStatus.OK:
-            raise ApiException(f'Steam не отдал список лотов: HTTP {response.status_code}')
-        return response
-
-    @staticmethod
-    def _needs_confirmation(response: dict) -> bool:
-        return bool(response.get('success') == 22 and response.get('confirmation', {}).get('confirmation_id'))
-
-    def _confirm_and_repeat(self, url: str, data: dict, headers: dict, response: dict) -> dict:
-        """Steam просит подтвердить покупку в приложении: подтверждаем и повторяем запрос с её id."""
-        confirmation_id = response['confirmation']['confirmation_id']
-        data['confirmation'] = confirmation_id
+            raise TooManyRequests('Steam временно ограничил запросы к маркету (429)')
+        if response.is_redirect or response.status_code == HTTPStatus.UNAUTHORIZED:
+            raise InvalidCredentials('Вход больше не действует')
         try:
-            self.confirmations.confirm_buy_order(confirmation_id)
-            time.sleep(1)
-            return self.session.http.post(url, data, headers=headers).json()
-        except Exception as error:
-            raise ApiException(f'не удалось подтвердить покупку: {error}') from error
+            return response.json()
+        except ValueError:
+            raise ApiException(f'Steam ответил не по форме: HTTP {response.status_code}') from None

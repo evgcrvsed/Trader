@@ -79,9 +79,9 @@ class ProxyService:
         try:
             response = requests.get(CHECK_URL, proxies={'http': url, 'https': url}, timeout=CHECK_TIMEOUT)
         except Timeout:
-            return ProxyCheck(is_working=False, error='не отвечает')
+            return ProxyCheck(is_working=False, error='молчит: выключен или привязан к другому IP')
         except ProxyError as error:
-            reason = 'неверный логин или пароль' if '407' in str(error) else 'не принимает подключение'
+            reason = 'неверный логин или пароль' if '407' in str(error) else 'порт закрыт'
             return ProxyCheck(is_working=False, error=reason)
         except SSLError:
             return ProxyCheck(is_working=False, error='подменяет сертификат Steam')

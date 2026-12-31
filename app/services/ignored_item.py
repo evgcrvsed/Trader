@@ -1,20 +1,21 @@
+from datetime import UTC, datetime, timedelta
+
 from db.session import get_db
-from models import IgnoredItem
 from repositories.ignored_item import IgnoredItemRepository
-from schemas.ignored_item import IgnoredItemCreate, IgnoredItemRead
+from schemas.ignored_item import IgnoredItemRead
 
 
 class IgnoredItemService:
-    def create(self, data: IgnoredItemCreate) -> IgnoredItemRead:
-        """Добавляет предмет в игнор. Если он там уже есть — возвращает существующий."""
+    def ignore(self, market_hash_name: str, price: int, days: int) -> None:
+        """Не трогать предмет несколько дней: сейчас он слишком дёшев, но цена может вырасти."""
         with get_db() as session:
-            repo = IgnoredItemRepository(session)
-            item = repo.get_by_market_hash_name(data.market_hash_name)
-            if item is None:
-                item = repo.add(IgnoredItem(**data.model_dump()))
-            return IgnoredItemRead.model_validate(item)
+            IgnoredItemRepository(session).save(market_hash_name, price, datetime.now(UTC) + timedelta(days=days))
 
-    def get_by_market_hash_name(self, market_hash_name: str) -> IgnoredItemRead | None:
+    def get_active(self) -> list[IgnoredItemRead]:
         with get_db() as session:
-            item = IgnoredItemRepository(session).get_by_market_hash_name(market_hash_name)
-            return IgnoredItemRead.model_validate(item) if item else None
+            items = IgnoredItemRepository(session).get_active(datetime.now(UTC))
+            return [IgnoredItemRead.model_validate(item) for item in items]
+
+    def get_active_names(self) -> set[str]:
+        with get_db() as session:
+            return IgnoredItemRepository(session).get_active_names(datetime.now(UTC))

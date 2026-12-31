@@ -25,6 +25,7 @@ class ProxyChoice(BaseModel):
 
     proxy_id: int | None = None
     auto_proxy: bool = False
+    direct_fallback: bool = False
 
     @model_validator(mode='before')
     @classmethod
@@ -64,6 +65,8 @@ class AccountRead(BaseModel):
     steam_id: str
     proxy_id: int | None
     auto_proxy: bool
+    direct_fallback: bool
+    is_trading: bool
     cookies: str | None
     balance: int | None
     checked_at: datetime | None

@@ -2,11 +2,21 @@
 
 from __future__ import annotations
 
-from typing import Any
+import html
+import re
+from datetime import datetime
+from typing import Any, ClassVar
 
-from pydantic import AliasChoices, AliasPath, BaseModel, ConfigDict, Field, ValidationInfo, field_validator
-
-from steam.utils import parse_rub
+from pydantic import (
+    AliasChoices,
+    AliasPath,
+    BaseModel,
+    ConfigDict,
+    Field,
+    ValidationInfo,
+    field_validator,
+    model_validator,
+)
 
 NO_ORDERS = 0
 NO_SELLERS = 9_999_999
@@ -21,67 +31,124 @@ class SteamSchema(BaseModel):
 class WalletInfo(SteamSchema):
     """Комиссии маркета и баланс из g_rgWalletInfo, суммы в копейках."""
 
+    currency: int = Field(validation_alias='wallet_currency')
     balance: int = Field(0, validation_alias='wallet_balance')
     fee_percent: float = Field(0.05, validation_alias='wallet_fee_percent')
-    fee_minimum: int = Field(1, validation_alias='wallet_fee_minimum')
-    fee_base: int = Field(0, validation_alias='wallet_fee_base')
     market_minimum: int = Field(1, validation_alias='wallet_market_minimum')
     currency_increment: int = Field(1, validation_alias='wallet_currency_increment')
     publisher_fee_percent: float = Field(0.10, validation_alias='wallet_publisher_fee_percent_default')
 
+    @property
+    def lowest_price(self) -> int:
+        """Самая низкая цена лота, какую разрешает Steam: минимум продавцу и столько же каждой из двух комиссий."""
+        return 3 * self.market_minimum
+
 
 class OrderBook(SteamSchema):
-    """Лучшие цены предмета на маркете, в копейках."""
+    """Стакан предмета: лучшая заявка на покупку и самый дешёвый лот. Цены — что платит покупатель, в копейках."""
 
-    buy_order: int = Field(
-        NO_ORDERS, validation_alias=AliasChoices('highest_buy_order', 'amtMaxBuyOrder'),
-    )
-    sell_order: int = Field(
-        NO_SELLERS, validation_alias=AliasChoices('lowest_sell_order', 'amtMinSellOrder'),
-    )
-    currency: int | None = Field(None, validation_alias='eCurrency')
+    buy_order: int = Field(NO_ORDERS, validation_alias='amtMaxBuyOrder')
+    sell_order: int = Field(NO_SELLERS, validation_alias='amtMinSellOrder')
+    currency: int = Field(validation_alias='eCurrency')
+    orders_count: int = Field(0, validation_alias='cBuyOrders')
+    sellers_count: int = Field(0, validation_alias='cSellOrders')
 
     @field_validator('buy_order', 'sell_order', mode='before')
     @classmethod
     def empty_means_nobody(cls, value: Any, info: ValidationInfo) -> Any:
         return value or cls.model_fields[info.field_name].default
 
+    @property
+    def has_sellers(self) -> bool:
+        return self.sell_order != NO_SELLERS
 
-class SellListing(SteamSchema):
-    listing_id: str
-    buyer_pay: str
-    need_confirmation: bool = False
-    market_hash_name: str = Field(validation_alias=AliasPath('description', 'market_hash_name'))
+
+class ItemLook(SteamSchema):
+    """Как предмет выглядит. Нужно только кабинету, на торговлю не влияет."""
+
+    title: str = Field('', validation_alias=AliasChoices('market_name', 'name'))
+    kind: str = Field('', validation_alias='type')
+    details: str = Field('', validation_alias='descriptions')
+    icon: str = Field('', validation_alias='icon_url')
+
+    @field_validator('details', mode='before')
+    @classmethod
+    def join_lines(cls, value: Any) -> Any:
+        if not isinstance(value, list):
+            return value or ''
+        lines = (html.unescape(re.sub(r'<[^>]+>|\[/?\w+[^\]]*\]', ' ', line.get('value') or '')).strip() for line in value)
+        return '\n'.join(filter(None, lines))
+
+
+def per_unit(*names: str) -> AliasChoices:
+    return AliasChoices(*(AliasPath('listing', name) for name in names))
+
+
+class Lot(SteamSchema):
+    """Свой лот на маркете."""
+
+    WAITING: ClassVar = 17  # ждёт подтверждения в Steam Guard
+
+    listing_id: str = Field(validation_alias=AliasPath('listing', 'listingid'))
+    status: int = Field(0, validation_alias=AliasPath('listing', 'status'))
+    seller_price: int = Field(validation_alias=per_unit('original_price_per_unit', 'price'))
+    steam_fee: int = Field(validation_alias=per_unit('steam_fee_per_unit', 'steam_fee'))
+    publisher_fee: int = Field(validation_alias=per_unit('publisher_fee_per_unit', 'publisher_fee'))
     app_id: str = Field(validation_alias=AliasPath('description', 'appid'))
-    context_id: str = Field(validation_alias=AliasPath('description', 'contextid'))
+    name: str = Field(validation_alias=AliasPath('description', 'market_hash_name'))
+    look: ItemLook = Field(validation_alias='description')
+    listed_at: datetime = Field(validation_alias=AliasPath('listing', 'time_created'))
+    market_low: int | None = None
+    market_low_currency: int | None = Field(None, validation_alias='recent_price_currency')
 
     @property
     def price(self) -> int:
-        return parse_rub(self.buyer_pay)
+        """Сколько заплатит покупатель."""
+        return self.seller_price + self.steam_fee + self.publisher_fee
+
+    @property
+    def is_waiting(self) -> bool:
+        return self.status == self.WAITING
 
 
 class BuyOrder(SteamSchema):
-    order_id: str
-    item_name: str
-    price: str
-    quantity: int
+    """Своя заявка на покупку."""
 
-
-class MarketListings(SteamSchema):
-    sell_listings: dict[str, SellListing]
-    buy_orders: dict[str, BuyOrder]
+    order_id: str = Field(validation_alias=AliasPath('order', 'buy_orderid'))
+    price: int = Field(validation_alias=AliasPath('order', 'price'))
+    quantity: int = Field(1, validation_alias=AliasPath('order', 'quantity_remaining'))
+    app_id: str = Field(validation_alias=AliasPath('description', 'appid'))
+    name: str = Field(validation_alias=AliasPath('description', 'market_hash_name'))
 
 
 class InventoryItem(SteamSchema):
     asset_id: str = Field(validation_alias='id')
     app_id: str = Field(validation_alias='appid')
     context_id: str = Field(validation_alias='contextid')
-    market_hash_name: str
+    name: str = Field(validation_alias='market_hash_name')
     marketable: bool
     amount: int
+    sealed_type: int | None = None
+    look: ItemLook
+
+    @model_validator(mode='before')
+    @classmethod
+    def take_look(cls, data: Any) -> Any:
+        return {**data, 'look': data} if isinstance(data, dict) and 'look' not in data else data
+
+    @property
+    def can_be_sold(self) -> bool:
+        return self.marketable and self.sealed_type != 1  # 1 — уже выставлен, но ещё лежит в инвентаре
+
+
+class SellResult(SteamSchema):
+    success: bool = False
+    listing_id: str | None = Field(None, validation_alias='listingid')
+    needs_confirmation: bool = Field(False, validation_alias='requires_confirmation')
+    message: str | None = None
 
 
 class BuyOrderResult(SteamSchema):
-    success: int
+    code: int = Field(validation_alias='eResult')
     order_id: str | None = Field(None, validation_alias='buy_orderid')
-    message: str | None = None
+    confirmation_id: str | None = None

@@ -6,16 +6,19 @@ from steam.models import GameOptions
 
 
 class SellerSettings(BaseModel):
+    is_on: bool = True
     games: list[str] = [
         game.app_id for game in (
             GameOptions.STEAM, GameOptions.TF2, GameOptions.DOTA2, GameOptions.DST, GameOptions.RUST, GameOptions.SBOX,
         )
     ]
-    min_price: NonNegativeInt = 270
+    min_price: NonNegativeInt | None = None  # None — минимум, который сейчас разрешает Steam
+    ignore_days: PositiveInt = 7
     max_per_item: PositiveInt = 2
 
 
 class SniperSettings(BaseModel):
+    is_on: bool = False
     min_spread: NonNegativeFloat = 60
     max_buy_price: PositiveInt = 50_000
     cheap_price: NonNegativeInt = 1_000
@@ -29,7 +32,10 @@ class ParserSettings(BaseModel):
 
 
 class TradeSettings(BaseModel):
-    cancel_all_on_start: bool = True
+    cancel_all_on_start: bool = False
+    requests_per_minute: PositiveInt = 12
+    price_lifetime: PositiveInt = 30  # минут
+    inventory_lifetime: PositiveInt = 60  # минут
     verbose_logs: bool = False
     seller: SellerSettings = SellerSettings()
     sniper: SniperSettings = SniperSettings()

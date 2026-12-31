@@ -1,24 +1,15 @@
 """Что можно узнать о предмете из ссылки на его лот."""
 
-URL_ESCAPES = {
-    '%20': ' ',
-    '%28': '(',
-    '%29': ')',
-    '%3A': ':',
-    '%27': "'",
-    '%C3%9C': 'Ü',
-    '%C3%B1': 'ñ',
-    '%C3%B2': 'ò',
-    '%2C': ', ',
-}
+from urllib.parse import quote, unquote
 
 
 def get_item_name(url: str) -> str:
-    name = url.split('/')[-1]
-    for escape, char in URL_ESCAPES.items():
-        name = name.replace(escape, char)
-    return name
+    return unquote(url.rsplit('/', 1)[1])
 
 
 def get_game_id(url: str) -> str:
     return url.split('/')[-2]
+
+
+def make_url(game_id: str, name: str) -> str:
+    return f'https://steamcommunity.com/market/listings/{game_id}/{quote(name, safe="")}'

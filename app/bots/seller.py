@@ -1,159 +1,211 @@
 import time
-from collections import Counter
+from collections import defaultdict
+from collections.abc import Iterable
+from typing import NamedTuple
+
+from requests.exceptions import RequestException
 
 from bots.base import BaseBot
+from domain.pricing import format_rub, get_buyer_price, get_seller_price
 from schemas.settings import SellerSettings
-from domain.pricing import format_rub, get_seller_price
-from schemas.ignored_item import IgnoredItemCreate
 from services.ignored_item import IgnoredItemService
+from services.inventory import InventoryService
+from services.lot import LotService
+from services.price import PriceService
 from steam.client import SteamClient
-from steam.models import Game, GameOptions
-from steam.schemas import InventoryItem, SellListing, WalletInfo
+from steam.exceptions import ApiException, ConfirmationExpected, InvalidCredentials
+from steam.models import GameOptions
+from steam.schemas import InventoryItem, Lot, WalletInfo
 
-REQUEST_PAUSE = 5
-INVENTORY_PAUSE = 15
+WALLET_LIFETIME = 24 * 60 * 60
+PROGRESS_STEP = 20
+MAX_FAILURES = 3  # столько сбоев подряд — это уже не случайность, круг прерываем
+
+
+class ItemKey(NamedTuple):
+    app_id: str
+    name: str
 
 
 class SellerBot(BaseBot):
-    """Снимает лоты, которые перебили по цене, и выставляет предметы из инвентаря."""
+    """Выставляет предметы из инвентаря на копейку дешевле самого дешёвого чужого лота."""
 
     name = 'Продавец'
 
     def __init__(
-        self, steam: SteamClient, wallet: WalletInfo, ignored_items: IgnoredItemService, settings: SellerSettings,
+        self,
+        account_id: int,
+        steam: SteamClient,
+        wallet: WalletInfo,
+        inventories: InventoryService,
+        prices: PriceService,
+        ignored_items: IgnoredItemService,
+        lots: LotService,
+        settings: SellerSettings,
     ) -> None:
         super().__init__(steam)
+        self.account_id = account_id
         self.wallet = wallet
+        self.wallet_checked_at = time.monotonic()
+        self.inventories = inventories
+        self.prices = prices
         self.ignored_items = ignored_items
+        self.lots = lots
         self.settings = settings
+        self.unconfirmed: set[str] = set()
+
+    @property
+    def min_price(self) -> int:
+        return max(self.wallet.lowest_price, self.settings.min_price or 0)
 
     def process(self) -> None:
-        on_sale = self._remove_outbid_lots()
-        self._sell_inventory(on_sale)
+        self._refresh_wallet()
+        on_sale = self._review_lots()
+        found = self._find_items(on_sale)
+        self.log.info('К продаже разных предметов: %d', len(found))
 
-    def _remove_outbid_lots(self) -> Counter[str]:
-        """Возвращает, сколько лотов каждого предмета осталось на маркете."""
-        lots = self.steam.market.get_my_market_listings().sell_listings
-        self.log.info('Проверяю цены своих лотов: %d', len(lots))
-        on_sale = Counter(lot.market_hash_name for lot in lots.values())
-        cheapest: set[str] = set()
-        outbid: set[str] = set()
-
-        for lot in lots.values():
-            name = lot.market_hash_name
-            if name in cheapest:
-                continue
-
-            market_price = 0 if name in outbid else self._load_lot_price(lot)
-            if market_price is None:
-                continue
-
-            my_price = lot.price
-            if market_price > self.settings.min_price and my_price <= market_price:
-                cheapest.add(name)
-                self.log.debug('%s: наш лот %s самый дешёвый', name, format_rub(my_price))
-                continue
-
-            if name in outbid:
-                self.log.info('%s: снимаю ещё один лот', name)
-            else:
-                self.log.info('%s: снимаю лот %s, на маркете %s', name, format_rub(my_price), format_rub(market_price))
-            outbid.add(name)
-            if self._cancel_lot(lot):
-                on_sale[name] -= 1
-
-        self.log.info('Лоты проверены, осталось %d', on_sale.total())
-        return on_sale
-
-    def _load_lot_price(self, lot: SellListing) -> int | None:
-        name = lot.market_hash_name
+        listed = failures = 0
         try:
-            price = self.steam.market.get_lowest_price(lot.app_id, lot.context_id, name)
-        except Exception as error:
-            self.log.warning('%s: не узнал цену, лот не трогаю (%s)', name, error)
-            time.sleep(2 * REQUEST_PAUSE)
+            for number, (key, items) in enumerate(found.items(), start=1):
+                try:
+                    if price := self._choose_price(key, on_sale.get(key, [])):
+                        listed += self._sell(items, price)
+                    failures = 0
+                except (ApiException, RequestException):
+                    failures += 1
+                    if failures == MAX_FAILURES:
+                        raise
+                    self.log.warning('%s: Steam не ответил, вернусь к нему в следующий раз', key.name)
+                if number % PROGRESS_STEP == 0:
+                    self.log.info('Проверил %d из %d, выставил %d', number, len(found), listed)
+        finally:
+            self._confirm()
+            if self.unconfirmed:
+                self.log.warning('Ждут подтверждения в Steam Guard: %d, повторю в начале следующего круга', len(self.unconfirmed))
+        self.log.info('Готово, выставил %d', listed)
+
+    def _refresh_wallet(self) -> None:
+        """Минимальную цену и комиссии Steam иногда меняет, поэтому раз в сутки сверяемся с ними."""
+        if time.monotonic() - self.wallet_checked_at < WALLET_LIFETIME:
+            return
+        wallet = self.steam.get_wallet_info()
+        if wallet is None:
+            raise InvalidCredentials('Вход больше не действует')
+        if wallet.lowest_price != self.wallet.lowest_price:
+            self.log.info('Минимум маркета теперь %s, был %s', format_rub(wallet.lowest_price), format_rub(self.wallet.lowest_price))
+        self.wallet = wallet
+        self.wallet_checked_at = time.monotonic()
+
+    def _review_lots(self) -> dict[ItemKey, list[Lot]]:
+        """Снимает лоты, которые перебили по цене, и возвращает остальные."""
+        lots = group(self.steam.market.get_my_lots())
+        self.log.info('Лотов на маркете: %d', sum(map(len, lots.values())))
+        for key, group_lots in lots.items():
+            if reason := self._why_remove(key, group_lots):
+                self.log.info('%s: снимаю %s', key.name, reason)
+                lots[key] = [lot for lot in group_lots if not self._cancel(lot)]
+
+        kept = [lot for group_lots in lots.values() for lot in group_lots]
+        self.lots.replace_all(self.account_id, kept)
+        self.unconfirmed = {lot.listing_id for lot in kept if lot.is_waiting}
+        self._confirm()
+        return lots
+
+    def _why_remove(self, key: ItemKey, lots: list[Lot]) -> str | None:
+        my_price = min(lot.price for lot in lots)
+        if my_price <= self.min_price:
+            return f'лот {format_rub(my_price)}, это минимум маркета'
+        lot = lots[0]
+        if lot.market_low and lot.market_low_currency == self.wallet.currency and lot.market_low >= my_price:
             return None
-        time.sleep(REQUEST_PAUSE)
+
+        book = self.prices.load(*key)
+        if book and book.sell_order < my_price:
+            return f'лот {format_rub(my_price)}, на маркете уже {format_rub(book.sell_order)}'
+        return None
+
+    def _cancel(self, lot: Lot) -> bool:
+        try:
+            self.steam.market.cancel_lot(lot.listing_id)
+        except ApiException as error:  # например, его только что купили
+            self.log.warning('%s: лот не снялся. %s', lot.name, error)
+            return False
+        self.inventories.forget(lot.app_id)
+        return True
+
+    def _find_items(self, on_sale: dict[ItemKey, list[Lot]]) -> dict[ItemKey, list[InventoryItem]]:
+        """Предметы, которые пора выставить: не больше лимита одинаковых вместе с уже выставленными."""
+        ignored = self.ignored_items.get_active_names()
+        found: dict[ItemKey, list[InventoryItem]] = {}
+        for game in map(GameOptions.by_app_id, self.settings.games):
+            try:
+                inventory = self.inventories.get(game)
+            except (ApiException, RequestException):
+                self.log.warning('%s: Steam не отдал инвентарь, вернусь к нему в следующий раз', game.title)
+                continue
+
+            sellable = group(item for item in inventory if item.can_be_sold and item.name not in ignored)
+            count = 0
+            for key, items in sellable.items():
+                free = self.settings.max_per_item - len(on_sale.get(key, []))
+                if free > 0:
+                    found[key] = items[:free]
+                    count += len(found[key])
+            self.log.info('%s: предметов %d, выставить можно %d', game.title, len(inventory), count)
+        return found
+
+    def _choose_price(self, key: ItemKey, my_lots: list[Lot]) -> int | None:
+        """Сколько должен заплатить покупатель. None — выставлять не стоит."""
+        book = self.prices.get(*key)
+        if book is None or not book.has_sellers:
+            self.log.info('%s: никто не продаёт, цену взять неоткуда, пропускаю', key.name)
+            return None
+
+        price = book.sell_order - 1
+        my_price = min((lot.price for lot in my_lots), default=None)
+        if my_price and my_price <= book.sell_order:
+            price = my_price  # самый дешёвый лот — наш: встаём рядом, а не сбиваем цену самим себе
+        if price <= self.min_price:
+            self.ignored_items.ignore(key.name, book.sell_order, self.settings.ignore_days)
+            self.log.info('%s: стоит %s, это почти минимум, пока не продаю', key.name, format_rub(book.sell_order))
+            return None
         return price
 
-    def _cancel_lot(self, lot: SellListing) -> bool:
-        try:
-            self.steam.market.cancel_sell_order(lot.listing_id)
-            return True
-        except Exception as error:
-            self.log.warning('%s: лот не снялся (%s)', lot.market_hash_name, error)
-            return False
-        finally:
-            time.sleep(REQUEST_PAUSE)
-
-    def _sell_inventory(self, on_sale: Counter[str]) -> None:
-        prices: dict[str, int] = {}
-
-        for game in map(GameOptions.by_app_id, self.settings.games):
-            items = self.steam.get_my_inventory(game)
-            time.sleep(INVENTORY_PAUSE)
-
-            results = Counter(self._sell_item(item, game, prices, on_sale) for item in items)
-            summary = ', '.join(f'{result} {count}' for result, count in results.most_common())
-            self.log.info('%s: предметов %d%s', game.title, len(items), f' ({summary})' if summary else '')
-
-    def _sell_item(self, item: InventoryItem, game: Game, prices: dict[str, int], on_sale: Counter[str]) -> str:
-        """Выставляет предмет на копейку дешевле маркета и возвращает, чем это кончилось."""
-        name = item.market_hash_name
-        if not item.marketable:
-            return 'нельзя продать'
-
-        if self.ignored_items.get_by_market_hash_name(name) is not None:
-            return 'в игноре'
-
-        price = self._get_market_price(item, prices) - 1
-
-        if price <= self.settings.min_price:
-            self.ignored_items.create(IgnoredItemCreate(market_hash_name=name))
-            if price < 0:
-                self.log.warning('%s: в игнор, цену узнать не удалось', name)
-            else:
-                self.log.info('%s: в игнор, цена %s слишком низкая', name, format_rub(price))
-            return 'добавил в игнор'
-
-        if on_sale[name] >= self.settings.max_per_item:
-            return 'сверх лимита'
-
+    def _sell(self, items: list[InventoryItem], price: int) -> int:
+        """Выставляет одинаковые предметы и возвращает, сколько лотов Steam принял."""
         seller_price = get_seller_price(price, self.wallet)
-        on_sale[name] += 1  # до запроса: лот мог появиться, даже если дальше случится ошибка
+        price = get_buyer_price(seller_price, self.wallet)  # из-за округления комиссий бывает на копейку-две ниже
+        listed = 0
+        for item in items:
+            result = self.steam.market.sell(item, seller_price)
+            if not result.success:
+                self.log.warning('%s: Steam не принял лот. %s', item.name, result.message or 'Причину не назвал')
+                break
+            listed += 1
+            self.inventories.remove(item)
+            if result.listing_id:
+                self.lots.add(self.account_id, result.listing_id, item, price, seller_price, result.needs_confirmation)
+                if result.needs_confirmation:
+                    self.unconfirmed.add(result.listing_id)
+        if listed:
+            self._confirm()
+            self.log.info('%s: выставил %d по %s, получим %s', items[0].name, listed, format_rub(price), format_rub(seller_price))
+        return listed
+
+    def _confirm(self) -> None:
+        """Без подтверждения лот никто не увидит, поэтому подтверждаем сразу. Что не вышло, повторим после следующего лота."""
+        if not self.unconfirmed:
+            return
         try:
-            result = self.steam.market.create_sell_order(item.asset_id, game, str(seller_price), item.amount)
-            time.sleep(REQUEST_PAUSE)
-        except Exception as error:
-            self.log.warning('%s: не выставился (%s)', name, error)
-            return 'ошибка'
+            confirmed = self.steam.confirmations.confirm_lots(self.unconfirmed)
+        except (ConfirmationExpected, RequestException):
+            return
+        self.unconfirmed -= confirmed
+        self.lots.set_confirmed(confirmed)
 
-        self._confirm_waiting_lots()
 
-        if not result.get('success'):
-            self.log.warning('%s: Steam не принял лот (%s)', name, result.get('message') or result)
-            return 'ошибка'
-
-        self.log.info('%s: выставил за %s, получим %s', name, format_rub(price), format_rub(seller_price))
-        return 'выставил'
-
-    def _get_market_price(self, item: InventoryItem, prices: dict[str, int]) -> int:
-        """Самая низкая цена на маркете. 0 — узнать не удалось."""
-        name = item.market_hash_name
-        if name in prices:
-            return prices[name]
-        try:
-            prices[name] = self.steam.market.get_lowest_price(item.app_id, item.context_id, name)
-            return prices[name]
-        except Exception as error:
-            self.log.debug('%s: не узнал цену (%s)', name, error)
-            return 0
-        finally:
-            time.sleep(REQUEST_PAUSE)
-
-    def _confirm_waiting_lots(self) -> None:
-        try:
-            if confirmed := self.steam.confirmations.confirm_market_listings():
-                self.log.info('Подтвердил зависшие лоты: %d', confirmed)
-        except Exception as error:
-            self.log.warning('Не удалось подтвердить зависшие лоты (%s)', error)
+def group[T: (InventoryItem, Lot)](things: Iterable[T]) -> dict[ItemKey, list[T]]:
+    groups: dict[ItemKey, list[T]] = defaultdict(list)
+    for thing in things:
+        groups[ItemKey(thing.app_id, thing.name)].append(thing)
+    return dict(groups)

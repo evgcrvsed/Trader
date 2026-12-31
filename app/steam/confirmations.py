@@ -48,12 +48,13 @@ class ConfirmationExecutor:
     def answer(self, confirmation: Confirmation, accept: bool) -> bool:
         return bool(self._send_confirmation(confirmation, Tag.ALLOW if accept else Tag.CANCEL).get('success'))
 
-    def confirm_market_listings(self) -> int:
-        """Подтверждает все ожидающие лоты на продажу. Обмены и смену данных аккаунта не трогает."""
-        listings = [conf for conf in self._get_confirmations() if conf.type == ConfirmationType.MARKET_LISTING]
-        for confirmation in listings:
-            self._send_confirmation(confirmation)
-        return len(listings)
+    def confirm_lots(self, listing_ids: set[str]) -> set[str]:
+        """Подтверждает только эти лоты и возвращает те, что подтвердились. Остальное в Steam Guard не трогает."""
+        lots = [
+            conf for conf in self._get_confirmations()
+            if conf.type == ConfirmationType.MARKET_LISTING and conf.creator_id in listing_ids
+        ]
+        return {lot.creator_id for lot in lots} if lots and self._accept_all(lots) else set()
 
     def confirm_sell_listing(self, asset_id: str) -> dict:
         confirmations = self._get_confirmations()
@@ -79,17 +80,28 @@ class ConfirmationExecutor:
         headers = {'X-Requested-With': 'XMLHttpRequest'}
         return self.session.http.get(f'{self.CONF_URL}/ajaxop', params=params, headers=headers).json()
 
+    def _accept_all(self, confirmations: list[Confirmation]) -> bool:
+        """Одним запросом: по одному Steam принимает подряд штук пять, а дальше отказывает."""
+        data = self._create_confirmation_params(Tag.CONF.value) | {
+            'op': Tag.ALLOW.value,
+            'cid[]': [confirmation.data_confid for confirmation in confirmations],
+            'ck[]': [confirmation.nonce for confirmation in confirmations],
+        }
+        return bool(self.session.http.post(f'{self.CONF_URL}/multiajaxop', data=data).json().get('success'))
+
     def _get_confirmations(self) -> list[Confirmation]:
         for _ in range(5):
-            confirmations_page = self._fetch_confirmations_page()
-            if confirmations_page.status_code == HTTPStatus.OK:
-                confirmations_json = json.loads(confirmations_page.text)
+            response = self._fetch_confirmations_page()
+            page = response.json() if response.status_code == HTTPStatus.OK else {}
+            if page.get('needauth'):
+                raise InvalidCredentials('Вход больше не действует')
+            if 'conf' in page:
                 return [
                     Confirmation(
-                        conf['id'], conf['nonce'], conf['creator_id'], conf.get('type'),
+                        conf['id'], conf['nonce'], str(conf['creator_id']), conf.get('type'),
                         conf.get('headline') or '', '\n'.join(conf.get('summary') or []),
                     )
-                    for conf in confirmations_json['conf']
+                    for conf in page['conf']
                 ]
             time.sleep(1)
         raise ConfirmationExpected('Steam не отдал список подтверждений')

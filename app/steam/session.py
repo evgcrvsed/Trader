@@ -1,21 +1,50 @@
 from __future__ import annotations
 
+import logging
 import urllib.parse as urlparse
+from http import HTTPStatus
 
 import requests
 
 from steam.exceptions import InvalidCredentials
+from steam.limiter import RateLimiter
 from steam.models import SteamUrl
+
+DEFAULT_PER_MINUTE = 12  # по запросу раз в 5 секунд, чаще Steam начинает блокировать
+# Программам с общим именем python-requests Steam на маркете отвечает 429 с первого запроса, поэтому представляемся своим
+USER_AGENT = 'market-client/1.0'
+
+log = logging.getLogger('Steam')
 
 
 class HttpSession(requests.Session):
-    """Не ждёт ответа вечно, если Steam или прокси замолчали."""
+    """Соблюдает лимит запросов к маркету и не ждёт ответа вечно, если Steam или прокси замолчали."""
 
     TIMEOUT = 30
+    ATTEMPTS = 4
+    MARKET_URL = f'{SteamUrl.COMMUNITY_URL}/market'
 
-    def request(self, *args, **kwargs) -> requests.Response:
+    def __init__(self, limiter: RateLimiter | None = None) -> None:
+        super().__init__()
+        self.headers['User-Agent'] = USER_AGENT
+        self.limiter = limiter or RateLimiter(DEFAULT_PER_MINUTE)
+
+    def request(self, method: str, url: str, *args, **kwargs) -> requests.Response:
         kwargs.setdefault('timeout', self.TIMEOUT)
-        return super().request(*args, **kwargs)
+        if not url.startswith(self.MARKET_URL):
+            return super().request(method, url, *args, **kwargs)
+
+        for _ in range(self.ATTEMPTS):
+            self.limiter.wait()
+            response = super().request(method, url, *args, **kwargs)
+            if response.status_code != HTTPStatus.TOO_MANY_REQUESTS:
+                self.limiter.forgive()
+                break
+            penalty = self.limiter.punish()
+            log.warning('Steam просит не частить (429), пауза %d мин', penalty / 60)
+            if method != 'GET':  # продажу и заявки сам не повторяем: за время паузы цена устареет
+                break
+        return response
 
 
 class SteamSession:
@@ -23,8 +52,8 @@ class SteamSession:
 
     COOKIE_FIELDS = ('name', 'value', 'domain', 'path', 'expires', 'secure')
 
-    def __init__(self, api_key: str = '') -> None:
-        self.http = HttpSession()
+    def __init__(self, api_key: str = '', limiter: RateLimiter | None = None) -> None:
+        self.http = HttpSession(limiter)
         self.api_key = api_key
         self.guard: dict[str, str] = {}
         self.is_logged_in = False

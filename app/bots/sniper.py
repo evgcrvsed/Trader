@@ -1,173 +1,172 @@
-import random
-import time
 from collections import Counter
-from dataclasses import dataclass, field
-from datetime import UTC, datetime
 
 from bots.base import BaseBot
-from schemas.settings import SniperSettings
 from domain.pricing import calc_kf, format_rub
 from domain.rules import get_reject_reason
+from schemas.settings import SniperSettings
 from schemas.sniper_item import NO_ORDER, ItemStatus, SniperItemRead
 from services.sniper_item import SniperItemService
 from steam.client import SteamClient
+from steam.exceptions import ApiException
 from steam.models import Currency, GameOptions
-from steam.schemas import NO_SELLERS, OrderBook
+from steam.schemas import BuyOrder, OrderBook, WalletInfo
 
-PROGRESS_STEP = 50
-LIMIT_REACHED = 'лимит заявок'
+CHECKS_PER_PASS = 60
+ORDER_RECHECK_MINUTES = 60
+
+OK = 1
+NEEDS_CONFIRMATION = 22
+LIMIT_EXCEEDED = 25
+ALREADY_ORDERED = (29, 30)
 
 
-class OrderbookCurrencyError(Exception):
-    """Стакан пришёл в чужой валюте — считать по нему цены нельзя."""
-
-
-@dataclass
-class MarketState:
-    """Что сейчас наше на маркете и в инвентаре. Живёт один проход."""
-
-    buy_order_ids: set[str]
-    names_on_sale: set[str]
-    orders_count: int
-    inventory: dict[str, set[str]] = field(default_factory=dict)
+class OrderLimitReached(Exception):
+    """Steam больше не принимает заявки: их сумма упёрлась в лимит кошелька."""
 
 
 class SniperBot(BaseBot):
-    """Держит заявки на покупку предметов с большим спредом."""
+    """Держит заявки на покупку предметов с большим спредом, на копейку выше лучшей чужой."""
 
     name = 'Снайпер'
 
-    def __init__(self, steam: SteamClient, items: SniperItemService, settings: SniperSettings) -> None:
+    def __init__(self, steam: SteamClient, wallet: WalletInfo, items: SniperItemService, settings: SniperSettings) -> None:
         super().__init__(steam)
+        self.wallet = wallet
         self.items = items
         self.settings = settings
 
     def process(self) -> None:
-        queue = self.items.get_queue()
-        buy_orders = self.steam.market.get_my_market_listings().buy_orders
-        sell_listings = self.steam.market.get_my_market_listings().sell_listings
-        market = MarketState(
-            buy_order_ids=set(buy_orders),
-            names_on_sale={lot.market_hash_name for lot in sell_listings.values()},
-            orders_count=len(buy_orders),
-        )
-        self.log.info('Начинаю проход: предметов в очереди %d, заявок %d', len(queue), market.orders_count)
+        orders = {order.order_id: order for order in self.steam.market.get_my_orders()}
+        self._sync_orders(orders)
+        self.orders_count = len(orders)
+        self.owned = self._load_owned()
+
+        placed = self.items.get_orders_to_check(CHECKS_PER_PASS, ORDER_RECHECK_MINUTES)
+        candidates = self.items.get_candidates(CHECKS_PER_PASS - len(placed))
+        self.log.info('Заявок %d, проверяю из них %d и новых предметов %d', len(orders), len(placed), len(candidates))
 
         results: Counter[str] = Counter()
-        for number, item in enumerate(queue, start=1):
-            result = self._process_item(item, market)
-            results[result] += 1
+        try:
+            for item in placed:
+                results[self._check_order(item)] += 1
+            for item in candidates:
+                results[self._check_candidate(item)] += 1
+        except OrderLimitReached as error:
+            self.log.warning('%s', error)
+        self.log.info('Проход закончен: %s', ', '.join(f'{name} {count}' for name, count in results.most_common()) or 'проверять нечего')
 
-            if result == LIMIT_REACHED:
-                self.log.info('Заявок уже %d, это лимит: дошёл до %d из %d', market.orders_count, number, len(queue))
-                break
-            if number % PROGRESS_STEP == 0:
-                self.log.info('Проверил %d из %d, заявок %d', number, len(queue), market.orders_count)
+    def _sync_orders(self, orders: dict[str, BuyOrder]) -> None:
+        """Сверяет базу со Steam: заявки могли исполниться или появиться без нас."""
+        by_item = {(order.app_id, order.name): order for order in orders.values()}
+        gone = 0
+        for item in self.items.get_with_orders():
+            if item.buy_order_id not in orders and (item.game_id, item.name) not in by_item:
+                self._forget_order(item)
+                gone += 1
+        for item in self.items.get_by_names(list(by_item)):
+            order = by_item[item.game_id, item.name]
+            if item.buy_order_id != order.order_id:
+                self._remember_order(item, order.order_id, order.price)
+        if gone:
+            self.log.info('Исполнилось или исчезло заявок: %d', gone)
 
-        summary = ', '.join(f'{result} {count}' for result, count in results.most_common())
-        self.log.info('Проход закончен: %s', summary or 'очередь пуста')
+    def _load_owned(self) -> set[tuple[str, str]]:
+        """Что уже есть в инвентаре и на продаже: второй раз не покупаем."""
+        owned = {(lot.app_id, lot.name) for lot in self.steam.market.get_my_lots()}
+        for game_id in self.items.get_game_ids():
+            owned |= {(item.app_id, item.name) for item in self.steam.get_my_inventory(GameOptions.by_app_id(game_id))}
+        return owned
 
-    def _process_item(self, item: SniperItemRead, market: MarketState) -> str:
-        """Проверяет один предмет и возвращает, чем это кончилось."""
-        if item.status == ItemStatus.AFK:
-            self.items.move_to_trash(item)
-            return 'в трэш'
+    def _check_order(self, item: SniperItemRead) -> str:
+        """Проверяет выставленную заявку: ещё выгодна? не перебили?"""
+        book = self._load_book(item)
+        if book is None:
+            return 'без цены'
 
-        if item.status == ItemStatus.LISTING and item.buy_order_id not in market.buy_order_ids:
-            self.log.debug('%s: заявки %s больше нет', item.name, item.buy_order_id)
+        if reason := self._why_reject(item, book):
+            self.steam.market.cancel_order(item.buy_order_id)
             self._forget_order(item)
+            self.orders_count -= 1
+            self.log.info('%s: снял заявку, %s', item.name, reason)
+            return 'снял'
 
-        if item.status == ItemStatus.IDLE and self._is_owned(item, market):
+        if item.buy_order >= book.buy_order:
+            return 'первая'
+
+        # Новую ставим только после того, как Steam подтвердил снятие старой. Иначе купим дважды
+        self.steam.market.cancel_order(item.buy_order_id)
+        old_price = item.buy_order
+        self._forget_order(item)
+        self.orders_count -= 1
+        if not self._place_order(item, book.buy_order + 1):
+            return 'ошибка'
+        self.log.info('%s: перебили, поднял %s -> %s', item.name, format_rub(old_price), format_rub(item.buy_order))
+        return 'поднял'
+
+    def _check_candidate(self, item: SniperItemRead) -> str:
+        if (item.game_id, item.name) in self.owned:
+            self.items.touch(item)
             return 'уже есть'
 
-        prices = self._load_prices(item)
-        time.sleep(random.uniform(4, 6))
-
-        if reject_reason := self._check_prices(item, prices):
-            self._cancel_order(item)
-            item.status = ItemStatus.AFK
-            item.buy_order_id = NO_ORDER
-            self.items.save(item)
-            self.log.info('%s: не подходит, %s', item.name, reject_reason)
-            return 'не подошёл'
-
-        outbid_price = None
-        if item.status == ItemStatus.LISTING:
-            if item.buy_order >= prices.buy_order:
-                return 'заявка первая'
-            outbid_price = item.buy_order
-            self._cancel_order(item)
-            market.orders_count -= 1
-            self._forget_order(item)
-
-        if market.orders_count >= self.settings.max_buy_orders:
-            return LIMIT_REACHED
-
-        return self._place_order(item, prices, outbid_price, market)
-
-    def _is_owned(self, item: SniperItemRead, market: MarketState) -> bool:
-        if item.name in market.names_on_sale:
-            return True
-
-        if item.game_id not in market.inventory:
-            inventory = self.steam.get_my_inventory(GameOptions.by_app_id(item.game_id))
-            market.inventory[item.game_id] = {owned.market_hash_name for owned in inventory}
-        return item.name in market.inventory[item.game_id]
-
-    def _load_prices(self, item: SniperItemRead) -> OrderBook | None:
-        try:
-            if item.item_nameid:
-                return self.steam.market.get_orders_by_nameid(item.item_nameid)
-            prices = self.steam.market.get_orders_by_url(item.url)
-        except Exception as error:
-            self.log.warning('%s: не узнал цены (%s)', item.name, error)
-            return None
-
-        if prices.currency != Currency.RUB:  # дело не в предмете: бот считает не в той валюте, тормозим
-            raise OrderbookCurrencyError(f'стакан в валюте {prices.currency}, а не {Currency.RUB.value} (RUB): {item.url}')
-        return prices
-
-    def _check_prices(self, item: SniperItemRead, prices: OrderBook | None) -> str | None:
-        """Запоминает цены и возвращает причину отказа, если предмет не подходит."""
-        item.checked_at = datetime.now(UTC)
-        item.market_buy = prices.buy_order if prices else None
-        item.market_sell = prices.sell_order if prices else None
-        item.kf = calc_kf(prices.buy_order, prices.sell_order) if prices else 0
-        self.items.save(item)
-
-        if prices is None:
-            return 'цены не загрузились'
-        return get_reject_reason(prices, item.kf, self.settings)
-
-    def _place_order(
-        self, item: SniperItemRead, prices: OrderBook, outbid_price: int | None, market: MarketState,
-    ) -> str:
-        price = prices.buy_order + 1
-        order = self.steam.market.create_buy_order(item.name, price, GameOptions.by_app_id(item.game_id))
-        if order.success != 1:
-            self.log.error('%s: Steam не принял заявку (success %d): %s', item.name, order.success, order.message)
+        book = self._load_book(item)
+        if book is None:
+            return 'без цены'
+        if self._why_reject(item, book):
+            return 'не подходит'
+        if self.orders_count >= self.settings.max_buy_orders:
+            return 'сверх лимита'
+        if not self._place_order(item, book.buy_order + 1):
             return 'ошибка'
+        self.log.info(
+            '%s: заявка %s, продают от %s, спред %g%%',
+            item.name, format_rub(item.buy_order), format_rub(book.sell_order), item.kf,
+        )
+        return 'выставил'
 
+    def _load_book(self, item: SniperItemRead) -> OrderBook | None:
+        """Загружает стакан и запоминает цены. None — Steam предмет не знает или никто не продаёт."""
+        book = self.steam.market.get_order_book(item.game_id, item.name)
+        if book and book.currency != Currency.RUB:
+            raise ApiException(f'Steam отдал цены в валюте {book.currency}, а не в рублях')
+
+        has_price = book is not None and book.has_sellers
+        item.market_buy = book.buy_order if book else None
+        item.market_sell = book.sell_order if has_price else None
+        item.kf = calc_kf(book.buy_order, book.sell_order) if has_price else None
+        self.items.touch(item)
+        return book if has_price else None
+
+    def _why_reject(self, item: SniperItemRead, book: OrderBook) -> str | None:
+        price = book.buy_order + 1
+        if price > self.wallet.balance:
+            return f'{format_rub(price)} больше баланса'
+        if price < self.wallet.lowest_price:
+            return f'{format_rub(price)} меньше минимума маркета'
+        return get_reject_reason(book, item.kf, self.settings)
+
+    def _place_order(self, item: SniperItemRead, price: int) -> bool:
+        create = self.steam.market.create_order
+        result = create(item.game_id, item.name, price, Currency.RUB)
+        if result.code == NEEDS_CONFIRMATION and result.confirmation_id:
+            self.steam.confirmations.confirm_buy_order(result.confirmation_id)
+            result = create(item.game_id, item.name, price, Currency.RUB, result.confirmation_id)
+
+        if result.code == LIMIT_EXCEEDED:
+            raise OrderLimitReached('Steam больше не принимает заявки: их сумма упёрлась в лимит кошелька')
+        if result.code != OK or not result.order_id:
+            reason = 'заявка уже есть' if result.code in ALREADY_ORDERED else f'код {result.code}'
+            self.log.warning('%s: Steam не принял заявку, %s', item.name, reason)
+            return False
+
+        self._remember_order(item, result.order_id, price)
+        self.orders_count += 1
+        return True
+
+    def _remember_order(self, item: SniperItemRead, order_id: str, price: int) -> None:
         item.status = ItemStatus.LISTING
-        item.buy_order_id = order.order_id
+        item.buy_order_id = order_id
         item.buy_order = price
         self.items.save(item)
-        market.orders_count += 1
-
-        if outbid_price is not None:
-            self.log.info('%s: перебили, поднял заявку %s -> %s', item.name, format_rub(outbid_price), format_rub(price))
-            return 'поднял заявку'
-
-        selling = 'никто не продаёт' if prices.sell_order == NO_SELLERS else f'продают от {format_rub(prices.sell_order)}'
-        self.log.info('%s: заявка %s, %s, спред %g%%', item.name, format_rub(price), selling, item.kf)
-        return 'выставил заявку'
-
-    def _cancel_order(self, item: SniperItemRead) -> None:
-        try:
-            self.steam.market.cancel_buy_order(item.buy_order_id)
-        except Exception as error:
-            if item.buy_order_id != NO_ORDER:
-                self.log.warning('%s: заявка не снялась (%s)', item.name, error)
 
     def _forget_order(self, item: SniperItemRead) -> None:
         item.status = ItemStatus.IDLE

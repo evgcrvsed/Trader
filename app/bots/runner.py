@@ -1,43 +1,68 @@
 import logging
-import time
+from datetime import timedelta
 
-from requests.exceptions import ConnectionError, Timeout
+from requests.exceptions import RequestException
 
 from bots.canceler import CancelerBot
-from bots.parser import ParserBot
 from bots.seller import SellerBot
 from bots.sniper import SniperBot
+from core.control import Stopper
 from domain.pricing import format_rub
 from schemas.account import AccountRead
 from schemas.settings import TradeSettings
 from services.ignored_item import IgnoredItemService
-from services.parsed_game import ParsedGameService
+from services.inventory import InventoryService
+from services.lot import LotService
+from services.price import PriceService
 from services.sniper_item import SniperItemService
 from services.steam_auth import SteamAuthService
+from steam.exceptions import (
+    ApiException,
+    ConfirmationExpected,
+    InvalidCredentials,
+    ProxyConnectionError,
+    TooManyRequests,
+)
+from steam.limiter import RateLimiter
 
-LOOP_PAUSE = 30
+LOOP_PAUSE = 5 * 60
+PASSING_ERRORS = (RequestException, ApiException, TooManyRequests, ConfirmationExpected)  # достаточно подождать
+EXPECTED_ERRORS = (*PASSING_ERRORS, InvalidCredentials, ProxyConnectionError)  # нужно входить заново
 
 log = logging.getLogger('Бот')
 
 
-def trade(account: AccountRead, settings: TradeSettings) -> None:
-    """Входит в Steam и по кругу запускает продавца, снайпера и сборщика."""
-    steam, wallet = SteamAuthService().connect(account)
-    log.info('Вошёл в Steam, баланс %s', format_rub(wallet.balance))
+def trade(account: AccountRead, settings: TradeSettings, stopper: Stopper, is_resumed: bool = False) -> None:
+    """Входит в Steam и по кругу запускает включённых ботов, пока не остановят."""
+    limiter = RateLimiter(settings.requests_per_minute, stopper.pause)
+    steam, wallet = SteamAuthService().connect(account, limiter)
+    log.info('Вошёл в Steam, баланс %s, дешевле %s маркет не продаёт', format_rub(wallet.balance), format_rub(wallet.lowest_price))
 
-    bots = [
-        SellerBot(steam, wallet, IgnoredItemService(), settings.seller),
-        SniperBot(steam, SniperItemService(), settings.sniper),
-        ParserBot(steam, ParsedGameService(), settings.parser),
-    ]
+    bots = []
+    if settings.seller.is_on:
+        inventories = InventoryService(account.id, steam, stopper, timedelta(minutes=settings.inventory_lifetime))
+        prices = PriceService(steam, timedelta(minutes=settings.price_lifetime))
+        bots.append(SellerBot(account.id, steam, wallet, inventories, prices, IgnoredItemService(), LotService(), settings.seller))
+    if settings.sniper.is_on:
+        bots.append(SniperBot(steam, wallet, SniperItemService(), settings.sniper))
+    if not bots:
+        log.warning('Все боты выключены, включи хотя бы одного на странице «Торговля»')
 
-    if settings.cancel_all_on_start:
+    if settings.cancel_all_on_start and not is_resumed:
         CancelerBot(steam).process()
 
     while True:
-        try:
-            for bot in bots:
+        for bot in bots:
+            try:
                 bot.process()
-        except (ConnectionError, Timeout) as error:
-            log.warning('Пропала связь со Steam (%s), повторю через %d с', type(error).__name__, LOOP_PAUSE)
-        time.sleep(LOOP_PAUSE)
+            except PASSING_ERRORS as error:
+                bot.log.warning('Прервался, продолжу позже: %s', explain(error))
+                if not steam.is_session_alive():
+                    raise InvalidCredentials('Вход больше не действует') from None
+        stopper.pause(LOOP_PAUSE)
+
+
+def explain(error: Exception) -> str:
+    """Текст ошибок сети содержит адреса с ключами, поэтому называем только вид ошибки."""
+    text = 'нет связи со Steam' if isinstance(error, RequestException) else str(error)
+    return text[:1].upper() + text[1:]

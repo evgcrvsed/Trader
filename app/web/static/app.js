@@ -88,6 +88,51 @@ function watchLogin(card) {
   });
 }
 
+function watchTrading(cards) {
+  let tradingId = null;
+
+  function render(state) {
+    tradingId = state.account_id;
+    for (const card of cards) {
+      const button = card.querySelector('[data-trading]');
+      const isMine = String(tradingId) === card.dataset.account;
+      button.disabled = tradingId !== null && !isMine;
+      button.textContent = isMine ? 'Остановить торговлю' : 'Запустить торговлю';
+      button.classList.toggle('main', !isMine);
+      button.classList.toggle('bad', isMine);
+      card.querySelector('[data-activity]').textContent = isMine ? state.activity || 'Запускаюсь…' : '';
+    }
+  }
+
+  async function refresh() {
+    try {
+      render(await api('/api/trading'));
+    } catch { /* кабинет перезапускается, спросим ещё раз */ }
+  }
+
+  for (const card of cards) {
+    const button = card.querySelector('[data-trading]');
+    button.addEventListener('click', async () => {
+      const isOn = tradingId === null;
+      if (isOn && !confirm('Бот начнёт торговать по правилам со страницы «Торговля». Запустить?')) return;
+      button.disabled = true;
+      button.textContent = isOn ? 'Запускаю…' : 'Останавливаю…';
+      try {
+        render(await api(`/api/accounts/${card.dataset.account}/trading`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ is_on: isOn }),
+        }));
+      } catch (error) {
+        show(card.querySelector('[data-message]'), error.message, 'bad');
+        refresh();
+      }
+    });
+  }
+  refresh();
+  setInterval(refresh, 3000);
+}
+
 function watchMafile(form) {
   const input = form.querySelector('[data-mafile]');
   const hint = form.querySelector('[data-mafile-hint]');
@@ -189,6 +234,56 @@ function watchProxies(box) {
   });
 }
 
+function watchLots(box) {
+  const search = box.querySelector('[data-search]');
+  const game = box.querySelector('select[data-game]');
+  const order = box.querySelector('[data-order]');
+  const orders = {
+    expensive: (a, b) => b.dataset.price - a.dataset.price,
+    cheap: (a, b) => a.dataset.price - b.dataset.price,
+    fresh: (a, b) => b.dataset.time - a.dataset.time,
+  };
+  const loaded = {};
+
+  function arrange() {
+    const list = box.querySelector('[data-part=list]');
+    const cards = [...list.querySelectorAll('[data-id]')].sort(orders[order.value]);
+    const text = search.value.trim().toLowerCase();
+    for (const card of cards) {
+      card.hidden = !card.dataset.text.includes(text) || (game.value !== '' && card.dataset.game !== game.value);
+      list.append(card);
+    }
+    box.querySelector('[data-nothing]').hidden = !cards.length || cards.some((card) => !card.hidden);
+  }
+
+  async function refresh() {
+    let page;
+    try {
+      const response = await fetch(location.href);
+      if (response.redirected) location.href = '/login';
+      page = new DOMParser().parseFromString(await response.text(), 'text/html');
+    } catch { return; /* кабинет перезапускается, спросим ещё раз */ }
+
+    const opened = [...box.querySelectorAll('[data-id]:has(details[open])')].map((card) => card.dataset.id);
+    for (const part of page.querySelectorAll('[data-part]')) {
+      const { part: name } = part.dataset;
+      if (loaded[name] === part.outerHTML) continue;
+      loaded[name] = part.outerHTML;
+      const old = box.querySelector(`[data-part=${name}]`);
+      if (old.open) part.open = true;
+      old.replaceWith(part);
+    }
+    for (const id of opened) box.querySelector(`[data-id="${id}"] details`)?.setAttribute('open', '');
+    arrange();
+  }
+
+  search.addEventListener('input', arrange);
+  game.addEventListener('change', arrange);
+  order.addEventListener('change', arrange);
+  arrange();
+  setInterval(refresh, 10000);
+}
+
 function watchLogs(box) {
   let last = null;
   async function load() {
@@ -207,13 +302,16 @@ function watchLogs(box) {
   setInterval(load, 3000);
 }
 
-for (const card of document.querySelectorAll('[data-account]')) {
+const cards = [...document.querySelectorAll('[data-account]')];
+for (const card of cards) {
   watchCode(card);
   watchLogin(card);
 }
+if (cards.length) watchTrading(cards);
 document.querySelectorAll('[data-account-form]').forEach(watchMafile);
 document.querySelectorAll('[data-confirmations]').forEach(watchConfirmations);
 document.querySelectorAll('[data-proxies]').forEach(watchProxies);
+document.querySelectorAll('[data-lots]').forEach(watchLots);
 document.querySelectorAll('[data-logs]').forEach(watchLogs);
 for (const input of document.querySelectorAll('[data-timezone]')) {
   input.value = Intl.DateTimeFormat().resolvedOptions().timeZone;

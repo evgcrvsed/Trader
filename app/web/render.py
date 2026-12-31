@@ -21,7 +21,8 @@ MESSAGES = {
     'decimal_parsing': 'нужно число',
     'float_parsing': 'нужно число',
     'greater_than': 'должно быть больше нуля',
-    'greater_than_equal': 'не может быть меньше нуля',
+    'greater_than_equal': 'слишком мало',
+    'less_than_equal': 'слишком много',
 }
 
 

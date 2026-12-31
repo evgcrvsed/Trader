@@ -11,8 +11,15 @@ from schemas.account import AccountCreate, AccountRead, AccountUpdate
 from services.account import AccountService, LoginTaken
 from services.proxy import ProxyService
 from services.steam_auth import SteamAuthService
+from services.trading import AlreadyTrading, TradingManager
 from steam.client import SteamClient
-from steam.exceptions import ApiException, ConfirmationExpected, InvalidCredentials, ProxyConnectionError
+from steam.exceptions import (
+    ApiException,
+    ConfirmationExpected,
+    InvalidCredentials,
+    ProxyConnectionError,
+    TooManyRequests,
+)
 from web.render import explain_errors, render
 
 log = logging.getLogger('Кабинет')
@@ -38,6 +45,8 @@ def connect(account: AccountRead) -> SteamClient:
         reason = str(error)
     except InvalidCredentials as error:
         reason = str(error)
+    except TooManyRequests as error:
+        reason = str(error)
     except ApiException:
         reason = 'Steam не принял логин и пароль или просит подождать'
     except RequestException:
@@ -46,7 +55,14 @@ def connect(account: AccountRead) -> SteamClient:
         log.exception('%s: вход не удался', account.login)
         reason = f'неожиданный ответ Steam ({type(error).__name__}), подробности в логах'
     log.warning('%s: вход не удался, %s', account.login, reason)
-    raise HTTPException(502, f'Вход не удался: {reason}')
+    raise HTTPException(502, reason[0].upper() + reason[1:])
+
+
+def get_trading(request: Request) -> TradingManager:
+    return request.app.state.trading
+
+
+Trading = Annotated[TradingManager, Depends(get_trading)]
 
 
 # Страницы
@@ -71,7 +87,7 @@ async def create_account(request: Request):
 @router.get('/accounts/{account_id}')
 def account_page(request: Request, account: CurrentAccount):
     proxy = 'auto' if account.auto_proxy else str(account.proxy_id or '')
-    values = {'login': account.login, 'steam_id': account.steam_id, 'proxy': proxy}
+    values = {'login': account.login, 'steam_id': account.steam_id, 'proxy': proxy, 'direct_fallback': account.direct_fallback}
     return render_form(request, account, values, errors={})
 
 
@@ -100,12 +116,14 @@ async def save_account(request: Request, account: AccountRead | None):
     else:
         return RedirectResponse('/', status_code=303)
 
-    values = {name: form.get(name, '') for name in ('login', 'steam_id', 'proxy')}
+    values = {name: form.get(name, '') for name in ('login', 'steam_id', 'proxy', 'direct_fallback')}
     return render_form(request, account, values, errors)
 
 
 @router.post('/accounts/{account_id}/delete')
-def delete_account(account: CurrentAccount):
+def delete_account(account: CurrentAccount, trading: Trading):
+    if trading.is_running and trading.account_id == account.id:
+        trading.stop()
     AccountService().delete(account.id)
     return RedirectResponse('/', status_code=303)
 
@@ -121,6 +139,23 @@ def confirmations_page(request: Request, account: CurrentAccount):
 def guard_code(account: CurrentAccount):
     code, seconds_left = AccountService.get_guard_code(account)
     return {'code': code, 'seconds_left': seconds_left}
+
+
+@router.get('/api/trading')
+def trading_state(trading: Trading):
+    return {'account_id': trading.account_id if trading.is_running else None, 'activity': trading.activity}
+
+
+@router.post('/api/accounts/{account_id}/trading')
+def switch_trading(account: CurrentAccount, trading: Trading, is_on: Annotated[bool, Body(embed=True)]):
+    if is_on:
+        try:
+            trading.start(account.id)
+        except AlreadyTrading:
+            raise HTTPException(409, 'Торговля уже идёт, сначала останови её') from None
+    elif trading.account_id == account.id:
+        trading.stop()
+    return trading_state(trading)
 
 
 @router.post('/api/accounts/{account_id}/login')

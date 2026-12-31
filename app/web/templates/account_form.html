@@ -1,5 +1,5 @@
 {% extends 'base.html' %}
-{% from 'fields.html' import field %}
+{% from 'fields.html' import field, switch %}
 {% block title %}{{ account.login if account else 'Новый аккаунт' }} · Trader{% endblock %}
 {% block content %}
 <header class="top">
@@ -32,9 +32,11 @@
         <option value="auto" {% if values.proxy == 'auto' %}selected{% endif %}>Любой рабочий из списка</option>
         {% for proxy in proxies %}<option value="{{ proxy.id }}" {% if values.proxy == proxy.id | string %}selected{% endif %}>{{ proxy.label }}{% if proxy.is_working is false %} (не работает){% endif %}</option>{% endfor %}
       </select>
-      <span class="hint">Аккаунт держится за один прокси. Список правится на странице «Прокси»</span>
+      <span class="hint">Через него идут вход и сделки. Список правится на странице «Прокси»</span>
     </label>
   </div>
+
+  {{ switch('direct_fallback', 'Если прокси не отвечают, работать напрямую', values.direct_fallback, hint='Выключено: бот остановится и подождёт, пока прокси оживут') }}
 
   <footer><button class="button main">Сохранить</button></footer>
 </form>

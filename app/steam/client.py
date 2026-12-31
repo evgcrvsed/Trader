@@ -1,14 +1,15 @@
 from __future__ import annotations
 
-import json
 import re
 from decimal import Decimal
+from http import HTTPStatus
 
 from steam import guard
 from steam.community import SteamCommunity
 from steam.confirmations import ConfirmationExecutor
-from steam.exceptions import ApiException, InvalidCredentials
+from steam.exceptions import ApiException, InvalidCredentials, TooManyRequests
 from steam.login import LoginExecutor
+from steam.limiter import RateLimiter
 from steam.market import SteamMarket
 from steam.models import Game, SteamUrl
 from steam.parsers import get_wallet_info_from_html, merge_items_with_descriptions_from_inventory
@@ -27,15 +28,16 @@ class SteamClient:
         password: str | None = None,
         steam_guard: str | dict | None = None,
         api_key: str = '',
+        limiter: RateLimiter | None = None,
         login_cookies: dict | None = None,
         proxies: dict | None = None,
     ) -> None:
         self.username = username
         self._password = password
 
-        self.session = SteamSession(api_key)
+        self.session = SteamSession(api_key, limiter)
         self.confirmations = ConfirmationExecutor(self.session)
-        self.market = SteamMarket(self.session, self.confirmations)
+        self.market = SteamMarket(self.session)
         self.trades = SteamTrades(self.session, self.confirmations)
         self.community = SteamCommunity(self.session)
 
@@ -112,8 +114,12 @@ class SteamClient:
     @login_required
     def get_wallet_info(self) -> WalletInfo | None:
         """None — Steam не показал кошелёк, то есть вход больше не действует."""
-        wallet = self._load_wallet()
-        return WalletInfo.model_validate(wallet) if wallet else None
+        page = self._load_wallet()
+        if page is None:
+            return None
+        wallet = WalletInfo.model_validate(page)
+        self.market.currency = wallet.currency
+        return wallet
 
     @login_required
     def get_wallet_balance(self, convert_to_decimal: bool = True, on_hold: bool = False) -> str | Decimal:
@@ -125,8 +131,15 @@ class SteamClient:
         return Decimal(balance) / 100 if convert_to_decimal else balance
 
     def _load_wallet(self) -> dict | None:
-        """С новой страницы маркета Steam убрал данные о комиссии, на странице инвентаря они остались."""
+        """С новой страницы маркета Steam убрал данные о комиссии, на странице инвентаря они остались.
+
+        После входа Steam проводит через /market/eligibilitycheck, поэтому и здесь бывает 429 маркета.
+        """
         response = self.session.http.get(f'{SteamUrl.COMMUNITY_URL}/profiles/{self.session.guard["steamid"]}/inventory')
+        if response.status_code == HTTPStatus.TOO_MANY_REQUESTS:
+            raise TooManyRequests('Steam временно ограничил доступ к маркету с этого адреса (429)')
+        if response.status_code != HTTPStatus.OK:
+            raise ApiException(f'Steam не отдал страницу инвентаря: HTTP {response.status_code}')
         return get_wallet_info_from_html(response.text)
 
     @login_required
@@ -135,15 +148,19 @@ class SteamClient:
         return [InventoryItem.model_validate(item) for item in items.values()]
 
     @login_required
-    def get_partner_inventory(self, partner_steam_id: str, game: Game, merge: bool = True, count: int = 1000) -> dict:
+    def get_partner_inventory(self, partner_steam_id: str, game: Game, merge: bool = True, count: int = 2000) -> dict:
         url = '/'.join([SteamUrl.COMMUNITY_URL, 'inventory', str(partner_steam_id), game.app_id, game.context_id])
         params = {'l': 'english', 'count': count}
         inventory: dict = {}
 
         while True:
-            page = self.session.http.get(url, params=params).json()
-            if 'success' not in page or page['success'] != 1:
-                raise ApiException(f'Steam не отдал инвентарь {game.app_id}: {json.dumps(page, ensure_ascii=False)}')
+            response = self.session.http.get(url, params=params)
+            try:
+                page = response.json()
+            except ValueError:
+                page = None
+            if not page or page.get('success') != 1:  # на лимите Steam отдаёт null
+                raise ApiException(f'Steam не отдал инвентарь {game.title}: HTTP {response.status_code}')
 
             if not inventory:
                 inventory = page.copy()

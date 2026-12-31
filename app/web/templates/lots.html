@@ -1,0 +1,64 @@
+{% extends 'base.html' %}
+{% block title %}Лоты · Trader{% endblock %}
+{% block content %}
+<div data-lots>
+  <header class="top"><h1>Лоты</h1></header>
+
+  <dl class="totals" data-part="totals">
+    <div><dt>На продаже</dt><dd>{{ count }}</dd></div>
+    <div><dt>Покупатели заплатят</dt><dd>{{ price | rub }}</dd></div>
+    <div><dt>Получим</dt><dd>{{ income | rub }}</dd></div>
+    {% if waiting %}<div><dt>Ждут подтверждения</dt><dd>{{ waiting }}</dd></div>{% endif %}
+  </dl>
+
+  <div class="filters">
+    <input type="search" placeholder="Найти предмет" aria-label="Найти предмет" data-search>
+    <select aria-label="Игра" data-game>
+      <option value="">Все игры</option>
+      {% for game in games %}<option>{{ game }}</option>{% endfor %}
+    </select>
+    <select aria-label="Порядок" data-order>
+      <option value="expensive">Сначала дорогие</option>
+      <option value="cheap">Сначала дешёвые</option>
+      <option value="fresh">Сначала новые</option>
+    </select>
+  </div>
+
+  <div class="lots" data-part="list">
+    {% for group in groups %}
+    {% set lot = group.lot %}
+    <article class="lot" data-id="{{ lot.listing_id }}" data-game="{{ group.game }}" data-price="{{ lot.price }}" data-time="{{ group.listed_at.timestamp() | int }}" data-text="{{ (lot.title ~ ' ' ~ lot.kind ~ ' ' ~ lot.name) | lower }}">
+      <a class="picture" href="{{ group.url }}" target="_blank" rel="noopener" title="Открыть на маркете">
+        {% if lot.icon %}<img src="https://community.akamai.steamstatic.com/economy/image/{{ lot.icon }}/192fx192f" alt="" width="192" height="192" loading="lazy">{% endif %}
+        {% if group.count > 1 %}<span class="count">×{{ group.count }}</span>{% endif %}
+      </a>
+      <div>
+        <h2>{{ lot.title }}</h2>
+        <p class="hint">{{ lot.kind or group.game }}</p>
+      </div>
+      <div class="cost">
+        <strong>{{ lot.price | rub }}</strong>
+        <span class="hint">получим {{ lot.seller_price | rub }}</span>
+      </div>
+      <p class="hint">{% if group.is_waiting %}<span class="waiting">ждёт подтверждения</span>{% else %}с {{ group.listed_at | local_time }}{% endif %}</p>
+      {% if lot.details %}<details><summary>Описание</summary><p>{{ lot.details }}</p></details>{% endif %}
+    </article>
+    {% else %}
+    <p class="muted">Пока ничего не выставлено. Запусти торговлю на странице «Аккаунты», и лоты появятся здесь.</p>
+    {% endfor %}
+  </div>
+  <p class="muted" data-nothing hidden>По этому запросу лотов нет.</p>
+
+  <details class="card ignored" data-part="ignored">
+    <summary>Не продаю, стоят почти минимум: {{ ignored | length }}</summary>
+    {% if ignored %}
+    <table>
+      <thead><tr><th>Предмет</th><th>Цена</th><th>Проверю снова</th></tr></thead>
+      <tbody>
+        {% for item in ignored %}<tr><td>{{ item.market_hash_name }}</td><td>{{ item.price | rub if item.price else '—' }}</td><td>{{ item.until | local_time }}</td></tr>{% endfor %}
+      </tbody>
+    </table>
+    {% endif %}
+  </details>
+</div>
+{% endblock %}

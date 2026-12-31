@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import DateTime, ForeignKey, String, Text
+from sqlalchemy import DateTime, ForeignKey, String, Text, false
 from sqlalchemy.orm import Mapped, mapped_column
 
 from core.crypto import EncryptedText
@@ -22,6 +22,11 @@ class Account(Base):
     # Свой прокси. auto_proxy: если он умер, взять другой рабочий из списка
     proxy_id: Mapped[int | None] = mapped_column(ForeignKey('proxies.id', ondelete='SET NULL'))
     auto_proxy: Mapped[bool]
+    # Все прокси молчат: True — работать напрямую, False — остановиться
+    direct_fallback: Mapped[bool] = mapped_column(server_default=false())
+
+    # Нажат «Старт»: после перезапуска контейнера торговля продолжится сама
+    is_trading: Mapped[bool] = mapped_column(server_default=false())
 
     # Последний успешный вход
     cookies: Mapped[str | None] = mapped_column(EncryptedText)

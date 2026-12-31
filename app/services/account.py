@@ -62,6 +62,10 @@ class AccountService:
             if balance is not None:
                 account.balance = balance
 
+    def set_trading(self, account_id: int, is_trading: bool) -> None:
+        with get_db() as session:
+            AccountRepository(session).get_by_id(account_id).is_trading = is_trading
+
     def set_proxy(self, account_id: int, proxy_id: int) -> None:
         with get_db() as session:
             AccountRepository(session).get_by_id(account_id).proxy_id = proxy_id

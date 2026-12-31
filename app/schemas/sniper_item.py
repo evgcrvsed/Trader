@@ -14,17 +14,16 @@ NO_ORDER = '0'
 class ItemStatus(StrEnum):
     IDLE = 'IDLE'  # заявки нет
     LISTING = 'LISTING'  # заявка на покупку выставлена
-    AFK = 'AFK'  # не подошёл, на следующем проходе уедет в трэш
 
 
 class SniperItemCreate(BaseModel):
     url: MarketUrl
     game_id: str
     context_id: str
+    name: str
     item_name: str | None = None
     item_nameid: int | None = None
     status: ItemStatus = ItemStatus.IDLE
-    in_trash: bool = False
     buy_order: int = 0
     buy_order_id: str = NO_ORDER
     market_buy: int | None = None
@@ -34,7 +33,7 @@ class SniperItemCreate(BaseModel):
     @classmethod
     def from_url(cls, url: str) -> Self:
         game = GameOptions.by_app_id(get_game_id(url))
-        return cls(url=url, game_id=game.app_id, context_id=game.context_id)
+        return cls(url=url, game_id=game.app_id, context_id=game.context_id, name=get_item_name(url))
 
 
 class SniperItemRead(SniperItemCreate):
@@ -42,7 +41,3 @@ class SniperItemRead(SniperItemCreate):
 
     id: int
     checked_at: datetime | None = None
-
-    @property
-    def name(self) -> str:
-        return get_item_name(self.url)
