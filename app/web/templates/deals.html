@@ -33,7 +33,7 @@
             <div>{{ item.title or item.name }}<span class="hint">{{ item.kind }}</span></div>
           </div>
         </td>
-        <td>{% if trade.purchase %}{{ event(trade.purchase) }}{% else %}<span class="muted">не покупали</span>{% endif %}</td>
+        <td>{% if trade.purchase %}{{ event(trade.purchase) }}{% else %}<span class="muted">-</span>{% endif %}</td>
         <td>
           {% if trade.sale %}{{ event(trade.sale) }}
           {% elif on_sale.get((item.app_id, item.name)) %}<span class="muted">на продаже за {{ on_sale[(item.app_id, item.name)] | rub }}</span>
@@ -43,7 +43,7 @@
           {% if trade.profit is not none %}
           <strong class="{{ 'plus' if trade.profit > 0 else 'minus' if trade.profit < 0 }}">{{ '+' if trade.profit > 0 }}{{ trade.profit | rub }}</strong>
           {% if trade.purchase.money %}<span class="hint">{{ '%+d' | format((trade.profit / trade.purchase.money * 100) | round | int) }}%</span>{% endif %}
-          {% else %}<span class="muted">—</span>{% endif %}
+          {% else %}<span class="muted">-</span>{% endif %}
         </td>
       </tr>
       {% endfor %}
