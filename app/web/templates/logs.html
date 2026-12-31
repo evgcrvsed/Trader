@@ -1,6 +1,24 @@
 {% extends 'base.html' %}
+{% from 'fields.html' import field %}
 {% block title %}Логи · Trader{% endblock %}
 {% block content %}
 <header class="top"><h1>Логи</h1><span class="muted">последние 400 строк, обновляются сами</span></header>
+{% if note %}<p class="note {{ kind }}" role="status">{{ note }}</p>{% endif %}
+
+<details class="card telegram" {% if kind == 'bad' %}open{% endif %}>
+  <summary>Telegram: {{ 'присылаю в чат ' ~ telegram.chat_id if telegram else 'не подключён' }}</summary>
+  <form class="form" method="post" action="/logs/telegram">
+    <div class="pair">
+      {{ field('token', 'Токен бота', {}, {}, type='password', placeholder='сохранён, оставь пустым' if telegram else '', required=not telegram, autocomplete='new-password', hint='Его выдаёт @BotFather') }}
+      {{ field('chat_id', 'Номер чата', {'chat_id': telegram.chat_id if telegram else ''}, {}, required=true, placeholder='-100…', hint='Бот должен состоять в этом чате') }}
+    </div>
+    <p class="hint">Приходит только интересное: продажи и покупки, запуск и остановка, собранные игры и ошибки. Весь лог остаётся здесь.</p>
+    <footer class="actions">
+      <button class="button main">Сохранить и проверить</button>
+      {% if telegram %}<button class="button" name="action" value="off" formnovalidate>Отключить</button>{% endif %}
+    </footer>
+  </form>
+</details>
+
 <pre class="card logs" data-logs tabindex="0">Загружаю…</pre>
 {% endblock %}

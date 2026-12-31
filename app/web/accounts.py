@@ -2,14 +2,16 @@ import logging
 from typing import Annotated
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Request
-from fastapi.responses import RedirectResponse
+from fastapi.responses import RedirectResponse, Response
 from pydantic import ValidationError
 from requests.exceptions import RequestException
 
+from core.logger import set_telegram
 from domain.pricing import format_rub
-from schemas.account import AccountCreate, AccountRead, AccountUpdate
+from schemas.account import AccountCreate, AccountRead, AccountTransfer, AccountUpdate
 from services.account import AccountService, LoginTaken
 from services.proxy import ProxyService
+from services.settings import SettingsService
 from services.steam_auth import SteamAuthService
 from services.trading import AlreadyTrading, TradingManager
 from steam.client import SteamClient
@@ -128,12 +130,38 @@ def delete_account(account: CurrentAccount, trading: Trading):
     return RedirectResponse('/', status_code=303)
 
 
+@router.post('/accounts/{account_id}/export')
+def export_account(request: Request, account: CurrentAccount):
+    """Файл переноса на сервер. В нём пароль и ключи, поэтому из интернета его не отдаём."""
+    if request.app.state.is_public:
+        raise HTTPException(404, 'Файл переноса можно скачать только в кабинете на своём компьютере')
+    secrets = AccountCreate(**account.model_dump(include={'login', 'password', 'shared_secret', 'identity_secret', 'steam_id'}))
+    settings = SettingsService()
+    transfer = AccountTransfer(account=secrets, settings=settings.get_trade(), telegram=settings.get_telegram())
+    headers = {'Content-Disposition': f'attachment; filename="trader-{account.login}.json"'}
+    return Response(transfer.model_dump_json(indent=2), media_type='application/json', headers=headers)
+
+
 @router.get('/accounts/{account_id}/confirmations')
 def confirmations_page(request: Request, account: CurrentAccount):
     return render(request, 'confirmations.html', page='accounts', account=account)
 
 
 # Запросы со страниц
+
+@router.post('/api/accounts/import')
+def import_account(transfer: AccountTransfer):
+    try:
+        AccountService().create(transfer.account)
+    except LoginTaken:
+        raise HTTPException(409, 'Такой аккаунт здесь уже есть') from None
+    SettingsService().save_trade(transfer.settings)
+    if transfer.telegram:
+        SettingsService().save_telegram(transfer.telegram)
+        set_telegram(transfer.telegram)
+    log.info('%s: аккаунт перенесён из файла', transfer.account.login)
+    return {'ok': True}
+
 
 @router.get('/api/accounts/{account_id}/code')
 def guard_code(account: CurrentAccount):

@@ -1,0 +1,23 @@
+from datetime import datetime
+
+from sqlalchemy import DateTime, String, Text
+from sqlalchemy.orm import Mapped, mapped_column
+
+from models.base import Base
+
+
+class MarketItem(Base):
+    """Предметы игр, собранные парсером. Их цены лежат в prices."""
+
+    __tablename__ = 'market_items'
+
+    app_id: Mapped[str] = mapped_column(String(20), primary_key=True)
+    name: Mapped[str] = mapped_column(Text, primary_key=True)
+    title: Mapped[str] = mapped_column(Text, server_default='')
+    kind: Mapped[str] = mapped_column(Text, server_default='')
+    icon: Mapped[str] = mapped_column(Text, server_default='')
+
+    # Продажи за последние 30 дней: сколько раз купили и по какой цене обычно
+    sold: Mapped[int | None]
+    usual_price: Mapped[int | None]
+    sold_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

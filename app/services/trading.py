@@ -4,6 +4,7 @@ from collections.abc import Callable
 
 from bots.runner import EXPECTED_ERRORS, explain, trade
 from core.control import Stopper, StopRequested
+from core.telegram import IMPORTANT
 from schemas.account import AccountRead
 from services.account import AccountService
 from services.settings import SettingsService
@@ -93,7 +94,7 @@ class TradingManager:
                     stopper.pause(CRASH_PAUSE)
                 is_resumed = True
         except StopRequested:
-            log.info('Торговля остановлена')
+            log.info('Торговля остановлена', extra=IMPORTANT)
         finally:
             logging.getLogger().removeHandler(self._last_message)
 

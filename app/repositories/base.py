@@ -21,7 +21,7 @@ class BaseRepository(Generic[T]):
         if rows:
             self.session.execute(insert(self.model).on_conflict_do_nothing(), rows)
 
-    def get_by_id(self, id_: int | str) -> T | None:
+    def get_by_id(self, id_: int | str | tuple) -> T | None:
         return self.session.get(self.model, id_)
 
     def get_all(self) -> list[T]:

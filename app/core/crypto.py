@@ -38,6 +38,14 @@ def _scrypt(password: str, salt: bytes) -> bytes:
     return hashlib.scrypt(password.encode(), salt=salt, n=2**14, r=8, p=1)
 
 
+def encrypt(text: str) -> str:
+    return Fernet(get_key()).encrypt(text.encode()).decode()
+
+
+def decrypt(text: str) -> str:
+    return Fernet(get_key()).decrypt(text.encode()).decode()
+
+
 class EncryptedText(TypeDecorator):
     """Текст, который лежит в базе зашифрованным."""
 
@@ -45,7 +53,7 @@ class EncryptedText(TypeDecorator):
     cache_ok = True
 
     def process_bind_param(self, value: str | None, dialect) -> str | None:
-        return None if value is None else Fernet(get_key()).encrypt(value.encode()).decode()
+        return None if value is None else encrypt(value)
 
     def process_result_value(self, value: str | None, dialect) -> str | None:
-        return None if value is None else Fernet(get_key()).decrypt(value.encode()).decode()
+        return None if value is None else decrypt(value)

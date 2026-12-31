@@ -9,7 +9,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from core.config import CabinetSettings
 from core.crypto import derive_key
 from services.trading import TradingManager
-from web import accounts, auth, deals, ignored, logs, lots, proxies
+from web import accounts, auth, deals, ignored, logs, lots, parser, proxies
 from web import settings as settings_page
 from web.render import WEB_DIR
 
@@ -47,7 +47,7 @@ def create_app(trading: TradingManager, settings: CabinetSettings) -> FastAPI:
     app.state.trading = trading
     app.state.is_public = settings.is_public
     app.mount('/static', StaticFiles(directory=WEB_DIR / 'static'), name='static')
-    for page in (auth, accounts, lots, deals, ignored, proxies, settings_page, logs):
+    for page in (auth, accounts, lots, deals, ignored, parser, proxies, settings_page, logs):
         app.include_router(page.router)
 
     app.middleware('http')(protect)

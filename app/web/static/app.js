@@ -9,6 +9,7 @@ async function api(url, options) {
   }
   if (response.status === 401) location.href = '/login';
   const data = await response.json().catch(() => ({}));
+  if (response.status === 422) throw new Error('Файл или данные не подходят');
   if (!response.ok) throw new Error(data.detail || 'Что-то пошло не так, подробности в логах');
   return data;
 }
@@ -133,6 +134,16 @@ function watchTrading(cards) {
   setInterval(refresh, 3000);
 }
 
+async function moveAccount(text, hint) {
+  hint.textContent = 'Переношу…';
+  try {
+    await api('/api/accounts/import', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: text });
+    location.href = '/';
+  } catch (error) {
+    hint.textContent = error.message;
+  }
+}
+
 function watchMafile(form) {
   const input = form.querySelector('[data-mafile]');
   const hint = form.querySelector('[data-mafile-hint]');
@@ -141,6 +152,11 @@ function watchMafile(form) {
     try {
       const text = await input.files[0].text();
       const data = JSON.parse(text);
+      if (data.account && !location.pathname.endsWith('/new')) throw new Error();
+      if (data.account) {
+        await moveAccount(text, hint);
+        return;
+      }
       if (!data.shared_secret || !data.identity_secret) throw new Error();
       form.elements.shared_secret.value = data.shared_secret;
       form.elements.identity_secret.value = data.identity_secret;

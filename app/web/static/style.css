@@ -91,7 +91,8 @@ textarea { padding: 10px 12px; min-height: 260px; resize: vertical; font: 13px/1
 .confirmations li { display: flex; justify-content: space-between; align-items: center; gap: 14px; flex-wrap: wrap; padding: 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); }
 .confirmations p { white-space: pre-line; }
 .confirmations li > div:first-child { flex: 1 1 240px; } .actions { display: flex; gap: 8px; }
-.logs { margin: 0; height: calc(100vh - 150px); overflow: auto; font: 13px/1.6 ui-monospace, "Cascadia Mono", Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.telegram { margin-bottom: 16px; } .telegram .form { margin: 16px 0 0; }
+.logs { margin: 0; height: calc(100vh - 230px); overflow: auto; font: 13px/1.6 ui-monospace, "Cascadia Mono", Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 .totals { display: flex; flex-wrap: wrap; gap: 12px 36px; margin-bottom: 20px; }
 .totals div { display: grid; gap: 2px; } .totals dt { font-size: 13px; }
@@ -113,7 +114,11 @@ textarea { padding: 10px 12px; min-height: 260px; resize: vertical; font: 13px/1
 .table th { color: var(--muted); font-weight: 500; font-size: 13px; } .table th, .table td { text-align: left; padding: 10px 16px 10px 0; border-bottom: 1px solid var(--line); }
 .table tr:last-child td { border-bottom: 0; } .table td:not(:first-child) { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .table .hint { display: block; } .item-cell { display: flex; align-items: center; gap: 12px; min-width: 220px; overflow-wrap: anywhere; }
-.expected { opacity: .75; }
+.expected { opacity: .75; } .counts { margin-bottom: 12px; }
+.games { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); gap: 12px; margin-bottom: 20px; }
+.game { display: grid; gap: 6px; padding: 14px 16px; text-decoration: none; } .game:hover { border-color: var(--muted); } .game[aria-current] { border-color: var(--accent); }
+progress { appearance: none; width: 100%; height: 4px; border: 0; border-radius: 2px; background: var(--line); overflow: hidden; }
+progress::-webkit-progress-bar { background: var(--line); } progress::-webkit-progress-value { background: var(--accent); } progress::-moz-progress-bar { background: var(--accent); }
 [data-tip] { cursor: help; }
 .tip { position: fixed; z-index: 10; width: max-content; max-width: min(360px, calc(100vw - 24px)); padding: 10px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--raised); box-shadow: 0 8px 24px rgb(0 0 0 / .45); font-size: 14px; white-space: pre-line; pointer-events: none; }
 .item-cell a { text-decoration: none; } .item-cell a:hover { color: var(--accent-hover); text-decoration: underline; }

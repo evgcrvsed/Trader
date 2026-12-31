@@ -10,8 +10,9 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from core.config import APP_DIR
 from schemas.account import AccountCreate
 from schemas.sniper_item import SniperItemCreate
+from domain.links import get_item_name
 from services.account import AccountService, LoginTaken
-from services.parsed_game import ParsedGameService
+from services.market_item import MarketItemService
 from services.sniper_item import SniperItemService
 
 log = logging.getLogger('Импорт')
@@ -70,9 +71,9 @@ def _convert_item(old: dict) -> SniperItemCreate:
 
 
 def _import_game(path: Path) -> None:
-    urls = list(_read_json(path))
-    ParsedGameService().save(path.stem, urls)
-    log.info('%s: ссылок %d', path.name, len(urls))
+    names = [get_item_name(url) for url in _read_json(path)]
+    MarketItemService().add(path.stem, names)
+    log.info('%s: предметов %d', path.name, len(names))
 
 
 def _read_json(path: Path) -> dict:

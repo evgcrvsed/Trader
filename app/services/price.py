@@ -6,6 +6,10 @@ from steam.client import SteamClient
 from steam.schemas import OrderBook
 
 
+CHEAPEST_ITEM = ('2923300', 'Banana')  # всегда стоит ровно минимум маркета
+MINIMUM_LIFETIME = timedelta(days=7)
+
+
 class PriceService:
     """Цены предметов с памятью: пока цена свежая, берём её из базы, а не у Steam."""
 
@@ -20,6 +24,11 @@ class PriceService:
             if saved:
                 return OrderBook.model_validate(saved, from_attributes=True)
         return self.load(app_id, name)
+
+    def get_minimum(self) -> int:
+        """Самая низкая цена, по которой на маркете что-то продают. Раз в неделю сверяемся по Banana."""
+        banana = self.get(*CHEAPEST_ITEM, lifetime=MINIMUM_LIFETIME)
+        return banana.sell_order if banana else 0
 
     def load(self, app_id: str, name: str) -> OrderBook | None:
         """Цена прямо сейчас, даже если недавно её уже спрашивали."""

@@ -6,7 +6,17 @@ from typing import TYPE_CHECKING, Any
 
 from steam.exceptions import ApiException, InvalidCredentials, TooManyRequests
 from steam.models import SteamUrl
-from steam.schemas import BuyOrder, BuyOrderResult, Deal, InventoryItem, Lot, OrderBook, SellResult
+from steam.schemas import (
+    BuyOrder,
+    BuyOrderResult,
+    Deal,
+    InventoryItem,
+    Lot,
+    OrderBook,
+    PriceHistory,
+    SearchPage,
+    SellResult,
+)
 from steam.utils import login_required
 
 if TYPE_CHECKING:
@@ -17,7 +27,6 @@ if TYPE_CHECKING:
 ACTIONS = '/market/actions'
 MARKET_PAGE = f'{SteamUrl.COMMUNITY_URL}/market/'
 PAGE_SIZE = 100
-SEARCH_PAGE_SIZE = 30
 OK = 1
 NOT_LOGGED_ON = 21
 TOO_OFTEN = 84
@@ -40,20 +49,33 @@ class SteamMarket:
         if not answer.get('success') or not answer.get('data'):
             return None
         book = OrderBook.model_validate(answer['data'])
-        if self.currency and book.currency != self.currency:  # ошибки не будет: гостю Steam молча отвечает в другой валюте
-            raise InvalidCredentials('Вход больше не действует: Steam отвечает как гостю')
+        self._check_currency(book.currency)
         return book
 
-    def get_price_history(self, app_id: str, name: str) -> dict:
-        return self._query(ACTIONS, 'QueryPriceHistory', int(app_id), name)
+    def get_price_history(self, app_id: str, name: str) -> PriceHistory:
+        """Продажи предмета за всё время: последний месяц по часам, раньше по дням."""
+        history = PriceHistory.model_validate(self._query(ACTIONS, 'QueryPriceHistory', int(app_id), name))
+        self._check_currency(history.currency)
+        return history
+
+    def _check_currency(self, currency: int) -> None:
+        """Ошибки не будет: гостю Steam молча отвечает в другой валюте."""
+        if self.currency and currency != self.currency:
+            raise InvalidCredentials('Вход больше не действует: Steam отвечает как гостю')
 
     # Поиск
 
-    def search(self, app_id: str, start: int = 0) -> list[str]:
-        """Названия предметов игры, сначала дорогие, по 30 за раз. Цены отсюда не берём: их валюта у разных игр разная."""
-        filters = {'appid': int(app_id), 'start': start, 'sort': 3, 'direction': 2}  # 3 — по цене, 2 — по убыванию
-        page = self._check(self._query(ACTIONS, 'Search', filters))
-        return [row['asset_description']['market_hash_name'] for row in page['results']]
+    @login_required
+    def search(self, app_id: str, start: int, min_price: int, max_price: int) -> SearchPage:
+        """Предметы игры, у которых самый дешёвый лот стоит от min_price до max_price. Сначала дорогие, по 30 за раз."""
+        filters = {
+            'appid': int(app_id),
+            'start': start,
+            'sort': 3,  # по цене
+            'direction': 2,  # по убыванию
+            'price': {'unMin': min_price, 'unMax': max_price, 'eCurrency': self.currency},
+        }
+        return SearchPage.model_validate(self._check(self._query(ACTIONS, 'Search', filters)))
 
     # Свои лоты
 

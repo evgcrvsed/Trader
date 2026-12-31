@@ -1,0 +1,80 @@
+from datetime import UTC, datetime
+
+from db.session import get_db
+from repositories.market_item import MarketItemRepository, ParsedGameRepository
+from repositories.price import PriceRepository
+from schemas.market_item import MarketItemRead, ParsedGameRead
+from services.price import CHEAPEST_ITEM
+from steam.schemas import SearchPage
+
+
+class MarketItemService:
+    """Предметы игр, которые собрал парсер. Они остаются в базе, даже если игру собирают заново."""
+
+    # Игры
+
+    def get_games(self) -> list[ParsedGameRead]:
+        with get_db() as session:
+            return [ParsedGameRead.model_validate(game) for game in ParsedGameRepository(session).get_all()]
+
+    def get_game(self, app_id: str) -> ParsedGameRead:
+        with get_db() as session:
+            game = ParsedGameRepository(session).get_by_id(app_id)
+            return ParsedGameRead.model_validate(game) if game else ParsedGameRead(app_id=app_id)
+
+    def save_progress(self, app_id: str, page: SearchPage, next_start: int, is_finished: bool) -> None:
+        values = {
+            **({'title': page.game} if page.game else {}),
+            'total': page.total,
+            'next_start': 0 if is_finished else next_start,
+            'parsed_at': datetime.now(UTC) if is_finished else None,
+        }
+        with get_db() as session:
+            ParsedGameRepository(session).save(app_id, values)
+
+    def restart(self, app_id: str) -> None:
+        """Собрать игру заново: предметы остаются, обновятся цены и продажи."""
+        with get_db() as session:
+            ParsedGameRepository(session).save(app_id, {'next_start': 0, 'parsed_at': None})
+
+    # Предметы
+
+    def add(self, app_id: str, names: list[str]) -> None:
+        with get_db() as session:
+            MarketItemRepository(session).add_missing([{'app_id': app_id, 'name': name} for name in names])
+
+    def save_found(self, app_id: str, page: SearchPage) -> None:
+        rows = [{'app_id': app_id, 'name': item.name, **item.look.model_dump(exclude={'details'})} for item in page.items]
+        with get_db() as session:
+            MarketItemRepository(session).save_all(rows)
+
+    def save_sales(self, app_id: str, name: str, sold: int, usual_price: int | None) -> None:
+        values = {'sold': sold, 'usual_price': usual_price, 'sold_checked_at': datetime.now(UTC)}
+        with get_db() as session:
+            MarketItemRepository(session).update(app_id, name, values)
+
+    def get_with_sales(self, app_id: str, since: datetime) -> set[str]:
+        """Предметы, у которых продажи недавно уже узнавали."""
+        with get_db() as session:
+            return MarketItemRepository(session).get_with_sales(app_id, since)
+
+    def get_names(self, app_id: str) -> list[str]:
+        with get_db() as session:
+            return MarketItemRepository(session).get_names(app_id)
+
+    def get_market_minimum(self) -> int:
+        """Минимум маркета, каким его последний раз видел бот."""
+        with get_db() as session:
+            banana = PriceRepository(session).get_by_id(CHEAPEST_ITEM)
+            return banana.sell_order if banana else 0
+
+    def get_priced(self, app_id: str) -> list[MarketItemRead]:
+        """Предметы игры, у которых уже известна цена."""
+        with get_db() as session:
+            found = []
+            for item, price in MarketItemRepository(session).get_priced(app_id):
+                shown = MarketItemRead.model_validate(item)
+                for field in ('buy_order', 'sell_order', 'orders_count', 'sellers_count'):
+                    setattr(shown, field, getattr(price, field))
+                found.append(shown)
+            return found

@@ -4,6 +4,9 @@ from typing import Annotated, Any
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, StringConstraints, model_validator
 
+from schemas.settings import TradeSettings
+from schemas.telegram import TelegramSettings
+
 
 def check_secret(value: str) -> str:
     try:
@@ -52,6 +55,14 @@ class AccountUpdate(ProxyChoice):
     shared_secret: Secret | None = None
     identity_secret: Secret | None = None
     steam_id: SteamId
+
+
+class AccountTransfer(BaseModel):
+    """Файл переноса: аккаунт целиком, настройки торговли и Telegram."""
+
+    account: AccountCreate
+    settings: TradeSettings
+    telegram: TelegramSettings | None = None
 
 
 class AccountRead(BaseModel):

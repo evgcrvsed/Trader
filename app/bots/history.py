@@ -1,4 +1,5 @@
 from bots.base import BaseBot
+from core.telegram import IMPORTANT
 from domain.pricing import format_rub
 from services.account import AccountService
 from services.deal import DealService
@@ -30,7 +31,8 @@ class HistoryBot(BaseBot):
             if is_first_time:
                 break
             for deal in added:
-                self.log.info('%s: %s %s', deal.name, 'продан, получили' if deal.is_sale else 'куплен за', format_rub(deal.money))
+                what = 'продан, получили' if deal.is_sale else 'куплен за'
+                self.log.info('%s: %s %s', deal.look.title or deal.name, what, format_rub(deal.money), extra=IMPORTANT)
             if len(added) < len(deals):
                 break
             page += 1

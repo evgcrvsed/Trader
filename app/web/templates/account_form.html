@@ -10,9 +10,9 @@
 {% set saved = 'сохранён, оставь пустым' if account else '' %}
 <form class="card form" method="post" data-account-form>
   <label class="file">
-    <span class="button">Загрузить maFile</span>
+    <span class="button">{{ 'Загрузить maFile' if account else 'Загрузить файл' }}</span>
     <input type="file" accept=".maFile,.json,application/json" data-mafile>
-    <span class="hint" data-mafile-hint>Заполнит секреты и Steam ID. Файл читается в браузере, целиком никуда не отправляется.</span>
+    <span class="hint" data-mafile-hint>{% if account %}Заполнит секреты и Steam ID.{% else %}Подойдёт maFile: он заполнит секреты и Steam ID. Или файл переноса из кабинета на другом компьютере: с ним вводить ничего не нужно.{% endif %}</span>
   </label>
 
   <div class="pair">
@@ -40,6 +40,16 @@
 
   <footer><button class="button main">Сохранить</button></footer>
 </form>
+
+{% if account and not request.app.state.is_public %}
+<form class="card danger" method="post" action="/accounts/{{ account.id }}/export">
+  <div>
+    <h2>Перенести на сервер</h2>
+    <p class="muted">Скачай файл и загрузи его в кабинете на сервере, кнопкой «Добавить». Перейдут логин, пароль, ключи Steam Guard, настройки торговли и Telegram. Всё это лежит в файле открытым текстом: никому его не отправляй и удали после переноса.</p>
+  </div>
+  <button class="button">Скачать файл переноса</button>
+</form>
+{% endif %}
 
 {% if account %}
 <form class="card danger" method="post" action="/accounts/{{ account.id }}/delete" data-confirm="Удалить аккаунт {{ account.login }} из кабинета? Секреты из базы восстановить не получится.">

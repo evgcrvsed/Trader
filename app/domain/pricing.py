@@ -3,6 +3,14 @@
 from steam.schemas import WalletInfo
 
 
+JUNK_MARGIN = 1.06
+
+
+def get_junk_price(market_minimum: int) -> int:
+    """До этой цены предмет — мусор: таких лотов тысячи, и их никто не покупает."""
+    return int(market_minimum * JUNK_MARGIN)
+
+
 def format_rub(kopecks: int) -> str:
     """123456 -> '1 234,56 ₽'."""
     return f'{kopecks / 100:,.2f} ₽'.replace(',', ' ').replace('.', ',')

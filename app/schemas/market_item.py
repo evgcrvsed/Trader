@@ -1,0 +1,33 @@
+from datetime import datetime
+
+from pydantic import BaseModel, ConfigDict
+
+
+class ParsedGameRead(BaseModel):
+    """Игра в очереди парсера."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    app_id: str
+    title: str = ''
+    total: int = 0
+    next_start: int = 0
+    parsed_at: datetime | None = None
+
+
+class MarketItemRead(BaseModel):
+    """Предмет вместе с последней ценой. Цены в копейках, как их платит покупатель."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    app_id: str
+    name: str
+    title: str
+    kind: str
+    icon: str
+    sold: int | None
+    usual_price: int | None
+    buy_order: int = 0
+    sell_order: int = 0
+    orders_count: int = 0
+    sellers_count: int = 0

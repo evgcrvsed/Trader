@@ -1,12 +1,12 @@
 from collections import defaultdict
 from collections.abc import Iterable
-from datetime import timedelta
 from typing import NamedTuple
 
 from requests.exceptions import RequestException
 
 from bots.base import BaseBot
-from domain.pricing import format_rub, get_buyer_price, get_seller_price
+from core.telegram import IMPORTANT
+from domain.pricing import format_rub, get_buyer_price, get_junk_price, get_seller_price
 from schemas.settings import SellerSettings
 from services.ignored_item import IgnoredItemService
 from services.inventory import InventoryService
@@ -17,8 +17,6 @@ from steam.exceptions import ApiException, ConfirmationExpected, InvalidCredenti
 from steam.models import GameOptions
 from steam.schemas import InventoryItem, Lot, WalletInfo
 
-JUNK_MARGIN = 1.06
-MINIMUM_LIFETIME = timedelta(days=7)
 PROGRESS_STEP = 20
 MAX_FAILURES = 3  # столько сбоев подряд — это уже не случайность, круг прерываем
 
@@ -26,9 +24,6 @@ MAX_FAILURES = 3  # столько сбоев подряд — это уже н�
 class ItemKey(NamedTuple):
     app_id: str
     name: str
-
-
-CHEAPEST_ITEM = ItemKey('2923300', 'Banana')  # всегда стоит ровно минимум маркета
 
 
 class SellerBot(BaseBot):
@@ -61,11 +56,10 @@ class SellerBot(BaseBot):
     @property
     def min_price(self) -> int:
         """До этой цены предмет — мусор, его никто не купит."""
-        return self.settings.min_price or int(max(self.market_minimum, self.wallet.lowest_price) * JUNK_MARGIN)
+        return self.settings.min_price or get_junk_price(max(self.market_minimum, self.wallet.lowest_price))
 
     def process(self) -> None:
-        if banana := self.prices.get(*CHEAPEST_ITEM, lifetime=MINIMUM_LIFETIME):
-            self.market_minimum = banana.sell_order
+        self.market_minimum = self.prices.get_minimum()
         on_sale = self._review_lots()
         found = self._find_items(on_sale)
         self.log.info('К продаже разных предметов: %d', len(found))
@@ -81,7 +75,7 @@ class SellerBot(BaseBot):
                     failures += 1
                     if failures == MAX_FAILURES:
                         raise
-                    self.log.warning('%s: Steam не ответил, вернусь к нему в следующий раз', key.name)
+                    self.log.info('%s: Steam не ответил, вернусь к нему в следующий раз', key.name)
                 if number % PROGRESS_STEP == 0:
                     self.log.info('Проверил %d из %d, выставил %d', number, len(found), listed)
         finally:
@@ -95,7 +89,8 @@ class SellerBot(BaseBot):
         if wallet is None:
             raise InvalidCredentials('Вход больше не действует')
         if wallet.lowest_price != self.wallet.lowest_price:
-            self.log.info('Минимум маркета теперь %s, был %s', format_rub(wallet.lowest_price), format_rub(self.wallet.lowest_price))
+            now, before = format_rub(wallet.lowest_price), format_rub(self.wallet.lowest_price)
+            self.log.info('Минимум маркета теперь %s, был %s', now, before, extra=IMPORTANT)
         self.wallet = wallet
 
     def _review_lots(self) -> dict[ItemKey, list[Lot]]:
@@ -133,7 +128,7 @@ class SellerBot(BaseBot):
         try:
             self.steam.market.cancel_lot(lot.listing_id)
         except ApiException as error:  # например, его только что купили
-            self.log.warning('%s: лот не снялся. %s', lot.name, error)
+            self.log.info('%s: лот не снялся. %s', lot.name, error)
             return False
         self.inventories.forget(lot.app_id)
         return True
@@ -146,7 +141,7 @@ class SellerBot(BaseBot):
             try:
                 inventory = self.inventories.get(game)
             except (ApiException, RequestException):
-                self.log.warning('%s: Steam не отдал инвентарь, вернусь к нему в следующий раз', game.title)
+                self.log.info('%s: Steam не отдал инвентарь, вернусь к нему в следующий раз', game.title)
                 continue
 
             sellable = group(item for item in inventory if item.can_be_sold and item.name not in ignored)
@@ -184,7 +179,7 @@ class SellerBot(BaseBot):
         for item in items:
             result = self.steam.market.sell(item, seller_price)
             if not result.success:
-                self.log.warning('%s: Steam не принял лот. %s', item.name, result.message or 'Причину не назвал')
+                self.log.info('%s: Steam не принял лот. %s', item.name, result.message or 'Причину не назвал')
                 break
             listed += 1
             self.inventories.remove(item)

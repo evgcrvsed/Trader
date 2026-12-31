@@ -1,3 +1,4 @@
+import re
 from decimal import Decimal
 from typing import Annotated
 
@@ -34,8 +35,9 @@ class SettingsForm(BaseModel):
     sniper_cheap_price: Rubles
     sniper_cheap_min_spread: NonNegativeFloat
     sniper_max_buy_orders: PositiveInt
-    parser_game_id: Annotated[str, Field(pattern=r'^\d+$')]
-    parser_pages: PositiveInt
+    parser_is_on: bool = False
+    parser_max_price: Annotated[Decimal, Field(gt=0)]
+    parser_games: Annotated[str, Field(pattern=r'^\s*\d+(\s*,\s*\d+)*\s*$')] = ''
 
     def to_settings(self) -> TradeSettings:
         return TradeSettings(
@@ -59,7 +61,11 @@ class SettingsForm(BaseModel):
                 cheap_min_spread=self.sniper_cheap_min_spread,
                 max_buy_orders=self.sniper_max_buy_orders,
             ),
-            parser=ParserSettings(game_id=self.parser_game_id, pages=self.parser_pages),
+            parser=ParserSettings(
+                is_on=self.parser_is_on,
+                games=re.findall(r'\d+', self.parser_games),
+                max_price=to_kopecks(self.parser_max_price),
+            ),
         )
 
 
@@ -86,8 +92,9 @@ def to_form_values(settings: TradeSettings) -> dict:
         'sniper_cheap_price': f'{sniper.cheap_price / 100:g}',
         'sniper_cheap_min_spread': f'{sniper.cheap_min_spread:g}',
         'sniper_max_buy_orders': sniper.max_buy_orders,
-        'parser_game_id': parser.game_id,
-        'parser_pages': parser.pages,
+        'parser_is_on': parser.is_on,
+        'parser_max_price': f'{parser.max_price / 100:g}',
+        'parser_games': ', '.join(parser.games),
     }
 
 

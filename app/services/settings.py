@@ -2,10 +2,11 @@ import os
 import time
 from typing import Any
 
-from core.crypto import check_password, hash_password
+from core.crypto import check_password, decrypt, encrypt, hash_password
 from db.session import get_db
 from repositories.setting import SettingRepository
 from schemas.settings import TradeSettings
+from schemas.telegram import TelegramSettings
 
 
 MIN_PASSWORD_LENGTH = 10
@@ -21,6 +22,13 @@ class SettingsService:
 
     def save_trade(self, settings: TradeSettings) -> None:
         self._save('trade', settings.model_dump())
+
+    def get_telegram(self) -> TelegramSettings | None:
+        saved = self._get('telegram')
+        return TelegramSettings.model_validate(saved | {'token': decrypt(saved['token'])}) if saved else None
+
+    def save_telegram(self, settings: TelegramSettings | None) -> None:
+        self._save('telegram', settings.model_dump() | {'token': encrypt(settings.token)} if settings else None)
 
     def has_password(self) -> bool:
         return self._get('cabinet_password') is not None

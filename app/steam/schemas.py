@@ -167,6 +167,41 @@ class InventoryItem(SteamSchema):
         return self.marketable and self.sealed_type != 1  # 1 — уже выставлен, но ещё лежит в инвентаре
 
 
+class FoundItem(SteamSchema):
+    """Строка поиска по маркету. Цену отсюда не берём: её валюта у разных игр разная."""
+
+    name: str = Field(validation_alias=AliasPath('asset_description', 'market_hash_name'))
+    look: ItemLook = Field(validation_alias='asset_description')
+    game: str = Field('', validation_alias=AliasPath('app', 'strName'))
+
+
+class SearchPage(SteamSchema):
+    total: int = Field(validation_alias='total_count')
+    items: list[FoundItem] = Field(validation_alias='results')
+
+    @property
+    def game(self) -> str:
+        return self.items[0].game if self.items else ''
+
+
+class SalePoint(SteamSchema):
+    """Продажи за час или за день."""
+
+    time: datetime
+    price: int = Field(validation_alias='price_median')  # Steam отдаёт рубли, храним копейки
+    count: int = Field(validation_alias='purchases')
+
+    @field_validator('price', mode='before')
+    @classmethod
+    def to_kopecks(cls, value: Any) -> int:
+        return round(float(value) * 100)
+
+
+class PriceHistory(SteamSchema):
+    currency: int = Field(validation_alias='ecurrency')
+    points: list[SalePoint] = Field(validation_alias='prices')
+
+
 class SellResult(SteamSchema):
     success: bool = False
     listing_id: str | None = Field(None, validation_alias='listingid')

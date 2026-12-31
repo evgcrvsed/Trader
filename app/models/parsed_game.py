@@ -1,25 +1,18 @@
 from datetime import datetime
 
-from sqlalchemy import DateTime, ForeignKey, String, Text, func
+from sqlalchemy import DateTime, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from models.base import Base
 
 
 class ParsedGame(Base):
-    """Игры, по которым ссылки на предметы уже собраны."""
+    """Игры, которые собирает парсер, и докуда он дошёл."""
 
     __tablename__ = 'parsed_games'
 
     app_id: Mapped[str] = mapped_column(String(20), primary_key=True)
-    parsed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
-
-
-class ParsedItem(Base):
-    """Собранные ссылки на предметы маркета."""
-
-    __tablename__ = 'parsed_items'
-
-    id: Mapped[int] = mapped_column(primary_key=True)
-    app_id: Mapped[str] = mapped_column(ForeignKey('parsed_games.app_id', ondelete='CASCADE'), index=True)
-    url: Mapped[str] = mapped_column(Text, unique=True)
+    title: Mapped[str] = mapped_column(Text, server_default='')
+    total: Mapped[int] = mapped_column(server_default='0')  # сколько предметов у игры на маркете
+    next_start: Mapped[int] = mapped_column(server_default='0')  # с какого предмета продолжать
+    parsed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # None — собрана ещё не вся

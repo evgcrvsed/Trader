@@ -1,0 +1,85 @@
+{% extends 'base.html' %}
+{% block title %}Парсер · Trader{% endblock %}
+{% block content %}
+<header class="top">
+  <h1>Парсер</h1>
+  <a class="button" href="/settings">Выбрать игры</a>
+</header>
+
+<div class="games">
+  {% for row in games %}
+  {% set game = row.game %}
+  <a class="card game" href="/parser?game={{ game.app_id }}" {% if game.app_id == app_id %}aria-current="true"{% endif %}>
+    <strong>{{ row.title }}</strong>
+    {% if game.parsed_at %}
+    <progress value="1" max="1"></progress><span class="hint">собрана {{ game.parsed_at | local_time }}</span>
+    {% elif game.total %}
+    <progress value="{{ game.next_start }}" max="{{ game.total }}"></progress><span class="hint">{{ 'собираю' if row.is_queued else 'остановлена' }}: {{ game.next_start }} из {{ game.total }}</span>
+    {% else %}
+    <progress value="0" max="1"></progress><span class="hint">{{ 'ждёт очереди' if row.is_queued else 'цены не собраны' }}</span>
+    {% endif %}
+  </a>
+  {% else %}
+  <p class="muted">Добавь игры на странице «Торговля», и парсер возьмётся за них.</p>
+  {% endfor %}
+</div>
+
+{% if app_id %}
+<form class="filters" method="get" action="/parser">
+  <input type="hidden" name="game" value="{{ app_id }}">
+  <input type="search" name="q" value="{{ query }}" placeholder="Найти предмет" aria-label="Найти предмет">
+  <select name="show" aria-label="Что показать" data-submit>
+    <option value="profitable">Только выгодные</option>
+    <option value="all" {{ 'selected' if show == 'all' }}>Все предметы</option>
+  </select>
+  <select name="sold" aria-label="Продажи" data-submit>
+    {% for value, label in sold_options.items() %}<option value="{{ value }}" {{ 'selected' if value == sold }}>{{ label }}</option>{% endfor %}
+  </select>
+  <select name="sort" aria-label="Порядок" data-submit>
+    {% for value, label in sorts.items() %}<option value="{{ value }}" {{ 'selected' if value == sort }}>{{ label }}</option>{% endfor %}
+  </select>
+</form>
+<p class="muted counts">Стоящих предметов с ценой: {{ priced }}, на перепродаже можно заработать на {{ profitable }}. Показано: {{ count }}.</p>
+{% endif %}
+
+{% if flips %}
+<div class="card table">
+  <table>
+    <thead>
+      <tr>
+        <th>Предмет</th>
+        <th data-tip="Заявка на покупку на копейку выше самой лучшей.">Купим за</th>
+        <th data-tip="На копейку дешевле самого дешёвого лота, но не дороже, чем предмет обычно покупают.">Продадим за</th>
+        <th data-tip="Сколько останется после комиссии и цены покупки. Процент — от вложенных денег.">Чистыми</th>
+        <th data-tip="Сколько раз предмет купили на маркете за последние 30 дней, все продавцы вместе.">Продаж за месяц</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for flip in flips %}
+      {% set item = flip.item %}
+      {% set tip = explain(flip) %}
+      <tr>
+        <td>
+          <div class="item-cell">
+            {% if item.icon %}<img src="https://community.akamai.steamstatic.com/economy/image/{{ item.icon }}/96fx96f" alt="" width="48" height="48" loading="lazy">{% endif %}
+            <div><a href="{{ market_url(item.app_id, item.name) }}" target="_blank" rel="noopener">{{ item.title or item.name }}</a><span class="hint">{{ item.kind or item.name }}</span></div>
+          </div>
+        </td>
+        <td data-label="Купим за" data-tip="{{ tip }}"><strong>{{ flip.cost | rub }}</strong><span class="hint">заявок {{ item.orders_count }}</span></td>
+        <td data-label="Продадим за" data-tip="{{ tip }}"><strong>{{ flip.sale_price | rub }}</strong><span class="hint">продавцов {{ item.sellers_count }}</span></td>
+        <td data-label="Чистыми" data-tip="{{ tip }}"><strong class="{{ 'plus' if flip.profit > 0 else 'minus' }}">{{ '+' if flip.profit > 0 }}{{ flip.profit | rub }}</strong><span class="hint">{{ '%+d' | format(flip.margin | round | int) }}%</span></td>
+        <td data-label="Продаж за месяц">{{ item.sold if item.sold is not none else '-' }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+<nav class="pager" aria-label="Страницы">
+  {% if newer %}<a class="button" href="{{ newer }}">Назад</a>{% endif %}
+  {% if older %}<a class="button" href="{{ older }}">Дальше</a>{% endif %}
+  <form method="post" action="/parser/{{ app_id }}/restart"><button class="button">Обновить цены</button></form>
+</nav>
+{% elif app_id %}
+<p class="muted">Пока нечего показать: парсер ещё собирает эту игру или под фильтр ничего не подошло.</p>
+{% endif %}
+{% endblock %}

@@ -27,8 +27,11 @@ class SniperSettings(BaseModel):
 
 
 class ParserSettings(BaseModel):
-    game_id: str = GameOptions.SBOX.app_id
-    pages: PositiveInt = 11
+    is_on: bool = True
+    games: list[str] = [  # по очереди, от маленьких к большим
+        game.app_id for game in (GameOptions.DST, GameOptions.RUST, GameOptions.CS, GameOptions.DOTA2)
+    ]
+    max_price: PositiveInt = 200_000
 
 
 class TradeSettings(BaseModel):

@@ -4,10 +4,13 @@ from datetime import timedelta
 from requests.exceptions import RequestException
 
 from bots.canceler import CancelerBot
+from bots.base import BaseBot
 from bots.history import HistoryBot
+from bots.parser import ParserBot
 from bots.seller import SellerBot
 from bots.sniper import SniperBot
 from core.control import Stopper
+from core.telegram import IMPORTANT
 from domain.pricing import format_rub
 from schemas.account import AccountRead
 from schemas.settings import TradeSettings
@@ -16,9 +19,11 @@ from services.deal import DealService
 from services.ignored_item import IgnoredItemService
 from services.inventory import InventoryService
 from services.lot import LotService
+from services.market_item import MarketItemService
 from services.price import PriceService
 from services.sniper_item import SniperItemService
 from services.steam_auth import SteamAuthService
+from steam.client import SteamClient
 from steam.exceptions import (
     ApiException,
     ConfirmationExpected,
@@ -39,12 +44,16 @@ def trade(account: AccountRead, settings: TradeSettings, stopper: Stopper, is_re
     """Входит в Steam и по кругу запускает включённых ботов, пока не остановят."""
     limiter = RateLimiter(settings.requests_per_minute, stopper.pause)
     steam, wallet = SteamAuthService().connect(account, limiter)
-    log.info('Вошёл в Steam, баланс %s, дешевле %s маркет не продаёт', format_rub(wallet.balance), format_rub(wallet.lowest_price))
+    log.info(
+        'Всё запущено: вошёл в Steam, баланс %s, дешевле %s маркет не продаёт',
+        format_rub(wallet.balance), format_rub(wallet.lowest_price), extra=IMPORTANT,
+    )
 
-    bots = [HistoryBot(account.id, steam, DealService(), AccountService())]
+    prices = PriceService(steam, timedelta(minutes=settings.price_lifetime))
+    parser = ParserBot(steam, wallet, prices, MarketItemService(), settings.parser)
+    bots: list[BaseBot] = [HistoryBot(account.id, steam, DealService(), AccountService())]
     if settings.seller.is_on:
         inventories = InventoryService(account.id, steam, stopper, timedelta(minutes=settings.inventory_lifetime))
-        prices = PriceService(steam, timedelta(minutes=settings.price_lifetime))
         bots.append(SellerBot(account.id, steam, wallet, inventories, prices, IgnoredItemService(), LotService(), settings.seller))
     if settings.sniper.is_on:
         bots.append(SniperBot(steam, wallet, SniperItemService(), settings.sniper))
@@ -56,13 +65,22 @@ def trade(account: AccountRead, settings: TradeSettings, stopper: Stopper, is_re
 
     while True:
         for bot in bots:
-            try:
-                bot.process()
-            except PASSING_ERRORS as error:
-                bot.log.warning('Прервался, продолжу позже: %s', explain(error))
-                if not steam.is_session_alive():
-                    raise InvalidCredentials('Вход больше не действует') from None
-        stopper.pause(LOOP_PAUSE)
+            run(bot, steam)
+        # Между кругами не простаиваем, а собираем игры
+        if not (settings.parser.is_on and parser.next_game() and run(parser, steam)):
+            stopper.pause(LOOP_PAUSE)
+
+
+def run(bot: BaseBot, steam: SteamClient) -> bool:
+    """Один проход бота. False — прервался из-за сбоя, продолжит в следующий раз."""
+    try:
+        bot.process()
+    except PASSING_ERRORS as error:
+        bot.log.warning('Прервался, продолжу позже: %s', explain(error))
+        if not steam.is_session_alive():
+            raise InvalidCredentials('Вход больше не действует') from None
+        return False
+    return True
 
 
 def explain(error: Exception) -> str:
