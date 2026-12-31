@@ -12,7 +12,7 @@ from web.render import render
 
 PAGE_SIZE = 100
 SORTS = {
-    'low_margin': ('Надёжнее', lambda flip: flip.low_margin),
+    'low_margin': ('Надёжнее', lambda flip: (flip.low_margin is not None, flip.low_margin or 0)),
     'margin': ('Выгоднее, %', lambda flip: flip.margin),
     'profit': ('Выгоднее, ₽', lambda flip: flip.profit),
     'sold': ('Чаще покупают', lambda flip: flip.item.sold or 0),
@@ -32,13 +32,17 @@ def explain(flip: Flip) -> str:
     """Откуда взялись цифры в строке, словами."""
     item = flip.item
     usual = f' Обычно его покупают за {format_rub(item.usual_price)}.' if item.usual_price else ''
-    return '\n'.join((
+    lines = [
         f'Сейчас за предмет дают {format_rub(item.buy_order)}, заявок {item.orders_count}. Наша будет на копейку выше: {format_rub(flip.cost)}.',
         f'Самый дешёвый лот стоит {format_rub(item.sell_order)}, продавцов {item.sellers_count}.{usual}',
         f'Продадим за {format_rub(flip.sale_price)}, после комиссии придёт {format_rub(flip.income)}.',
         f'Чистыми: {format_rub(flip.income)} − {format_rub(flip.cost)} = {format_rub(flip.profit)}.',
-        f'Если за время ожидания подешевеет: {format_rub(flip.low_income)} − {format_rub(flip.cost)} = {format_rub(flip.low_profit)}.',
-    ))
+    ]
+    if flip.low_income is None:
+        lines.append('За месяц его ни разу не купили, поэтому насколько он дешевеет, неизвестно.')
+    else:
+        lines.append(f'Если за время ожидания подешевеет: {format_rub(flip.low_income)} − {format_rub(flip.cost)} = {format_rub(flip.low_profit)}.')
+    return '\n'.join(lines)
 
 
 def load_games(service: MarketItemService) -> list[dict]:
@@ -70,7 +74,7 @@ def parser_page(
         if q.strip().lower() in f'{flip.item.title} {flip.item.name} {flip.item.kind}'.lower()
         and flip.margin > margin
         and flip.demand in DEMANDS.get(demand, DEMANDS['any'])[1]
-        and (safe != '1' or flip.low_profit > 0)
+        and (safe != '1' or flip.is_reliable)
     ]
     found.sort(key=SORTS.get(sort, SORTS['low_margin'])[1], reverse=True)
     page = max(1, page)
@@ -79,7 +83,7 @@ def parser_page(
         games=games, app_id=app_id, explain=explain,
         flips=found[(page - 1) * PAGE_SIZE:page * PAGE_SIZE],
         count=len(found), priced=len(flips), profitable=sum(flip.profit > 0 for flip in flips),
-        reliable=sum(flip.low_profit > 0 for flip in flips),
+        reliable=sum(flip.is_reliable for flip in flips),
         sorts={value: label for value, (label, _) in SORTS.items()}, sort=sort,
         demands={value: label for value, (label, _) in DEMANDS.items()}, demand=demand,
         margins=MARGINS, margin=margin, safe=safe, query=q,

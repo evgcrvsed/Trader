@@ -14,7 +14,7 @@ class Flip:
     cost: int  # встаём первыми в очередь заявок
     sale_price: int  # заплатит наш покупатель
     income: int  # придёт нам после комиссии
-    low_income: int  # придёт, если предмет к продаже подешевеет
+    low_income: int | None  # придёт, если предмет к продаже подешевеет. None — его давно не покупали, судить не по чему
 
     @property
     def profit(self) -> int:
@@ -30,12 +30,17 @@ class Flip:
         return get_demand_by_sales(self.item.sold or 0)
 
     @property
-    def low_profit(self) -> int:
-        return self.low_income - self.cost
+    def low_profit(self) -> int | None:
+        return None if self.low_income is None else self.low_income - self.cost
 
     @property
-    def low_margin(self) -> float:
-        return self.low_profit / self.cost * 100
+    def low_margin(self) -> float | None:
+        return None if self.low_profit is None else self.low_profit / self.cost * 100
+
+    @property
+    def is_reliable(self) -> bool:
+        """Останемся в плюсе, даже если цена просядет."""
+        return self.low_profit is not None and self.low_profit > 0
 
 
 def estimate(item: MarketItemRead, wallet: WalletInfo) -> Flip:
@@ -44,5 +49,5 @@ def estimate(item: MarketItemRead, wallet: WalletInfo) -> Flip:
     sale_price = item.sell_order - 1
     if item.usual_price:
         sale_price = min(sale_price, item.usual_price)
-    low_price = min(sale_price, item.low_price or sale_price)
-    return Flip(item, cost, sale_price, get_seller_price(sale_price, wallet), get_seller_price(low_price, wallet))
+    low_income = get_seller_price(min(sale_price, item.low_price), wallet) if item.low_price else None
+    return Flip(item, cost, sale_price, get_seller_price(sale_price, wallet), low_income)

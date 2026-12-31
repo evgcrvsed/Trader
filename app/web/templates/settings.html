@@ -53,6 +53,7 @@
   <section class="card form">
     <h2>Общее</h2>
     <div class="pair">
+      {{ field('sell_every', 'Круг продажи раз в', values, errors, type='number', unit='мин', hint='Пока работает парсер: запросы у них общие. Без парсера круг идёт каждые 5 минут') }}
       {{ field('requests_per_minute', 'Запросов к маркету в минуту', values, errors, type='number', unit='шт.', hint='12 — это пауза 5 секунд. Чаще 25 в минуту Steam надолго блокирует') }}
     </div>
     <div class="pair">

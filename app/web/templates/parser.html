@@ -72,7 +72,7 @@
         <td data-label="Купим за" data-tip="{{ tip }}"><strong>{{ flip.cost | rub }}</strong><span class="hint">заявок {{ item.orders_count }}</span></td>
         <td data-label="Продадим за" data-tip="{{ tip }}"><strong>{{ flip.sale_price | rub }}</strong><span class="hint">продавцов {{ item.sellers_count }}</span></td>
         <td data-label="Чистыми" data-tip="{{ tip }}"><strong class="{{ 'plus' if flip.profit > 0 else 'minus' }}">{{ '+' if flip.profit > 0 }}{{ flip.profit | rub }}</strong><span class="hint">{{ '%+d' | format(flip.margin | round | int) }}%</span></td>
-        <td data-label="Если просядет" data-tip="{{ tip }}"><strong class="{{ 'plus' if flip.low_profit > 0 else 'minus' }}">{{ '+' if flip.low_profit > 0 }}{{ flip.low_profit | rub }}</strong><span class="hint">{{ '%+d' | format(flip.low_margin | round | int) }}%</span></td>
+        <td data-label="Если просядет" data-tip="{{ tip }}">{% if flip.low_profit is not none %}<strong class="{{ 'plus' if flip.low_profit > 0 else 'minus' }}">{{ '+' if flip.low_profit > 0 }}{{ flip.low_profit | rub }}</strong><span class="hint">{{ '%+d' | format(flip.low_margin | round | int) }}%</span>{% else %}<span class="muted">-</span>{% endif %}</td>
         <td data-label="Продаж за месяц">{% if item.sold is not none %}<strong>{{ item.sold }}</strong><span class="hint demand" data-level="{{ flip.demand }}">{{ flip.demand }} спрос</span>{% else %}-{% endif %}</td>
       </tr>
       {% endfor %}

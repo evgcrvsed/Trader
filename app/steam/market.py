@@ -66,14 +66,14 @@ class SteamMarket:
     # Поиск
 
     @login_required
-    def search(self, app_id: str, start: int, min_price: int, max_price: int) -> SearchPage:
-        """Предметы игры, у которых самый дешёвый лот стоит от min_price до max_price. Сначала дорогие, по 30 за раз."""
+    def search(self, app_id: str, start: int, max_price: int) -> SearchPage:
+        """Предметы игры, у которых самый дешёвый лот стоит не дороже max_price. Сначала дорогие, по 30 за раз."""
         filters = {
             'appid': int(app_id),
             'start': start,
             'sort': 3,  # по цене
             'direction': 2,  # по убыванию
-            'price': {'unMin': min_price, 'unMax': max_price, 'eCurrency': self.currency},
+            'price': {'unMin': 0, 'unMax': max_price, 'eCurrency': self.currency},  # нижнюю границу Steam не соблюдает
         }
         return SearchPage.model_validate(self._check(self._query(ACTIONS, 'Search', filters)))
 

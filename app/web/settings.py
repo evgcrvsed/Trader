@@ -22,6 +22,7 @@ class SettingsForm(BaseModel):
     cancel_all_on_start: bool = False
     verbose_logs: bool = False
     requests_per_minute: Annotated[int, Field(ge=1, le=60)]
+    sell_every: PositiveInt
     price_lifetime: PositiveInt
     inventory_lifetime: PositiveInt
     seller_is_on: bool = False
@@ -44,6 +45,7 @@ class SettingsForm(BaseModel):
             cancel_all_on_start=self.cancel_all_on_start,
             verbose_logs=self.verbose_logs,
             requests_per_minute=self.requests_per_minute,
+            sell_every=self.sell_every,
             price_lifetime=self.price_lifetime,
             inventory_lifetime=self.inventory_lifetime,
             seller=SellerSettings(
@@ -79,6 +81,7 @@ def to_form_values(settings: TradeSettings) -> dict:
         'cancel_all_on_start': settings.cancel_all_on_start,
         'verbose_logs': settings.verbose_logs,
         'requests_per_minute': settings.requests_per_minute,
+        'sell_every': settings.sell_every,
         'price_lifetime': settings.price_lifetime,
         'inventory_lifetime': settings.inventory_lifetime,
         'seller_is_on': seller.is_on,

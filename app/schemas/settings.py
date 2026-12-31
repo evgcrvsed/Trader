@@ -37,6 +37,7 @@ class ParserSettings(BaseModel):
 class TradeSettings(BaseModel):
     cancel_all_on_start: bool = False
     requests_per_minute: PositiveInt = 12
+    sell_every: PositiveInt = 30  # минут между кругами продажи, пока работает парсер
     price_lifetime: PositiveInt = 30  # минут
     inventory_lifetime: PositiveInt = 60  # минут
     verbose_logs: bool = False

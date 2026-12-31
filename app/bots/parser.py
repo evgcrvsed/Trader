@@ -41,40 +41,46 @@ class ParserBot(BaseBot):
         if app_id is None:
             return
         start = self.items.get_game(app_id).next_start
-        junk_price = get_junk_price(self.prices.get_minimum())
-        page = self.steam.market.search(app_id, start, junk_price + 1, self.settings.max_price)
+        page = self.steam.market.search(app_id, start, self.settings.max_price)
         self.items.save_found(app_id, page)
-        self._check_all(app_id, [item.name for item in page.items])
+        worthy = self._check_all(app_id, [item.name for item in page.items])
 
         done = start + len(page.items)
-        is_finished = not page.items or done >= page.total
+        # Предметы идут от дорогих к дешёвым: если вся страница — мусор, дальше только он
+        is_finished = not worthy or done >= page.total
         self.items.save_progress(app_id, page, done, is_finished)
         self.log.info('%s: %d из %d', page.game or app_id, done, page.total)
         if is_finished:
             self.log.info('%s: собрал, результат на странице «Парсер»', page.game or app_id, extra=IMPORTANT)
 
-    def _check_all(self, app_id: str, names: list[str]) -> None:
-        """Предмет, на котором Steam спотыкается, пропускаем: иначе сбор застрянет на нём навсегда."""
+    def _check_all(self, app_id: str, names: list[str]) -> int:
+        """Возвращает, сколько предметов дороже мусора.
+
+        Предмет, на котором Steam спотыкается, пропускаем: иначе сбор застрянет на нём навсегда.
+        """
+        junk_price = get_junk_price(self.prices.get_minimum())
         known = self.items.get_with_sales(app_id, datetime.now(UTC) - SALES_LIFETIME)
-        failures = 0
+        worthy = failures = 0
         for name in names:
-            if name in known:
-                continue
             try:
-                self._check(app_id, name)
+                worthy += name in known or self._check(app_id, name, junk_price)
                 failures = 0
             except (ApiException, ValidationError) as error:
                 failures += 1
                 if failures == MAX_FAILURES:
                     raise ApiException('Steam не отвечает на несколько предметов подряд') from error
                 self.log.info('%s: Steam ответил с ошибкой, пропускаю', name)
+        return worthy
 
-    def _check(self, app_id: str, name: str) -> None:
-        """Узнаёт цену предмета. Продажи спрашивает, только если на нём вообще можно заработать."""
+    def _check(self, app_id: str, name: str, junk_price: int) -> bool:
+        """Узнаёт цену предмета. False — это мусор или его никто не продаёт."""
         book = self.prices.get(app_id, name)
-        if book and book.has_sellers and self._is_profitable(book):
+        if book is None or not book.has_sellers or book.sell_order <= junk_price:
+            return False
+        if self._is_profitable(book):  # об остальных продажи знать незачем: на них не заработать
             history = self.steam.market.get_price_history(app_id, name)
             self.items.save_sales(app_id, name, summarize(history.points, datetime.now(UTC)))
+        return True
 
     def _is_profitable(self, book: OrderBook) -> bool:
         return get_seller_price(book.sell_order - 1, self.wallet) > max(book.buy_order + 1, self.wallet.lowest_price)

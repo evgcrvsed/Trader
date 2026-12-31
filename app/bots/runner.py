@@ -1,4 +1,5 @@
 import logging
+import time
 from datetime import timedelta
 
 from pydantic import ValidationError
@@ -65,12 +66,19 @@ def trade(account: AccountRead, settings: TradeSettings, stopper: Stopper, is_re
     if settings.cancel_all_on_start and not is_resumed:
         CancelerBot(steam).process()
 
+    next_round = 0.0
     while True:
-        for bot in bots:
-            run(bot, steam)
-        # Между кругами не простаиваем, а собираем игры
-        if not (settings.parser.is_on and parser.next_game() and run(parser, steam)):
+        if time.monotonic() >= next_round:
+            for bot in bots:
+                run(bot, steam)
+            next_round = time.monotonic() + settings.sell_every * 60
+        if settings.parser.is_on and parser.next_game():
+            # Запросы к Steam у них общие, поэтому между кругами продажи всё время достаётся парсеру
+            if not run(parser, steam):
+                stopper.pause(LOOP_PAUSE)
+        else:
             stopper.pause(LOOP_PAUSE)
+            next_round = 0.0
 
 
 def run(bot: BaseBot, steam: SteamClient) -> bool:
