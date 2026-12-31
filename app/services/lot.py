@@ -11,7 +11,13 @@ class LotService:
 
     def get_all(self) -> list[LotRead]:
         with get_db() as session:
-            return [LotRead.model_validate(lot) for lot in LotRepository(session).get_sorted()]
+            lots = []
+            for lot, price in LotRepository(session).get_sorted():
+                shown = LotRead.model_validate(lot)
+                if price:
+                    shown.best_order, shown.orders_count = price.buy_order, price.orders_count
+                lots.append(shown)
+            return lots
 
     def replace_all(self, account_id: int, lots: list[Lot]) -> None:
         """Приводит список к тому, что сейчас на маркете."""

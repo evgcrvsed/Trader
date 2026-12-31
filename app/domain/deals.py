@@ -6,6 +6,8 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import NamedTuple
 
+from schemas.lot import LotRead
+
 
 class Event(NamedTuple):
     """Продажа или покупка из истории маркета."""
@@ -25,6 +27,7 @@ class Trade:
 
     purchase: Event | None = None
     sale: Event | None = None
+    lot: LotRead | None = None  # купленный предмет, который сейчас продаётся
 
     @property
     def last(self) -> Event:
@@ -33,6 +36,11 @@ class Trade:
     @property
     def profit(self) -> int | None:
         return self.sale.money - self.purchase.money if self.sale and self.purchase else None
+
+    @property
+    def expected_profit(self) -> int | None:
+        """Сколько заработаем, если лот купят прямо сейчас."""
+        return self.lot.seller_price - self.purchase.money if self.lot else None
 
 
 def match(events: Iterable[Event]) -> list[Trade]:
@@ -49,3 +57,13 @@ def match(events: Iterable[Event]) -> list[Trade]:
         if not event.is_sale:
             waiting.append(trade)
     return trades
+
+
+def attach_lots(trades: Iterable[Trade], lots: Iterable[LotRead]) -> None:
+    """Находит у непроданных покупок их лоты. Раньше купленное считаем проданным раньше. Сделки — от новых к старым."""
+    offered: dict[tuple, list[LotRead]] = defaultdict(list)
+    for lot in lots:
+        offered[lot.account_id, lot.app_id, lot.name].append(lot)
+    for trade in reversed(list(trades)):
+        if trade.sale is None and (same := offered[trade.purchase.account_id, trade.purchase.app_id, trade.purchase.name]):
+            trade.lot = same.pop(0)

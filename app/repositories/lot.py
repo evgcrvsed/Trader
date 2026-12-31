@@ -1,7 +1,7 @@
-from sqlalchemy import delete, select, update
+from sqlalchemy import and_, delete, select, update
 from sqlalchemy.orm import Session
 
-from models import Lot
+from models import Lot, Price
 from repositories.base import BaseRepository
 
 
@@ -9,8 +9,11 @@ class LotRepository(BaseRepository[Lot]):
     def __init__(self, session: Session):
         super().__init__(session, Lot)
 
-    def get_sorted(self) -> list[Lot]:
-        return list(self.session.scalars(select(Lot).order_by(Lot.price.desc(), Lot.name)).all())
+    def get_sorted(self) -> list[tuple[Lot, Price | None]]:
+        """Лоты вместе с последней известной ценой предмета, сначала дорогие."""
+        same_item = and_(Price.app_id == Lot.app_id, Price.name == Lot.name)
+        query = select(Lot, Price).outerjoin(Price, same_item).order_by(Lot.price.desc(), Lot.name)
+        return [tuple(row) for row in self.session.execute(query)]
 
     def replace_all(self, account_id: int, rows: list[dict]) -> None:
         self.session.execute(delete(Lot).where(Lot.account_id == account_id))

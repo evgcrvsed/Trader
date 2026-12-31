@@ -1,5 +1,6 @@
 from collections import defaultdict
 from collections.abc import Iterable
+from datetime import timedelta
 from typing import NamedTuple
 
 from requests.exceptions import RequestException
@@ -17,6 +18,7 @@ from steam.models import GameOptions
 from steam.schemas import InventoryItem, Lot, WalletInfo
 
 JUNK_MARGIN = 1.06
+MINIMUM_LIFETIME = timedelta(days=7)
 PROGRESS_STEP = 20
 MAX_FAILURES = 3  # столько сбоев подряд — это уже не случайность, круг прерываем
 
@@ -54,14 +56,16 @@ class SellerBot(BaseBot):
         self.lots = lots
         self.settings = settings
         self.unconfirmed: set[str] = set()
+        self.market_minimum = 0
 
     @property
     def min_price(self) -> int:
-        """До этой цены предмет — мусор, его никто не купит. Берём с запасом: минимум маркета Steam меняет вслед за курсом."""
-        return self.settings.min_price or int(self.wallet.lowest_price * JUNK_MARGIN)
+        """До этой цены предмет — мусор, его никто не купит."""
+        return self.settings.min_price or int(max(self.market_minimum, self.wallet.lowest_price) * JUNK_MARGIN)
 
     def process(self) -> None:
-        self._check_minimum()
+        if banana := self.prices.get(*CHEAPEST_ITEM, lifetime=MINIMUM_LIFETIME):
+            self.market_minimum = banana.sell_order
         on_sale = self._review_lots()
         found = self._find_items(on_sale)
         self.log.info('К продаже разных предметов: %d', len(found))
@@ -86,11 +90,7 @@ class SellerBot(BaseBot):
                 self.log.warning('Ждут подтверждения в Steam Guard: %d, повторю в начале следующего круга', len(self.unconfirmed))
         self.log.info('Готово, выставил %d', listed)
 
-    def _check_minimum(self) -> None:
-        """Минимум маркета Steam меняет вслед за курсом, а с ним и комиссии. Видно это по цене Banana."""
-        book = self.prices.load(*CHEAPEST_ITEM)
-        if book is None or book.sell_order == self.wallet.lowest_price:
-            return
+    def _refresh_wallet(self) -> None:
         wallet = self.steam.get_wallet_info()
         if wallet is None:
             raise InvalidCredentials('Вход больше не действует')
@@ -100,8 +100,11 @@ class SellerBot(BaseBot):
 
     def _review_lots(self) -> dict[ItemKey, list[Lot]]:
         """Снимает лоты, которые перебили по цене, и возвращает остальные."""
-        lots = group(self.steam.market.get_my_lots())
-        self.log.info('Лотов на маркете: %d', sum(map(len, lots.values())))
+        my_lots = self.steam.market.get_my_lots()
+        self.log.info('Лотов на маркете: %d', len(my_lots))
+        if any(lot.price != get_buyer_price(lot.seller_price, self.wallet) for lot in my_lots):
+            self._refresh_wallet()  # Steam меняет комиссии вслед за курсом, без этого промахнёмся мимо первого места
+        lots = group(my_lots)
         for key, group_lots in lots.items():
             if reason := self._why_remove(key, group_lots):
                 self.log.info('%s: снимаю %s', key.name, reason)

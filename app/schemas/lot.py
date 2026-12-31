@@ -18,3 +18,5 @@ class LotRead(BaseModel):
     seller_price: int
     is_waiting: bool
     listed_at: datetime
+    best_order: int = 0  # сколько сейчас дают за такой предмет в заявках на покупку
+    orders_count: int = 0

@@ -13,9 +13,10 @@ class PriceService:
         self.steam = steam
         self.lifetime = lifetime
 
-    def get(self, app_id: str, name: str) -> OrderBook | None:
+    def get(self, app_id: str, name: str, lifetime: timedelta | None = None) -> OrderBook | None:
+        since = datetime.now(UTC) - (lifetime or self.lifetime)
         with get_db() as session:
-            saved = PriceRepository(session).get_fresh(app_id, name, datetime.now(UTC) - self.lifetime)
+            saved = PriceRepository(session).get_fresh(app_id, name, since)
             if saved:
                 return OrderBook.model_validate(saved, from_attributes=True)
         return self.load(app_id, name)

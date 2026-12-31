@@ -5,9 +5,10 @@
 <header class="top"><h1>Сделки</h1></header>
 
 <dl class="totals">
-  <div><dt>Получили за 30 дней</dt><dd>{{ month_income | rub }}</dd></div>
-  <div><dt>Заработали на перепродаже</dt><dd class="{{ 'plus' if profit > 0 else 'minus' if profit < 0 }}">{{ profit | rub }}</dd></div>
-  <div><dt>Куплено и ещё не продано</dt><dd>{{ held | rub }}</dd></div>
+  <div data-tip="Сколько денег пришло в кошелёк Steam за проданные предметы. Комиссия уже вычтена."><dt>Получили за 30 дней</dt><dd>{{ month_income | rub }}</dd></div>
+  <div data-tip="Только предметы, которые ты сам купил и уже продал: сколько получил минус сколько заплатил."><dt>Заработали на перепродаже</dt><dd class="{{ 'plus' if profit > 0 else 'minus' if profit < 0 }}">{{ profit | rub }}</dd></div>
+  <div data-tip="Купленные предметы, которые сейчас стоят на продаже: сколько получишь по нынешним ценам минус сколько заплатил. Дорогие предметы без спроса могут висеть долго."><dt>Ещё заработаем, если купят всё сейчас</dt><dd class="{{ 'plus' if expected_profit > 0 else 'minus' if expected_profit < 0 }}">{{ expected_profit | rub }}</dd></div>
+  <div data-tip="Сколько ты заплатил за предметы, продажи которых в истории ещё нет."><dt>Куплено и ещё не продано</dt><dd>{{ held | rub }}</dd></div>
 </dl>
 {% if is_loading %}<p class="note">{% if since %}История загружена с {{ since | local_date }}.{% endif %} Более старые сделки бот догружает понемногу каждый круг, до этого прибыль посчитана не полностью.</p>{% endif %}
 
@@ -22,27 +23,29 @@
 {% if trades %}
 <div class="card table">
   <table>
-    <thead><tr><th>Предмет</th><th>Купили за</th><th>Получили</th><th>Прибыль</th></tr></thead>
+    <thead><tr><th>Предмет</th><th data-tip="Сколько ты заплатил на маркете вместе с комиссией.">Купили за</th><th data-tip="Сколько пришло или придёт в кошелёк. Покупатель платит больше: 15% забирают Steam и игра, с дешёвых предметов доля больше.">Получили</th><th data-tip="Получили минус купили за.">Прибыль</th></tr></thead>
     <tbody>
       {% for trade in trades %}
       {% set item = items[trade.last.id] %}
+      {% set tip = explain(trade) %}
       <tr>
         <td>
           <div class="item-cell">
             {% if item.icon %}<img src="https://community.akamai.steamstatic.com/economy/image/{{ item.icon }}/96fx96f" alt="" width="48" height="48" loading="lazy">{% endif %}
-            <div>{{ item.title or item.name }}<span class="hint">{{ item.kind }}</span></div>
+            <div><a href="{{ market_url(item.app_id, item.name) }}" target="_blank" rel="noopener">{{ item.title or item.name }}</a><span class="hint">{{ item.kind }}</span></div>
           </div>
         </td>
-        <td>{% if trade.purchase %}{{ event(trade.purchase) }}{% else %}<span class="muted">-</span>{% endif %}</td>
-        <td>
+        <td data-tip="{{ tip }}">{% if trade.purchase %}{{ event(trade.purchase) }}{% else %}<span class="muted">-</span>{% endif %}</td>
+        <td data-tip="{{ tip }}">
           {% if trade.sale %}{{ event(trade.sale) }}
-          {% elif on_sale.get((item.app_id, item.name)) %}<span class="muted">на продаже за {{ on_sale[(item.app_id, item.name)] | rub }}</span>
+          {% elif trade.lot %}<span class="muted">получим {{ trade.lot.seller_price | rub }}</span><span class="hint">на продаже за {{ trade.lot.price | rub }}</span>
           {% else %}<span class="muted">ещё не продан</span>{% endif %}
         </td>
-        <td>
-          {% if trade.profit is not none %}
-          <strong class="{{ 'plus' if trade.profit > 0 else 'minus' if trade.profit < 0 }}">{{ '+' if trade.profit > 0 }}{{ trade.profit | rub }}</strong>
-          {% if trade.purchase.money %}<span class="hint">{{ '%+d' | format((trade.profit / trade.purchase.money * 100) | round | int) }}%</span>{% endif %}
+        <td data-tip="{{ tip }}">
+          {% set profit = trade.profit if trade.sale else trade.expected_profit %}
+          {% if profit is not none %}
+          <strong class="{{ 'plus' if profit > 0 else 'minus' if profit < 0 }} {{ 'expected' if trade.lot }}">{{ '+' if profit > 0 }}{{ profit | rub }}</strong>
+          <span class="hint">{% if trade.purchase.money %}{{ '%+d' | format((profit / trade.purchase.money * 100) | round | int) }}%{% endif %}{% if trade.lot %}, если купят сейчас{% endif %}</span>
           {% else %}<span class="muted">-</span>{% endif %}
         </td>
       </tr>

@@ -237,8 +237,11 @@ function watchProxies(box) {
 function watchLots(box) {
   const search = box.querySelector('[data-search]');
   const game = box.querySelector('select[data-game]');
+  const demand = box.querySelector('select[data-demand]');
   const order = box.querySelector('[data-order]');
+  const levels = [...demand.options].map((option) => option.value);
   const orders = {
+    hot: (a, b) => levels.indexOf(a.dataset.demand) - levels.indexOf(b.dataset.demand) || b.dataset.price - a.dataset.price,
     expensive: (a, b) => b.dataset.price - a.dataset.price,
     cheap: (a, b) => a.dataset.price - b.dataset.price,
     fresh: (a, b) => b.dataset.time - a.dataset.time,
@@ -250,7 +253,9 @@ function watchLots(box) {
     const cards = [...list.querySelectorAll('[data-id]')].sort(orders[order.value]);
     const text = search.value.trim().toLowerCase();
     for (const card of cards) {
-      card.hidden = !card.dataset.text.includes(text) || (game.value !== '' && card.dataset.game !== game.value);
+      card.hidden = !card.dataset.text.includes(text)
+        || (game.value !== '' && card.dataset.game !== game.value)
+        || (demand.value !== '' && card.dataset.demand !== demand.value);
       list.append(card);
     }
     box.querySelector('[data-nothing]').hidden = !cards.length || cards.some((card) => !card.hidden);
@@ -279,6 +284,7 @@ function watchLots(box) {
 
   search.addEventListener('input', arrange);
   game.addEventListener('change', arrange);
+  demand.addEventListener('change', arrange);
   order.addEventListener('change', arrange);
   arrange();
   setInterval(refresh, 10000);
@@ -309,7 +315,29 @@ function watchLogs(box) {
   setInterval(load, 3000);
 }
 
+function watchTips() {
+  const tip = document.createElement('div');
+  tip.className = 'tip';
+  tip.setAttribute('role', 'tooltip');
+  tip.hidden = true;
+  document.body.append(tip);
+
+  document.addEventListener('mouseover', (event) => {
+    const target = event.target.closest('[data-tip]');
+    tip.hidden = !target;
+    if (!target) return;
+    tip.textContent = target.dataset.tip;
+    const place = target.getBoundingClientRect();
+    const left = Math.min(place.left, innerWidth - tip.offsetWidth - 12);
+    const isBelow = place.bottom + tip.offsetHeight + 8 < innerHeight;
+    tip.style.left = `${Math.max(12, left)}px`;
+    tip.style.top = `${isBelow ? place.bottom + 6 : Math.max(6, place.top - tip.offsetHeight - 6)}px`;
+  });
+  document.addEventListener('scroll', () => { tip.hidden = true; }, { passive: true, capture: true });
+}
+
 const cards = [...document.querySelectorAll('[data-account]')];
+watchTips();
 for (const card of cards) {
   watchCode(card);
   watchLogin(card);
