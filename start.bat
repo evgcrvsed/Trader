@@ -33,17 +33,6 @@ if not exist docker-compose.yml (
     exit /b 1
 )
 
-if not exist .env (
-    if exist "%~dp0.env" (
-        copy "%~dp0.env" .env >nul
-    ) else (
-        copy .env.example .env >nul
-        start notepad .env
-        echo Заполни данные аккаунта в открывшемся файле и сохрани его. Потом вернись сюда.
-        pause
-    )
-)
-
 rem Обновление может заменить и сам этот файл, поэтому дальше всё одним блоком: cmd читает его целиком.
 (
     git pull --ff-only
@@ -57,10 +46,9 @@ rem Обновление может заменить и сам этот файл
     )
 
     echo.
-    echo Бот работает в фоне, это окно можно закрыть.
-    echo Остановить: docker compose -p trader stop
-    echo.
-    docker compose logs -f --no-log-prefix --tail 100 bot
-    pause
+    echo Готово. Кабинет: http://localhost:8321
+    echo Он работает в фоне, это окно можно закрыть. Остановить: docker compose -p trader stop
+    timeout /t 3 >nul
+    start http://localhost:8321
     exit /b
 )

@@ -112,19 +112,22 @@ class SteamClient:
     @login_required
     def get_wallet_info(self) -> WalletInfo | None:
         """None — Steam не показал кошелёк, то есть вход больше не действует."""
-        response = self.session.http.get(f'{SteamUrl.COMMUNITY_URL}/market')
-        wallet = get_wallet_info_from_html(response.text)
+        wallet = self._load_wallet()
         return WalletInfo.model_validate(wallet) if wallet else None
 
     @login_required
     def get_wallet_balance(self, convert_to_decimal: bool = True, on_hold: bool = False) -> str | Decimal:
         """If convert_to_decimal = False, the price will be returned WITHOUT a decimal point."""
-        response = self.session.http.get(f'{SteamUrl.COMMUNITY_URL}/market')
-        wallet = get_wallet_info_from_html(response.text)
+        wallet = self._load_wallet()
         if wallet is None:
             raise Exception('Unable to get wallet balance string match')
         balance = wallet['wallet_delayed_balance' if on_hold else 'wallet_balance']
         return Decimal(balance) / 100 if convert_to_decimal else balance
+
+    def _load_wallet(self) -> dict | None:
+        """С новой страницы маркета Steam убрал данные о комиссии, на странице инвентаря они остались."""
+        response = self.session.http.get(f'{SteamUrl.COMMUNITY_URL}/profiles/{self.session.guard["steamid"]}/inventory')
+        return get_wallet_info_from_html(response.text)
 
     @login_required
     def get_my_inventory(self, game: Game) -> list[InventoryItem]:

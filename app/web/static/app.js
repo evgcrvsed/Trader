@@ -1,0 +1,225 @@
+const CODE_LIFETIME = 30;
+
+async function api(url, options) {
+  let response;
+  try {
+    response = await fetch(url, options);
+  } catch {
+    throw new Error('Кабинет не отвечает. Проверь, что бот запущен.');
+  }
+  if (response.status === 401) location.href = '/login';
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.detail || 'Что-то пошло не так, подробности в логах');
+  return data;
+}
+
+function show(element, text, kind = '') {
+  element.textContent = text;
+  element.className = `note ${kind}`;
+  element.hidden = false;
+}
+
+function watchCode(card) {
+  const box = card.querySelector('[data-code]');
+  const value = box.querySelector('[data-value]');
+  const bar = box.querySelector('[data-bar]');
+  const hint = box.querySelector('[data-hint]');
+  const usualHint = hint.textContent;
+  let expiresAt = 0;
+  let isLoading = false;
+
+  async function tick() {
+    const left = Math.max(0, (expiresAt - Date.now()) / 1000);
+    bar.style.width = `${(left / CODE_LIFETIME) * 100}%`;
+    bar.classList.toggle('late', left < 6);
+    if (left > 0 || isLoading) return;
+
+    isLoading = true;
+    try {
+      const answer = await api(`/api/accounts/${card.dataset.account}/code`);
+      value.textContent = answer.code;
+      expiresAt = Date.now() + answer.seconds_left * 1000;
+      if (hint.dataset.isError) hint.textContent = usualHint;
+      delete hint.dataset.isError;
+    } catch (error) {
+      value.textContent = '·····';
+      hint.textContent = error.message;
+      hint.dataset.isError = 'yes';
+      expiresAt = Date.now() + 5000;
+    } finally {
+      isLoading = false;
+    }
+  }
+
+  box.addEventListener('click', async () => {
+    await navigator.clipboard.writeText(value.textContent);
+    hint.textContent = 'Скопировано';
+    setTimeout(() => { hint.textContent = usualHint; }, 1500);
+  });
+
+  tick();
+  setInterval(tick, 500);
+}
+
+function watchLogin(card) {
+  const button = card.querySelector('[data-login]');
+  const message = card.querySelector('[data-message]');
+  const status = card.querySelector('[data-status]');
+
+  button.addEventListener('click', async () => {
+    button.disabled = true;
+    button.textContent = 'Вхожу…';
+    message.hidden = true;
+    try {
+      const answer = await api(`/api/accounts/${card.dataset.account}/login`, { method: 'POST' });
+      card.querySelector('[data-balance]').textContent = answer.balance;
+      card.querySelector('[data-checked]').textContent = 'только что';
+      status.textContent = 'вход выполнен';
+      status.classList.add('on');
+      show(message, 'Вход работает', 'good');
+    } catch (error) {
+      status.textContent = 'вход не удался';
+      status.classList.remove('on');
+      show(message, error.message, 'bad');
+    } finally {
+      button.disabled = false;
+      button.textContent = 'Проверить вход';
+    }
+  });
+}
+
+function watchMafile(form) {
+  const input = form.querySelector('[data-mafile]');
+  const hint = form.querySelector('[data-mafile-hint]');
+
+  input.addEventListener('change', async () => {
+    try {
+      const text = await input.files[0].text();
+      const data = JSON.parse(text);
+      if (!data.shared_secret || !data.identity_secret) throw new Error();
+      form.elements.shared_secret.value = data.shared_secret;
+      form.elements.identity_secret.value = data.identity_secret;
+      if (data.account_name) form.elements.login.value = data.account_name;
+      // Steam ID не помещается в число JavaScript без потери точности, поэтому берём его из текста
+      const steamId = text.match(/"steam_?id"\s*:\s*"?(7656\d{13})/i);
+      if (steamId) form.elements.steam_id.value = steamId[1];
+      hint.textContent = steamId ? 'Готово: секреты и Steam ID заполнены' : 'Секреты заполнены, Steam ID впиши сам';
+    } catch {
+      hint.textContent = 'Это не maFile или он зашифрован';
+    }
+  });
+}
+
+async function watchConfirmations(box) {
+  const message = box.querySelector('[data-message]');
+  const list = box.querySelector('[data-list]');
+  const url = `/api/accounts/${box.dataset.confirmations}/confirmations`;
+
+  function addItem(item) {
+    const row = document.createElement('li');
+    const text = document.createElement('div');
+    const title = document.createElement('h2');
+    title.textContent = item.headline || 'Подтверждение';
+    const summary = document.createElement('p');
+    summary.className = 'muted';
+    summary.textContent = item.summary;
+    text.append(title, summary);
+
+    const actions = document.createElement('div');
+    actions.className = 'actions';
+    for (const [label, accept, kind] of [['Подтвердить', true, 'main'], ['Отклонить', false, 'bad']]) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = `button ${kind}`;
+      button.textContent = label;
+      button.addEventListener('click', async () => {
+        for (const other of actions.children) other.disabled = true;
+        try {
+          await api(`${url}/${item.data_confid}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ accept }),
+          });
+          row.remove();
+          message.textContent = list.children.length ? `Ждут ответа: ${list.children.length}` : 'Больше подтверждать нечего';
+        } catch (error) {
+          message.textContent = error.message;
+          for (const other of actions.children) other.disabled = false;
+        }
+      });
+      actions.append(button);
+    }
+    row.append(text, actions);
+    list.append(row);
+  }
+
+  try {
+    const items = await api(url);
+    message.textContent = items.length ? `Ждут ответа: ${items.length}` : 'Подтверждать нечего';
+    items.forEach(addItem);
+  } catch (error) {
+    message.textContent = error.message;
+  }
+}
+
+function watchProxies(box) {
+  const button = box.querySelector('[data-check-all]');
+
+  async function check(row) {
+    const status = row.querySelector('[data-status]');
+    status.className = 'status';
+    status.textContent = 'проверяю…';
+    try {
+      const answer = await api(`/api/proxies/${row.dataset.proxy}/check`, { method: 'POST' });
+      status.classList.add(answer.is_working ? 'on' : 'off');
+      status.textContent = answer.is_working ? `работает, ${answer.latency} мс` : answer.error;
+      return answer.is_working;
+    } catch (error) {
+      status.classList.add('off');
+      status.textContent = error.message;
+      return false;
+    }
+  }
+
+  button.addEventListener('click', async () => {
+    button.disabled = true;
+    const results = await Promise.all([...box.querySelectorAll('[data-proxy]')].map(check));
+    button.textContent = `Проверить все (работает ${results.filter(Boolean).length} из ${results.length})`;
+    button.disabled = false;
+  });
+}
+
+function watchLogs(box) {
+  let last = null;
+  async function load() {
+    try {
+      const { lines } = await api('/api/logs');
+      const text = lines.join('\n') || 'Пока пусто';
+      if (text === last) return;
+      const isAtBottom = last === null || box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+      box.textContent = last = text;
+      if (isAtBottom) box.scrollTop = box.scrollHeight;
+    } catch (error) {
+      box.textContent = last = error.message;
+    }
+  }
+  load();
+  setInterval(load, 3000);
+}
+
+for (const card of document.querySelectorAll('[data-account]')) {
+  watchCode(card);
+  watchLogin(card);
+}
+document.querySelectorAll('[data-account-form]').forEach(watchMafile);
+document.querySelectorAll('[data-confirmations]').forEach(watchConfirmations);
+document.querySelectorAll('[data-proxies]').forEach(watchProxies);
+document.querySelectorAll('[data-logs]').forEach(watchLogs);
+for (const input of document.querySelectorAll('[data-timezone]')) {
+  input.value = Intl.DateTimeFormat().resolvedOptions().timeZone;
+}
+for (const form of document.querySelectorAll('[data-confirm]')) {
+  form.addEventListener('submit', (event) => {
+    if (!confirm(form.dataset.confirm)) event.preventDefault();
+  });
+}

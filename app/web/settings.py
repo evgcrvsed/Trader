@@ -1,0 +1,97 @@
+from decimal import Decimal
+from typing import Annotated
+
+from fastapi import APIRouter, Request
+from pydantic import BaseModel, Field, NonNegativeFloat, PositiveInt, ValidationError
+
+from core.logger import set_verbose
+from schemas.settings import ParserSettings, SellerSettings, SniperSettings, TradeSettings
+from services.settings import SettingsService
+from steam.models import GameOptions
+from web.render import explain_errors, render
+
+router = APIRouter()
+
+Rubles = Annotated[Decimal, Field(ge=0)]
+
+
+class SettingsForm(BaseModel):
+    """Настройки в том виде, в каком их вводят: цены в рублях."""
+
+    cancel_all_on_start: bool = False
+    verbose_logs: bool = False
+    seller_games: list[str] = []
+    seller_min_price: Rubles
+    seller_max_per_item: PositiveInt
+    sniper_min_spread: NonNegativeFloat
+    sniper_max_buy_price: Annotated[Decimal, Field(gt=0)]
+    sniper_cheap_price: Rubles
+    sniper_cheap_min_spread: NonNegativeFloat
+    sniper_max_buy_orders: PositiveInt
+    parser_game_id: Annotated[str, Field(pattern=r'^\d+$')]
+    parser_pages: PositiveInt
+
+    def to_settings(self) -> TradeSettings:
+        return TradeSettings(
+            cancel_all_on_start=self.cancel_all_on_start,
+            verbose_logs=self.verbose_logs,
+            seller=SellerSettings(
+                games=self.seller_games,
+                min_price=to_kopecks(self.seller_min_price),
+                max_per_item=self.seller_max_per_item,
+            ),
+            sniper=SniperSettings(
+                min_spread=self.sniper_min_spread,
+                max_buy_price=to_kopecks(self.sniper_max_buy_price),
+                cheap_price=to_kopecks(self.sniper_cheap_price),
+                cheap_min_spread=self.sniper_cheap_min_spread,
+                max_buy_orders=self.sniper_max_buy_orders,
+            ),
+            parser=ParserSettings(game_id=self.parser_game_id, pages=self.parser_pages),
+        )
+
+
+def to_kopecks(rubles: Decimal) -> int:
+    return round(rubles * 100)
+
+
+def to_form_values(settings: TradeSettings) -> dict:
+    seller, sniper, parser = settings.seller, settings.sniper, settings.parser
+    return {
+        'cancel_all_on_start': settings.cancel_all_on_start,
+        'verbose_logs': settings.verbose_logs,
+        'seller_games': seller.games,
+        'seller_min_price': f'{seller.min_price / 100:g}',
+        'seller_max_per_item': seller.max_per_item,
+        'sniper_min_spread': f'{sniper.min_spread:g}',
+        'sniper_max_buy_price': f'{sniper.max_buy_price / 100:g}',
+        'sniper_cheap_price': f'{sniper.cheap_price / 100:g}',
+        'sniper_cheap_min_spread': f'{sniper.cheap_min_spread:g}',
+        'sniper_max_buy_orders': sniper.max_buy_orders,
+        'parser_game_id': parser.game_id,
+        'parser_pages': parser.pages,
+    }
+
+
+@router.get('/settings')
+def settings_page(request: Request):
+    values = to_form_values(SettingsService().get_trade())
+    return render(request, 'settings.html', page='settings', values=values, games=GameOptions.all(), errors={})
+
+
+@router.post('/settings')
+async def save_settings(request: Request):
+    form = await request.form()
+    values = dict(form) | {'seller_games': form.getlist('seller_games')}
+    errors = {}
+    try:
+        settings = SettingsForm.model_validate(values).to_settings()
+    except ValidationError as error:
+        errors = explain_errors(error)
+    else:
+        SettingsService().save_trade(settings)
+        set_verbose(settings.verbose_logs)
+        values = to_form_values(settings)
+
+    context = {'page': 'settings', 'values': values, 'games': GameOptions.all(), 'errors': errors, 'saved': not errors}
+    return render(request, 'settings.html', status_code=400 if errors else 200, **context)

@@ -21,9 +21,13 @@ class GameOptions:
     SBOX = Game('590830', '2', 's&box')
 
     @classmethod
+    def all(cls) -> list[Game]:
+        return [game for game in vars(cls).values() if isinstance(game, Game)]
+
+    @classmethod
     def by_app_id(cls, app_id: str) -> Game:
-        for game in vars(cls).values():
-            if isinstance(game, Game) and game.app_id == app_id:
+        for game in cls.all():
+            if game.app_id == app_id:
                 return game
         raise ValueError(f'Неизвестная игра {app_id}: добавь её в GameOptions (steam/models.py)')
 

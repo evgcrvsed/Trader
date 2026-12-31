@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
 from bots.base import BaseBot
-from core.config import SniperSettings
+from schemas.settings import SniperSettings
 from domain.pricing import calc_kf, format_rub
 from domain.rules import get_reject_reason
 from schemas.sniper_item import NO_ORDER, ItemStatus, SniperItemRead

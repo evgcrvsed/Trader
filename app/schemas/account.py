@@ -1,0 +1,69 @@
+from base64 import b64decode
+from datetime import datetime
+from typing import Annotated, Any
+
+from pydantic import AfterValidator, BaseModel, ConfigDict, StringConstraints, model_validator
+
+
+def check_secret(value: str) -> str:
+    try:
+        b64decode(value, validate=True)
+    except ValueError:
+        raise ValueError('это не похоже на секрет из maFile') from None
+    return value
+
+
+Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+Secret = Annotated[Text, AfterValidator(check_secret)]
+SteamId = Annotated[Text, StringConstraints(pattern=r'^7656\d{13}$')]
+
+
+class ProxyChoice(BaseModel):
+    """В форме прокси выбирают из списка: пусто — без прокси, auto — любой рабочий, иначе номер."""
+
+    model_config = ConfigDict(hide_input_in_errors=True)
+
+    proxy_id: int | None = None
+    auto_proxy: bool = False
+
+    @model_validator(mode='before')
+    @classmethod
+    def read_choice(cls, data: Any) -> Any:
+        choice = data.get('proxy') if isinstance(data, dict) else None
+        if choice == 'auto':
+            return {**data, 'auto_proxy': True}
+        return {**data, 'proxy_id': choice} if choice else data
+
+
+class AccountCreate(ProxyChoice):
+    login: Text
+    password: Text
+    shared_secret: Secret
+    identity_secret: Secret
+    steam_id: SteamId
+
+
+class AccountUpdate(ProxyChoice):
+    """Пустой пароль или секрет значит «оставить прежний»."""
+
+    login: Text
+    password: Text | None = None
+    shared_secret: Secret | None = None
+    identity_secret: Secret | None = None
+    steam_id: SteamId
+
+
+class AccountRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    login: str
+    password: str
+    shared_secret: str
+    identity_secret: str
+    steam_id: str
+    proxy_id: int | None
+    auto_proxy: bool
+    cookies: str | None
+    balance: int | None
+    checked_at: datetime | None

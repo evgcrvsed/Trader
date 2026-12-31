@@ -12,3 +12,5 @@
 *.json
 .env
 /ASF
+/app/data/*
+!/app/data/.gitkeep

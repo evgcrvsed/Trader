@@ -1,0 +1,18 @@
+{% macro field(name, label, values, errors, hint='', type='text', unit='', placeholder='', required=false, autocomplete='off') %}
+<label class="field {{ 'wrong' if errors.get(name) }}">
+  <span class="label">{{ label }}</span>
+  <span class="control">
+    <input name="{{ name }}" type="{{ type }}" value="{{ values.get(name, '') }}" placeholder="{{ placeholder }}" autocomplete="{{ autocomplete }}" spellcheck="false"
+           {% if required %}required{% endif %} {% if type == 'number' %}step="any" min="0" inputmode="decimal"{% endif %} {% if errors.get(name) %}aria-invalid="true"{% endif %}>
+    {% if unit %}<span class="unit">{{ unit }}</span>{% endif %}
+  </span>
+  {% if errors.get(name) %}<span class="error">{{ errors[name] }}</span>{% elif hint %}<span class="hint">{{ hint }}</span>{% endif %}
+</label>
+{% endmacro %}
+
+{% macro switch(name, label, is_on, value='on', hint='') %}
+<label class="switch">
+  <input type="checkbox" name="{{ name }}" value="{{ value }}" {% if is_on %}checked{% endif %}>
+  <span>{{ label }}{% if hint %}<span class="hint">{{ hint }}</span>{% endif %}</span>
+</label>
+{% endmacro %}

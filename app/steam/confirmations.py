@@ -23,6 +23,8 @@ class Confirmation(NamedTuple):
     nonce: str
     creator_id: str
     type: int | None
+    headline: str = ''
+    summary: str = ''
 
 
 class Tag(enum.Enum):
@@ -39,6 +41,12 @@ class ConfirmationExecutor:
 
     def __init__(self, session: SteamSession) -> None:
         self.session = session
+
+    def get_all(self) -> list[Confirmation]:
+        return self._get_confirmations()
+
+    def answer(self, confirmation: Confirmation, accept: bool) -> bool:
+        return bool(self._send_confirmation(confirmation, Tag.ALLOW if accept else Tag.CANCEL).get('success'))
 
     def confirm_market_listings(self) -> int:
         """Подтверждает все ожидающие лоты на продажу. Обмены и смену данных аккаунта не трогает."""
@@ -63,8 +71,7 @@ class ConfirmationExecutor:
         confirmation = self._select_trade_offer_confirmation(confirmations, trade_offer_id)
         return self._send_confirmation(confirmation)
 
-    def _send_confirmation(self, confirmation: Confirmation) -> dict:
-        tag = Tag.ALLOW
+    def _send_confirmation(self, confirmation: Confirmation, tag: Tag = Tag.ALLOW) -> dict:
         params = self._create_confirmation_params(tag.value)
         params['op'] = (tag.value,)
         params['cid'] = confirmation.data_confid
@@ -78,7 +85,10 @@ class ConfirmationExecutor:
             if confirmations_page.status_code == HTTPStatus.OK:
                 confirmations_json = json.loads(confirmations_page.text)
                 return [
-                    Confirmation(conf['id'], conf['nonce'], conf['creator_id'], conf.get('type'))
+                    Confirmation(
+                        conf['id'], conf['nonce'], conf['creator_id'], conf.get('type'),
+                        conf.get('headline') or '', '\n'.join(conf.get('summary') or []),
+                    )
                     for conf in confirmations_json['conf']
                 ]
             time.sleep(1)

@@ -135,10 +135,10 @@ class Credentials:
 
 def ping_proxy(proxies: dict) -> bool:
     try:
-        requests.get('https://steamcommunity.com/', proxies=proxies)
+        requests.get('https://steamcommunity.com/', proxies=proxies, timeout=20)
         return True
     except Exception:
-        raise ProxyConnectionError('Proxy not working for steamcommunity.com')
+        raise ProxyConnectionError('прокси не отвечает или не пускает на steamcommunity.com') from None
 
 
 def create_cookie(name: str, cookie: str, domain: str) -> dict:

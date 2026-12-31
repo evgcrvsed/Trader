@@ -3,6 +3,7 @@ from logging.handlers import RotatingFileHandler
 
 from core.config import DATA_DIR
 
+LOG_FILE = DATA_DIR / 'app.log'
 LEVEL_MARKS = {logging.WARNING: 'ВНИМАНИЕ: ', logging.ERROR: 'ОШИБКА: ', logging.CRITICAL: 'ОШИБКА: '}
 
 
@@ -17,13 +18,16 @@ class ShortFormatter(logging.Formatter):
         return super().format(record)
 
 
-def setup_logging(level: str) -> None:
+def setup_logging() -> None:
     DATA_DIR.mkdir(exist_ok=True)
-    handlers = [
-        logging.StreamHandler(),
-        RotatingFileHandler(DATA_DIR / 'app.log', maxBytes=10_000_000, backupCount=5, encoding='utf-8'),
-    ]
+    handlers = [logging.StreamHandler(), RotatingFileHandler(LOG_FILE, maxBytes=10_000_000, backupCount=5, encoding='utf-8')]
     for handler in handlers:
         handler.setFormatter(ShortFormatter())
-    logging.basicConfig(level=level.upper(), handlers=handlers)
-    logging.getLogger('urllib3').setLevel(logging.WARNING)  # на DEBUG печатает адреса с ключами Steam Guard
+    logging.basicConfig(level=logging.INFO, handlers=handlers)
+    # На подробном уровне библиотеки печатают адреса с ключами Steam Guard и каждое обращение к кабинету
+    for library in ('urllib3', 'uvicorn', 'asyncio', 'python_multipart'):
+        logging.getLogger(library).setLevel(logging.WARNING)
+
+
+def set_verbose(is_verbose: bool) -> None:
+    logging.getLogger().setLevel(logging.DEBUG if is_verbose else logging.INFO)

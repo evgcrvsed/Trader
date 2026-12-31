@@ -1,0 +1,34 @@
+name: Выкатка на сервер
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency: deploy
+
+jobs:
+  deploy:
+    if: vars.DEPLOY_HOST != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Обновить код и перезапустить контейнеры
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ vars.DEPLOY_KNOWN_HOSTS }}
+          TARGET: ${{ vars.DEPLOY_USER }}@${{ vars.DEPLOY_HOST }}
+        run: |
+          install -m 700 -d ~/.ssh
+          (umask 077 && printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy)
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          ssh -i ~/.ssh/deploy -o BatchMode=yes "$TARGET" bash -s <<'EOF'
+          set -euo pipefail
+          [ -d ~/trader ] || git clone https://github.com/evgcrvsed/Trader.git ~/trader
+          cd ~/trader
+          git pull --ff-only
+          docker compose up -d --build --wait
+          docker image prune -f
+          EOF

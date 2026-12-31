@@ -1,0 +1,150 @@
+import logging
+from typing import Annotated
+
+from fastapi import APIRouter, Body, Depends, HTTPException, Request
+from fastapi.responses import RedirectResponse
+from pydantic import ValidationError
+from requests.exceptions import RequestException
+
+from domain.pricing import format_rub
+from schemas.account import AccountCreate, AccountRead, AccountUpdate
+from services.account import AccountService, LoginTaken
+from services.proxy import ProxyService
+from services.steam_auth import SteamAuthService
+from steam.client import SteamClient
+from steam.exceptions import ApiException, ConfirmationExpected, InvalidCredentials, ProxyConnectionError
+from web.render import explain_errors, render
+
+log = logging.getLogger('Кабинет')
+router = APIRouter()
+
+
+def get_account(account_id: int) -> AccountRead:
+    account = AccountService().get(account_id)
+    if account is None:
+        raise HTTPException(404, 'Такого аккаунта нет')
+    return account
+
+
+CurrentAccount = Annotated[AccountRead, Depends(get_account)]
+
+
+def connect(account: AccountRead) -> SteamClient:
+    """Входит в Steam, а причину неудачи объясняет словами."""
+    try:
+        client, _ = SteamAuthService().connect(account)
+        return client
+    except ProxyConnectionError as error:
+        reason = str(error)
+    except InvalidCredentials as error:
+        reason = str(error)
+    except ApiException:
+        reason = 'Steam не принял логин и пароль или просит подождать'
+    except RequestException:
+        reason = 'нет связи со Steam'
+    except Exception as error:
+        log.exception('%s: вход не удался', account.login)
+        reason = f'неожиданный ответ Steam ({type(error).__name__}), подробности в логах'
+    log.warning('%s: вход не удался, %s', account.login, reason)
+    raise HTTPException(502, f'Вход не удался: {reason}')
+
+
+# Страницы
+
+@router.get('/')
+def accounts_page(request: Request):
+    labels = {proxy.id: proxy.label for proxy in ProxyService().get_all()}
+    return render(request, 'accounts.html', page='accounts', accounts=AccountService().get_all(), proxy_labels=labels)
+
+
+@router.get('/accounts/new')
+def new_account_page(request: Request):
+    values = {'proxy': 'auto' if ProxyService().get_all() else ''}
+    return render_form(request, None, values, errors={})
+
+
+@router.post('/accounts/new')
+async def create_account(request: Request):
+    return await save_account(request, None)
+
+
+@router.get('/accounts/{account_id}')
+def account_page(request: Request, account: CurrentAccount):
+    proxy = 'auto' if account.auto_proxy else str(account.proxy_id or '')
+    values = {'login': account.login, 'steam_id': account.steam_id, 'proxy': proxy}
+    return render_form(request, account, values, errors={})
+
+
+@router.post('/accounts/{account_id}')
+async def update_account(request: Request, account: CurrentAccount):
+    return await save_account(request, account)
+
+
+def render_form(request: Request, account: AccountRead | None, values: dict, errors: dict):
+    context = {'account': account, 'values': values, 'errors': errors, 'proxies': ProxyService().get_all()}
+    return render(request, 'account_form.html', status_code=400 if errors else 200, page='accounts', **context)
+
+
+async def save_account(request: Request, account: AccountRead | None):
+    form = {name: value for name, value in (await request.form()).items() if isinstance(value, str)}
+    filled = {name: value for name, value in form.items() if value.strip()}
+    try:
+        if account:
+            AccountService().update(account.id, AccountUpdate.model_validate(filled))
+        else:
+            AccountService().create(AccountCreate.model_validate(filled))
+    except ValidationError as error:
+        errors = explain_errors(error)
+    except LoginTaken:
+        errors = {'login': 'такой аккаунт уже есть'}
+    else:
+        return RedirectResponse('/', status_code=303)
+
+    values = {name: form.get(name, '') for name in ('login', 'steam_id', 'proxy')}
+    return render_form(request, account, values, errors)
+
+
+@router.post('/accounts/{account_id}/delete')
+def delete_account(account: CurrentAccount):
+    AccountService().delete(account.id)
+    return RedirectResponse('/', status_code=303)
+
+
+@router.get('/accounts/{account_id}/confirmations')
+def confirmations_page(request: Request, account: CurrentAccount):
+    return render(request, 'confirmations.html', page='accounts', account=account)
+
+
+# Запросы со страниц
+
+@router.get('/api/accounts/{account_id}/code')
+def guard_code(account: CurrentAccount):
+    code, seconds_left = AccountService.get_guard_code(account)
+    return {'code': code, 'seconds_left': seconds_left}
+
+
+@router.post('/api/accounts/{account_id}/login')
+def check_login(account: CurrentAccount):
+    connect(account)
+    return {'balance': format_rub(AccountService().get(account.id).balance)}
+
+
+@router.get('/api/accounts/{account_id}/confirmations')
+def get_confirmations(account: CurrentAccount):
+    client = connect(account)
+    try:
+        return [confirmation._asdict() for confirmation in client.confirmations.get_all()]
+    except (ApiException, ConfirmationExpected, RequestException) as error:
+        raise HTTPException(502, f'Steam не отдал подтверждения: {error}') from error
+
+
+@router.post('/api/accounts/{account_id}/confirmations/{confirmation_id}')
+def answer_confirmation(account: CurrentAccount, confirmation_id: str, accept: Annotated[bool, Body(embed=True)]):
+    client = connect(account)
+    confirmation = next((item for item in client.confirmations.get_all() if item.data_confid == confirmation_id), None)
+    if confirmation is None:
+        raise HTTPException(404, 'Этого подтверждения уже нет')
+    if not client.confirmations.answer(confirmation, accept):
+        raise HTTPException(502, 'Steam не принял ответ')
+    log.info('%s: %s «%s»', account.login, 'подтвердил' if accept else 'отклонил', confirmation.headline)
+    return {'ok': True}

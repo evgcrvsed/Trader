@@ -1,0 +1,12 @@
+{% extends 'base.html' %}
+{% block title %}Подтверждения · {{ account.login }}{% endblock %}
+{% block content %}
+<header class="top">
+  <h1>Подтверждения <span class="muted">{{ account.login }}</span></h1>
+  <a class="button" href="/">Назад</a>
+</header>
+<section class="card" data-confirmations="{{ account.id }}">
+  <p class="muted" data-message role="status">Спрашиваю у Steam…</p>
+  <ul class="confirmations" data-list></ul>
+</section>
+{% endblock %}

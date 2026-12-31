@@ -1,0 +1,51 @@
+{% extends 'base.html' %}
+{% from 'fields.html' import field %}
+{% block title %}{{ account.login if account else 'Новый аккаунт' }} · Trader{% endblock %}
+{% block content %}
+<header class="top">
+  <h1>{{ account.login if account else 'Новый аккаунт' }}</h1>
+  <a class="button" href="/">Назад</a>
+</header>
+
+{% set saved = 'сохранён, оставь пустым' if account else '' %}
+<form class="card form" method="post" data-account-form>
+  <label class="file">
+    <span class="button">Загрузить maFile</span>
+    <input type="file" accept=".maFile,.json,application/json" data-mafile>
+    <span class="hint" data-mafile-hint>Заполнит секреты и Steam ID. Файл читается в браузере, целиком никуда не отправляется.</span>
+  </label>
+
+  <div class="pair">
+    {{ field('login', 'Логин Steam', values, errors, required=true) }}
+    {{ field('password', 'Пароль Steam', {}, errors, type='password', placeholder=saved, required=not account, autocomplete='new-password') }}
+  </div>
+  <div class="pair">
+    {{ field('shared_secret', 'shared_secret', {}, errors, type='password', placeholder=saved, required=not account, hint='Для кодов Steam Guard', autocomplete='new-password') }}
+    {{ field('identity_secret', 'identity_secret', {}, errors, type='password', placeholder=saved, required=not account, hint='Для подтверждения сделок', autocomplete='new-password') }}
+  </div>
+  <div class="pair">
+    {{ field('steam_id', 'Steam ID', values, errors, required=true, placeholder='7656…', hint='17 цифр, начинается с 7656') }}
+    <label class="field">
+      <span class="label">Прокси</span>
+      <select name="proxy">
+        <option value="">Без прокси</option>
+        <option value="auto" {% if values.proxy == 'auto' %}selected{% endif %}>Любой рабочий из списка</option>
+        {% for proxy in proxies %}<option value="{{ proxy.id }}" {% if values.proxy == proxy.id | string %}selected{% endif %}>{{ proxy.label }}{% if proxy.is_working is false %} (не работает){% endif %}</option>{% endfor %}
+      </select>
+      <span class="hint">Аккаунт держится за один прокси. Список правится на странице «Прокси»</span>
+    </label>
+  </div>
+
+  <footer><button class="button main">Сохранить</button></footer>
+</form>
+
+{% if account %}
+<form class="card danger" method="post" action="/accounts/{{ account.id }}/delete" data-confirm="Удалить аккаунт {{ account.login }} из кабинета? Секреты из базы восстановить не получится.">
+  <div>
+    <h2>Удалить аккаунт</h2>
+    <p class="muted">Сам аккаунт Steam не пострадает, но сохранённые здесь секреты пропадут. Убедись, что у тебя есть maFile.</p>
+  </div>
+  <button class="button bad">Удалить</button>
+</form>
+{% endif %}
+{% endblock %}

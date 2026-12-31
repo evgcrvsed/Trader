@@ -8,13 +8,23 @@ from steam.exceptions import InvalidCredentials
 from steam.models import SteamUrl
 
 
+class HttpSession(requests.Session):
+    """Не ждёт ответа вечно, если Steam или прокси замолчали."""
+
+    TIMEOUT = 30
+
+    def request(self, *args, **kwargs) -> requests.Response:
+        kwargs.setdefault('timeout', self.TIMEOUT)
+        return super().request(*args, **kwargs)
+
+
 class SteamSession:
     """Одна HTTP-сессия на весь клиент: cookies, секреты Steam Guard и ключ API."""
 
     COOKIE_FIELDS = ('name', 'value', 'domain', 'path', 'expires', 'secure')
 
     def __init__(self, api_key: str = '') -> None:
-        self.http = requests.Session()
+        self.http = HttpSession()
         self.api_key = api_key
         self.guard: dict[str, str] = {}
         self.is_logged_in = False

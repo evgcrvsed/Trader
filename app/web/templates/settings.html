@@ -1,0 +1,58 @@
+{% extends 'base.html' %}
+{% from 'fields.html' import field, switch %}
+{% block title %}Торговля · Trader{% endblock %}
+{% block content %}
+<header class="top"><h1>Торговля</h1></header>
+{% if saved %}<p class="note good" role="status">Сохранено. Новые правила начнут действовать со следующего запуска торговли.</p>{% endif %}
+{% if errors %}<p class="note bad" role="alert">Не сохранено: проверь отмеченные поля.</p>{% endif %}
+
+<form method="post" action="/settings">
+  <section class="card form">
+    <h2>Продавец</h2>
+    <p class="muted">Выставляет предметы из инвентаря на копейку дешевле самого дешёвого лота.</p>
+    <fieldset>
+      <legend class="label">Что продавать</legend>
+      <div class="switches">
+        {% for game in games %}{{ switch('seller_games', game.title, game.app_id in values.seller_games, value=game.app_id) }}{% endfor %}
+      </div>
+    </fieldset>
+    <div class="pair">
+      {{ field('seller_min_price', 'Не продавать дешевле', values, errors, type='number', unit='₽', hint='Такие предметы попадают в игнор') }}
+      {{ field('seller_max_per_item', 'Одинаковых лотов', values, errors, type='number', unit='шт.', hint='Сколько держать на маркете одновременно') }}
+    </div>
+  </section>
+
+  <section class="card form">
+    <h2>Снайпер</h2>
+    <p class="muted">Держит заявки на покупку на копейку выше лучшей.</p>
+    <div class="pair">
+      {{ field('sniper_min_spread', 'Спред больше', values, errors, type='number', unit='%', hint='На сколько продажа дороже покупки') }}
+      {{ field('sniper_max_buy_price', 'Покупать дешевле', values, errors, type='number', unit='₽', hint='Дорогие предметы не трогаем') }}
+    </div>
+    <div class="pair">
+      {{ field('sniper_cheap_price', 'Дешёвым считать до', values, errors, type='number', unit='₽', hint='По цене продажи') }}
+      {{ field('sniper_cheap_min_spread', 'Спред для дешёвых больше', values, errors, type='number', unit='%') }}
+    </div>
+    <div class="pair">
+      {{ field('sniper_max_buy_orders', 'Заявок одновременно', values, errors, type='number', unit='шт.') }}
+    </div>
+  </section>
+
+  <section class="card form">
+    <h2>Сборщик</h2>
+    <p class="muted">Собирает предметы игры, чтобы потом поставить их снайперу.</p>
+    <div class="pair">
+      {{ field('parser_game_id', 'ID игры', values, errors, hint='Число из адреса игры в магазине Steam') }}
+      {{ field('parser_pages', 'Страниц поиска', values, errors, type='number', unit='шт.', hint='По 10 предметов на странице') }}
+    </div>
+  </section>
+
+  <section class="card form">
+    <h2>Общее</h2>
+    {{ switch('cancel_all_on_start', 'При запуске снимать все лоты и заявки', values.cancel_all_on_start, hint='Потом бот выставляет их заново по свежим ценам') }}
+    {{ switch('verbose_logs', 'Подробные логи', values.verbose_logs, hint='Показывает и те предметы, с которыми ничего не случилось') }}
+  </section>
+
+  <footer class="save"><button class="button main">Сохранить</button></footer>
+</form>
+{% endblock %}

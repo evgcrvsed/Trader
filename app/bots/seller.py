@@ -2,7 +2,7 @@ import time
 from collections import Counter
 
 from bots.base import BaseBot
-from core.config import SellerSettings
+from schemas.settings import SellerSettings
 from domain.pricing import format_rub, get_seller_price
 from schemas.ignored_item import IgnoredItemCreate
 from services.ignored_item import IgnoredItemService
@@ -12,7 +12,6 @@ from steam.schemas import InventoryItem, SellListing, WalletInfo
 
 REQUEST_PAUSE = 5
 INVENTORY_PAUSE = 15
-GAMES = (GameOptions.STEAM, GameOptions.TF2, GameOptions.DOTA2, GameOptions.DST, GameOptions.RUST)
 
 
 class SellerBot(BaseBot):
@@ -90,7 +89,7 @@ class SellerBot(BaseBot):
     def _sell_inventory(self, on_sale: Counter[str]) -> None:
         prices: dict[str, int] = {}
 
-        for game in GAMES:
+        for game in map(GameOptions.by_app_id, self.settings.games):
             items = self.steam.get_my_inventory(game)
             time.sleep(INVENTORY_PAUSE)
 

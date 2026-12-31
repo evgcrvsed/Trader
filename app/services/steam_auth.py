@@ -1,41 +1,74 @@
 import json
 import logging
-from pathlib import Path
 
+from schemas.account import AccountRead
+from schemas.proxy import ProxyRead
+from services.account import AccountService
+from services.proxy import ProxyService
 from steam.client import SteamClient
-from steam.exceptions import InvalidCredentials
+from steam.exceptions import InvalidCredentials, ProxyConnectionError
 from steam.schemas import WalletInfo
 
 log = logging.getLogger('Steam')
 
 
 class SteamAuthService:
-    """Вход в Steam. Cookies хранит в файле, чтобы не входить заново при каждом запуске."""
+    """Вход в Steam. Cookies хранятся в базе, чтобы не входить заново при каждом запуске."""
 
-    def __init__(self, client: SteamClient, session_file: Path) -> None:
-        self.client = client
-        self.session_file = session_file
+    def __init__(self) -> None:
+        self.accounts = AccountService()
+        self.proxies = ProxyService()
 
-    def connect(self) -> WalletInfo:
-        wallet = self._restore_session() or self._login()
+    def connect(self, account: AccountRead) -> tuple[SteamClient, WalletInfo]:
+        proxy = self._pick_proxy(account)
+        client = SteamClient(
+            username=account.login,
+            password=account.password,
+            steam_guard={
+                'steamid': account.steam_id,
+                'shared_secret': account.shared_secret,
+                'identity_secret': account.identity_secret,
+            },
+            proxies={'http': proxy.url, 'https': proxy.url} if proxy else None,
+        )
+        wallet = self._restore(client, account) or self._login(client, account)
+        cookies = json.dumps(client.session.dump_cookies())
+        self.accounts.save_login(account.id, cookies, wallet.balance)
+        return client, wallet
+
+    def _pick_proxy(self, account: AccountRead) -> ProxyRead | None:
+        """Аккаунт держится за один прокси и меняет его, только если тот не отвечает. Без прокси сам не выходит."""
+        if not account.proxy_id and not account.auto_proxy:
+            return None
+
+        taken = {other.proxy_id for other in self.accounts.get_all() if other.id != account.id}
+        proxies = [proxy for proxy in self.proxies.get_all() if account.auto_proxy or proxy.id == account.proxy_id]
+        proxies.sort(key=lambda proxy: (proxy.id != account.proxy_id, proxy.id in taken, proxy.is_working is False))
+
+        for proxy in proxies:
+            if self.proxies.check(proxy).is_working:
+                if proxy.id != account.proxy_id:
+                    self.accounts.set_proxy(account.id, proxy.id)
+                    log.info('%s: теперь ходит через прокси %s', account.login, proxy.label)
+                return self.proxies.get(proxy.id)
+        raise ProxyConnectionError('ни один прокси не работает' if account.auto_proxy else 'прокси не работает')
+
+    @staticmethod
+    def _restore(client: SteamClient, account: AccountRead) -> WalletInfo | None:
+        if not account.cookies:
+            return None
+        client.restore_session(json.loads(account.cookies))
+        wallet = client.get_wallet_info()
         if wallet is None:
-            self.session_file.unlink(missing_ok=True)
+            log.info('%s: старый вход больше не действует', account.login)
+            client.session.http.cookies.clear()
+        return wallet
+
+    def _login(self, client: SteamClient, account: AccountRead) -> WalletInfo:
+        log.info('%s: вхожу в аккаунт', account.login)
+        client.login()
+        wallet = client.get_wallet_info()
+        if wallet is None:
+            self.accounts.save_login(account.id, cookies=None)
             raise InvalidCredentials('вошёл в Steam, но кошелёк не виден')
         return wallet
-
-    def _restore_session(self) -> WalletInfo | None:
-        if not self.session_file.exists():
-            return None
-        self.client.restore_session(json.loads(self.session_file.read_text(encoding='utf-8')))
-        wallet = self.client.get_wallet_info()
-        if wallet is None:
-            log.info('Старый вход больше не действует')
-            self.client.session.http.cookies.clear()
-        return wallet
-
-    def _login(self) -> WalletInfo | None:
-        log.info('Вхожу в аккаунт')
-        self.client.login()
-        cookies = json.dumps(self.client.session.dump_cookies())
-        self.session_file.write_text(cookies, encoding='utf-8')
-        return self.client.get_wallet_info()

@@ -1,7 +1,7 @@
 """Правила отбора: какие предметы снайперу не подходят."""
 
-from core.config import SniperSettings
 from domain.pricing import format_rub
+from schemas.settings import SniperSettings
 from steam.schemas import OrderBook
 
 

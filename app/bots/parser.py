@@ -2,7 +2,7 @@ import random
 import time
 
 from bots.base import BaseBot
-from core.config import ParserSettings
+from schemas.settings import ParserSettings
 from services.parsed_game import ParsedGameService
 from steam.client import SteamClient
 from steam.market import SEARCH_PAGE_SIZE

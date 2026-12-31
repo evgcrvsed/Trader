@@ -1,0 +1,29 @@
+from datetime import datetime
+
+from sqlalchemy import DateTime, ForeignKey, String, Text
+from sqlalchemy.orm import Mapped, mapped_column
+
+from core.crypto import EncryptedText
+from models.base import Base
+
+
+class Account(Base):
+    """Аккаунты Steam. Пароли, секреты и cookies зашифрованы."""
+
+    __tablename__ = 'accounts'
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    login: Mapped[str] = mapped_column(Text, unique=True)
+    steam_id: Mapped[str] = mapped_column(String(20))
+    password: Mapped[str] = mapped_column(EncryptedText)
+    shared_secret: Mapped[str] = mapped_column(EncryptedText)
+    identity_secret: Mapped[str] = mapped_column(EncryptedText)
+
+    # Свой прокси. auto_proxy: если он умер, взять другой рабочий из списка
+    proxy_id: Mapped[int | None] = mapped_column(ForeignKey('proxies.id', ondelete='SET NULL'))
+    auto_proxy: Mapped[bool]
+
+    # Последний успешный вход
+    cookies: Mapped[str | None] = mapped_column(EncryptedText)
+    balance: Mapped[int | None]
+    checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
