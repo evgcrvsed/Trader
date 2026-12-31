@@ -90,7 +90,7 @@ def parser_page(
         request, 'parser.html', page='parser',
         games=games, app_id=app_id, explain=explain,
         flips=found[(page - 1) * PAGE_SIZE:page * PAGE_SIZE],
-        count=len(found), priced=len(flips), profitable=sum(flip.profit > 0 for flip in flips),
+        count=len(found), priced=len(flips), profitable=sum(flip.profit > 0 for flip in flips if flip.item.sold),
         reliable=sum(flip.is_reliable for flip in flips),
         sorts={value: label for value, (label, _) in SORTS.items()}, sort=sort,
         demands={value: label for value, (label, _) in DEMANDS.items()}, demand=demand,
