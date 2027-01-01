@@ -38,10 +38,12 @@ class MarketItemRepository(BaseRepository[MarketItem]):
         query = select(MarketItem.name).where(MarketItem.app_id == app_id, MarketItem.sold_checked_at < before)
         return list(self.session.scalars(query.order_by(MarketItem.sold_checked_at, MarketItem.name).limit(limit)).all())
 
-    def get_priced(self, app_id: str) -> list[tuple[MarketItem, Price]]:
+    def get_priced(self, app_id: str, name: str | None = None) -> list[tuple[MarketItem, Price]]:
         same_item = and_(Price.app_id == MarketItem.app_id, Price.name == MarketItem.name)
         query = select(MarketItem, Price).join(Price, same_item)
         query = query.where(MarketItem.app_id == app_id, MarketItem.sold_checked_at.is_not(None))
+        if name is not None:
+            query = query.where(MarketItem.name == name)
         return [tuple(row) for row in self.session.execute(query)]
 
     def make_sales_old(self, app_id: str, checked_at: datetime) -> None:

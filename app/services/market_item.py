@@ -114,11 +114,11 @@ class MarketItemService:
         """Комиссии по последнему известному минимуму: кабинету незачем ради них ходить в Steam."""
         return WalletInfo(currency=Currency.RUB, market_minimum=self.get_market_minimum() // 3)
 
-    def get_priced(self, app_id: str) -> list[MarketItemRead]:
-        """Предметы игры, у которых уже известна цена."""
+    def get_priced(self, app_id: str, name: str | None = None) -> list[MarketItemRead]:
+        """Предметы игры, у которых уже известна цена. С name — только этот предмет."""
         with get_db() as session:
             found = []
-            for item, price in MarketItemRepository(session).get_priced(app_id):
+            for item, price in MarketItemRepository(session).get_priced(app_id, name):
                 shown = MarketItemRead.model_validate(item)
                 for field in ('buy_order', 'sell_order', 'orders_count', 'sellers_count', 'checked_at'):
                     setattr(shown, field, getattr(price, field))

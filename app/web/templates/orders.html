@@ -25,33 +25,38 @@
   <div><button class="button main">Сохранить</button></div>
 </form>
 
-{% if planned or standing or bought %}
-<dl class="totals">
-  <div><dt>Заявок стоит</dt><dd>{{ standing | length }}</dd></div>
-  <div><dt>{{ 'Ждут очереди' if is_on else 'Поставит, если включить' }}</dt><dd>{{ waiting }}</dd></div>
-  <div data-tip="Steam спишет деньги, только когда кто-то продаст предмет по заявке. До этого они остаются на балансе."><dt>На сумму</dt><dd>{{ standing_total | rub }}</dd></div>
-  <div><dt>Купили и продали</dt><dd>{{ sold }}</dd></div>
-  <div data-tip="Сколько получили за проданное минус сколько заплатили, комиссии учтены. "><dt>Заработали</dt><dd class="{{ 'plus' if profit > 0 else 'minus' if profit < 0 }}">{{ profit | rub }}</dd></div>
+<div data-live>
+<dl class="totals" data-part="totals">
+  <div data-tip="Steam спишет деньги, только когда кто-то продаст предмет по заявке. До этого они остаются на балансе."><dt>Заявок стоит на сумму</dt><dd>{{ standing_total | rub }}</dd></div>
   <div data-tip="Купили по заявкам, но ещё не продали."><dt>Лежит непроданным</dt><dd>{{ unsold | rub }}</dd></div>
+  <div><dt>Купили и продали</dt><dd>{{ sold }}</dd></div>
+  <div data-tip="Сколько получили за проданное минус сколько заплатили, комиссии учтены."><dt>Заработали</dt><dd class="{{ 'plus' if profit > 0 else 'minus' if profit < 0 }}">{{ profit | rub }}</dd></div>
 </dl>
-{% if bought %}<p class="counts"><a href="/deals?kind=orders">Что бот уже купил и за сколько продал</a></p>{% endif %}
+<nav class="tabs" data-part="tabs" aria-label="Какие заявки показать">
+  <a class="button {{ 'main' if show == 'standing' }}" href="/orders?show=standing" {% if show == 'standing' %}aria-current="true"{% endif %}>Стоят в Steam: {{ standing | length }}</a>
+  <a class="button {{ 'main' if show == 'waiting' }}" href="/orders?show=waiting" {% if show == 'waiting' %}aria-current="true"{% endif %}>{{ 'Ждут очереди' if is_on else 'Поставит, если включить' }}: {{ waiting }}</a>
+  {% if bought %}<a class="button" href="/deals?kind=orders">Уже купил: {{ bought }}</a>{% endif %}
+</nav>
 
 <form class="filters" method="get" action="/orders">
+  <input type="hidden" name="show" value="{{ show }}">
   <input type="search" name="q" value="{{ query }}" placeholder="Найти предмет" aria-label="Найти предмет">
   <select name="sort" aria-label="Порядок" data-submit>
     {% for value, label in sorts.items() %}<option value="{{ value }}" {{ 'selected' if value == sort }}>{{ label }}</option>{% endfor %}
   </select>
 </form>
-<p class="muted counts">{% if query %}Найдено: {{ count }}. {% endif %}Всего в списке {{ planned }} на {{ planned_total | rub }}.{% if extra %} Подходит ещё {{ extra }}, но Steam разрешает заявок примерно на десять балансов, то есть на {{ allowed | rub }}.{% endif %} Если каждая сработает по разу, чистыми выйдет {{ planned_profit | rub }}: одни срабатывают раз в месяц, другие раз в год.</p>
-{% endif %}
 
+<div data-part="list">
 {% if flips %}
-{{ flip_table(flips, explain, standing, games) }}
+<p class="muted counts">{{ 'Найдено' if query else 'Всего' }} {{ found }} на {{ found_total | rub }}. Если каждая сработает по разу, чистыми выйдет {{ found_profit | rub }}: одни срабатывают раз в месяц, другие раз в год.{% if show == 'waiting' and extra %} Подходит ещё {{ extra }}, но Steam разрешает заявок примерно на десять балансов, то есть на {{ allowed | rub }}.{% endif %}</p>
+{{ flip_table(flips, explain, standing if show == 'standing' else none, games) }}
 <nav class="pager" aria-label="Страницы">
   {% if newer %}<a class="button" href="{{ newer }}">Назад</a>{% endif %}
   {% if older %}<a class="button" href="{{ older }}">Дальше</a>{% endif %}
 </nav>
 {% else %}
-<p class="muted">{% if planned %}По этому запросу предметов нет.{% elif unsold %}Новых заявок бот пока не ставит: в непроданном уже {{ unsold | rub }}. Продолжит, когда что-нибудь продаст.{% else %}Покупать пока нечего: в выбранных играх ничего не подходит, или парсер их ещё не собрал.{% endif %}</p>
+<p class="muted">{% if query %}По этому запросу предметов нет.{% elif show == 'standing' %}Пока ни одной. {{ 'Бот ставит их понемногу, сначала самые выгодные.' if is_on else 'Появятся, когда включишь закупку.' }}{% elif standing %}Очередь пуста: всё, что подходит, уже стоит.{% elif unsold %}Новых заявок бот пока не ставит: в непроданном уже {{ unsold | rub }}. Продолжит, когда что-нибудь продаст.{% else %}Покупать пока нечего: в выбранных играх ничего не подходит, или парсер их ещё не собрал.{% endif %}</p>
 {% endif %}
+</div>
+</div>
 {% endblock %}

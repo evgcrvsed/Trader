@@ -1,5 +1,6 @@
 from collections import defaultdict
 from collections.abc import Iterable
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 from db.session import get_db
@@ -111,6 +112,16 @@ class OrderService:
         if self.get_unsold_money() >= settings.max_unsold:  # новых не ставим, а стоящие не снимаем: иначе дёргали бы их после каждой сделки
             plan = [flip for flip in plan if flip.item.key in prices]
         return plan if limit is None else fit(plan, limit, prices)
+
+    def get_flips(self, orders: Iterable[OrderRead], known: Iterable[Flip]) -> list[Flip]:
+        """Расчёт по заявкам, которые уже стоят, с их настоящей ценой. known — что посчитано в плане, но оттуда предмет мог и выпасть."""
+        flips, wallet = {flip.item.key: flip for flip in known}, MarketItemService().get_wallet()
+        found = []
+        for order in orders:
+            flip = flips.get(order.key) or next((estimate(item, wallet) for item in MarketItemService().get_priced(*order.key)), None)
+            if flip:
+                found.append(replace(flip, cost=order.price))
+        return found
 
     def get_purchases(self) -> list[Trade]:
         """Что купили по заявкам: тогда на предмете стояла наша и была не дешевле покупки."""

@@ -341,6 +341,20 @@ function watchGames(box) {
   }, 5000);
 }
 
+function watchLive(box) {
+  setInterval(async () => {
+    try {
+      const response = await fetch(location.pathname + location.search);
+      if (response.redirected) location.href = '/login';
+      const page = new DOMParser().parseFromString(await response.text(), 'text/html');
+      for (const part of page.querySelectorAll('[data-live] [data-part]')) {
+        const old = box.querySelector(`[data-part=${part.dataset.part}]`);
+        if (old && old.innerHTML !== part.innerHTML) old.replaceWith(part);
+      }
+    } catch { /* кабинет перезапускается, спросим ещё раз */ }
+  }, 15000);
+}
+
 function watchTips() {
   const tip = document.createElement('div');
   tip.className = 'tip';
@@ -376,6 +390,7 @@ document.querySelectorAll('[data-lots]').forEach(watchLots);
 document.querySelectorAll('[data-filter]').forEach(watchFilter);
 document.querySelectorAll('[data-logs]').forEach(watchLogs);
 document.querySelectorAll('[data-games]').forEach(watchGames);
+document.querySelectorAll('[data-live]').forEach(watchLive);
 for (const select of document.querySelectorAll('[data-submit]')) {
   select.addEventListener('change', () => select.form.requestSubmit());
 }

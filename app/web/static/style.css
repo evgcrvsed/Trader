@@ -123,6 +123,7 @@ progress::-webkit-progress-bar { background: var(--line); } progress::-webkit-pr
 .tip { position: fixed; z-index: 10; width: max-content; max-width: min(360px, calc(100vw - 24px)); padding: 10px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--raised); box-shadow: 0 8px 24px rgb(0 0 0 / .45); font-size: 14px; white-space: pre-line; pointer-events: none; }
 .item-cell a { text-decoration: none; } .item-cell a:hover { color: var(--accent-hover); text-decoration: underline; }
 .item-cell img { flex: none; object-fit: contain; border-radius: 6px; background: var(--bg); }
+.tabs { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 16px; }
 .pager { display: flex; align-items: center; justify-content: flex-end; gap: 10px; margin-top: 14px; }
 summary { cursor: pointer; } .lot summary { color: var(--muted); font-size: 13px; }
 .lot details p { margin-top: 6px; max-height: 220px; overflow: auto; font-size: 13px; white-space: pre-line; overflow-wrap: anywhere; }
