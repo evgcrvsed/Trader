@@ -10,7 +10,7 @@ LEVEL_MARKS = {logging.WARNING: 'ВНИМАНИЕ: ', logging.ERROR: 'ОШИБК
 
 
 class ShortFormatter(logging.Formatter):
-    """31.12 20:41:05 | Снайпер  | текст. Уровень виден только у предупреждений и ошибок."""
+    """31.12 20:41:05 | Продавец | текст. Уровень виден только у предупреждений и ошибок."""
 
     def __init__(self) -> None:
         super().__init__('%(asctime)s | %(name)-8s | %(mark)s%(message)s', '%d.%m %H:%M:%S')

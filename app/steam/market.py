@@ -208,12 +208,15 @@ class SteamMarket:
         return [BuyOrder.model_validate(row) for row in self._load_all('QueryMyBuyOrders', True)]
 
     @login_required
-    def create_order(self, app_id: str, name: str, price: int, currency: int, confirmation_id: str | None = None) -> BuyOrderResult:
-        """Заявка на покупку одной штуки. Цена — сколько заплатим, в копейках."""
+    def create_order(self, app_id: str, name: str, price: int, confirmation_id: str | None = None) -> BuyOrderResult:
+        """Заявка на покупку одной штуки. Цена — сколько заплатим, в копейках.
+
+        Сбой сети не значит, что заявки нет: перед повтором нужно перечитать свои заявки.
+        """
         order = {
             'appid': int(app_id),
             'market_hash_name': name,
-            'eCurrency': currency,
+            'eCurrency': self.currency,
             'price_total': price,
             'quantity': 1,
             'tradefee_tax': 0,
@@ -221,11 +224,15 @@ class SteamMarket:
         }
         if confirmation_id:
             order['confirmation_id'] = confirmation_id
-        return BuyOrderResult.model_validate(self._change('CreateBuyOrder', order))
+        result = BuyOrderResult.model_validate(self._change('CreateBuyOrder', order))
+        self._raise_for_code(result.code)
+        return result
 
     @login_required
     def cancel_order(self, order_id: str) -> None:
-        if (code := self._change('CancelBuyOrder', order_id)) != OK:
+        code = self._change('CancelBuyOrder', order_id)
+        self._raise_for_code(code)
+        if code != OK:
             raise ApiException(f'Steam не снял заявку {order_id}, код {code}')
 
     # Общее

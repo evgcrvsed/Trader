@@ -4,6 +4,7 @@ from domain.pricing import format_rub
 from services.account import AccountService
 from services.deal import DealService
 from steam.client import SteamClient
+from steam.schemas import Deal
 
 OLD_PAGES = 10  # столько старых страниц за круг, чтобы не нагружать Steam
 
@@ -24,18 +25,19 @@ class HistoryBot(BaseBot):
         self._load_old()
 
     def _load_new(self) -> None:
+        """Сохраняем, только когда дочитали до известных: сорвись мы посередине, между ними навсегда осталась бы дыра."""
         is_first_time = not self.deals.has_any(self.account_id)
+        fresh: list[Deal] = []
         page = 1
         while deals := self.steam.market.get_deals(page):
-            added = self.deals.save(self.account_id, deals)
-            if is_first_time:
-                break
-            for deal in added:
-                what = 'продан, получили' if deal.is_sale else 'куплен за'
-                self.log.info('%s: %s %s', deal.look.title or deal.name, what, format_rub(deal.money), extra=IMPORTANT)
-            if len(added) < len(deals):
+            fresh += deals
+            if is_first_time or self.deals.has_known(self.account_id, deals):
                 break
             page += 1
+        added = self.deals.save(self.account_id, fresh)
+        for deal in reversed([] if is_first_time else added):
+            what = 'продан, получили' if deal.is_sale else 'куплен за'
+            self.log.info('%s: %s %s', deal.look.title or deal.name, what, format_rub(deal.money), extra=IMPORTANT)
 
     def _load_old(self) -> None:
         """Новые сделки сдвигают старые на страницы дальше, поэтому пропустить ничего нельзя, только прочитать дважды."""

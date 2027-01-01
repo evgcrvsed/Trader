@@ -1,10 +1,12 @@
+from datetime import UTC, datetime
+
 from fastapi import APIRouter, Request
 from fastapi.responses import RedirectResponse
 
 from domain.demand import Demand
 from domain.flips import MIN_MARGIN, Flip, estimate
 from domain.pricing import format_rub, get_junk_price
-from domain.sales import get_fair_price
+from domain.sales import YEAR, get_fair_price
 from services.market_item import MarketItemService
 from services.settings import SettingsService
 from steam.models import GameOptions
@@ -73,7 +75,11 @@ def parser_page(
     minimum = service.get_market_minimum()
     wallet = service.get_wallet()
 
-    priced = [item for item in service.get_priced(app_id) if item.sell_order > get_junk_price(minimum)]
+    is_collected = any(row['game'].app_id == app_id and row['game'].parsed_at for row in games)
+    priced = [
+        item for item in service.get_priced(app_id) if item.sell_order > get_junk_price(minimum)
+        and not (is_collected and item.sold_checked_at < datetime.now(UTC) - YEAR)  # при новом сборе не встретился, цифры прежние
+    ]
     flips = [flip for item in priced if (flip := estimate(item, wallet)).margin >= max(margin, MIN_MARGIN)]
     found = [
         flip for flip in flips
@@ -86,7 +92,7 @@ def parser_page(
     return render(
         request, 'parser.html', page='parser',
         games=games, app_id=app_id, explain=explain,
-        is_collected=any(row['game'].app_id == app_id and row['game'].parsed_at for row in games),
+        is_collected=is_collected,
         flips=found[(page - 1) * PAGE_SIZE:page * PAGE_SIZE],
         count=len(found), priced=len(priced), profitable=sum(bool(flip.item.sold) for flip in flips),
         year_profit=sum(flip.item.trades_profit or 0 for flip in found), orders_total=sum(flip.cost for flip in found),

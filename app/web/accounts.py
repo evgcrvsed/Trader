@@ -11,6 +11,7 @@ from core.logger import set_telegram
 from domain.pricing import format_rub
 from schemas.account import AccountCreate, AccountRead, AccountTransfer, AccountUpdate
 from services.account import AccountService, LoginTaken
+from services.order import OrderService
 from services.proxy import ProxyService
 from services.settings import SettingsService
 from services.steam_auth import SteamAuthService
@@ -94,7 +95,8 @@ async def update_account(request: Request, account: CurrentAccount):
 
 
 def render_form(request: Request, account: AccountRead | None, values: dict, errors: dict):
-    context = {'account': account, 'values': values, 'errors': errors, 'proxies': ProxyService().get_all()}
+    standing = len(OrderService(account.id).get_standing()) if account else 0
+    context = {'account': account, 'values': values, 'errors': errors, 'proxies': ProxyService().get_all(), 'standing': standing}
     return render(request, 'account_form.html', status_code=400 if errors else 200, page='accounts', **context)
 
 
@@ -150,7 +152,9 @@ def import_account(transfer: AccountTransfer):
         AccountService().create(transfer.account)
     except LoginTaken:
         raise HTTPException(409, 'Такой аккаунт здесь уже есть') from None
-    SettingsService().save_trade(transfer.settings)
+    settings, here = transfer.settings, SettingsService().get_trade()
+    settings.buyer, settings.parser.couriers_buy = here.buyer, here.parser.couriers_buy  # тратить деньги на новом месте разрешают заново
+    SettingsService().save_trade(settings)
     if transfer.telegram:
         SettingsService().save_telegram(transfer.telegram)
         set_telegram(transfer.telegram)

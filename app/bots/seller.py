@@ -12,6 +12,7 @@ from schemas.settings import SellerSettings
 from services.ignored_item import IgnoredItemService
 from services.inventory import InventoryService
 from services.lot import LotService
+from services.order import OrderService
 from services.price import PriceService
 from steam.client import SteamClient
 from steam.exceptions import ApiException, ConfirmationExpected, InvalidCredentials, TooManyRequests
@@ -41,6 +42,7 @@ class SellerBot(BaseBot):
         prices: PriceService,
         ignored_items: IgnoredItemService,
         lots: LotService,
+        orders: OrderService,
         settings: SellerSettings,
     ) -> None:
         super().__init__(steam)
@@ -50,6 +52,7 @@ class SellerBot(BaseBot):
         self.prices = prices
         self.ignored_items = ignored_items
         self.lots = lots
+        self.orders = orders
         self.settings = settings
         self.unconfirmed: set[str] = set()
         self.refused: set[str] = set()  # эти экземпляры Steam не принял, поэтому сначала предлагаем другие такие же
@@ -166,7 +169,8 @@ class SellerBot(BaseBot):
                 book = self.prices.load(item.app_id, item.name)
             else:
                 book = self.prices.get(item.app_id, item.name, lifetime=FRESH)
-        if book is None or not book.has_sellers:
+        highest = self.orders.get_highest_price(item.app_id, item.name)
+        if book is None or not (book.has_sellers or highest):
             self.log.info('%s: никто не продаёт, цену взять неоткуда, пропускаю', item.name)
             return None
 
@@ -175,6 +179,8 @@ class SellerBot(BaseBot):
         if my_prices and min(my_prices) <= book.sell_order:  # самый дешёвый лот — наш: себя не перебиваем
             foreign = book.get_cheapest_foreign(my_prices)
             price = min(my_prices) if foreign == NO_SELLERS else foreign - 1
+        if highest:
+            price = max(min(price, highest), book.buy_order)  # если в заявке дают больше, продаём сразу по ней
         price = get_buyer_price(get_seller_price(price, self.wallet), self.wallet)  # такой она выйдет после округления комиссий
         if price <= self.min_price:
             self.ignored_items.ignore(item, book.sell_order, self.settings.ignore_days)

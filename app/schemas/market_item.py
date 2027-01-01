@@ -36,3 +36,5 @@ class MarketItemRead(BaseModel):
     sell_order: int = 0
     orders_count: int = 0
     sellers_count: int = 0
+    checked_at: datetime | None = None  # когда узнали цену
+    sold_checked_at: datetime | None = None  # когда узнали продажи

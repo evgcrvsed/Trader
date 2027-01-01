@@ -33,10 +33,10 @@ class MarketItemService:
             ParsedGameRepository(session).save(game.app_id, game.model_dump(exclude={'app_id'}))
 
     def restart(self, app_id: str) -> None:
-        """Собрать игру заново: предметы остаются, обновятся цены и продажи."""
+        """Собрать игру заново. Прежние цифры остаются, пока не узнаем новые: по ним держатся заявки на покупку."""
         with get_db() as session:
             ParsedGameRepository(session).save(app_id, {'next_start': 0, 'parsed_at': None})
-            MarketItemRepository(session).forget_sales(app_id)
+            MarketItemRepository(session).make_sales_old(app_id, datetime.now(UTC) - YEAR)
 
     # Предметы
 
@@ -94,14 +94,15 @@ class MarketItemService:
         with get_db() as session:
             return MarketItemRepository(session).get_with_sales(app_id, since)
 
+    def get_old(self, app_id: str, before: datetime, limit: int) -> list[str]:
+        """Предметы, о продажах которых давно не узнавали, сначала самые забытые."""
+        with get_db() as session:
+            return MarketItemRepository(session).get_old(app_id, before, limit)
+
     def count_profitable(self, app_id: str) -> int:
         """Сколько предметов игры принесли бы за прошлый год прибыль."""
         with get_db() as session:
             return MarketItemRepository(session).count_profitable(app_id)
-
-    def get_names(self, app_id: str) -> list[str]:
-        with get_db() as session:
-            return MarketItemRepository(session).get_names(app_id)
 
     def get_market_minimum(self) -> int:
         """Минимум маркета, каким его последний раз видел бот."""
@@ -119,7 +120,7 @@ class MarketItemService:
             found = []
             for item, price in MarketItemRepository(session).get_priced(app_id):
                 shown = MarketItemRead.model_validate(item)
-                for field in ('buy_order', 'sell_order', 'orders_count', 'sellers_count'):
+                for field in ('buy_order', 'sell_order', 'orders_count', 'sellers_count', 'checked_at'):
                     setattr(shown, field, getattr(price, field))
                 found.append(shown)
             return found

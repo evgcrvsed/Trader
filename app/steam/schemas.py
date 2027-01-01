@@ -8,7 +8,7 @@ from collections import Counter
 from collections.abc import Iterable
 from datetime import datetime
 from itertools import batched
-from typing import Any, ClassVar
+from typing import Any, ClassVar, Self
 
 from pydantic import (
     AliasChoices,
@@ -55,10 +55,11 @@ class OrderBook(SteamSchema):
     currency: int = Field(validation_alias='eCurrency')
     orders_count: int = Field(0, validation_alias='cBuyOrders')
     sellers_count: int = Field(0, validation_alias='cSellOrders')
-    # Начало очереди продавцов: цена, сколько лотов по ней, следующая цена… В базе не хранится
+    # Начала обеих очередей: цена, сколько по ней лотов или заявок, следующая цена… В базе не хранятся
     sell_levels: list[int] = Field([], validation_alias='rgCompactSellOrders', exclude=True)
+    buy_levels: list[int] = Field([], validation_alias='rgCompactBuyOrders', exclude=True)
 
-    @field_validator('buy_order', 'sell_order', 'sell_levels', mode='before')
+    @field_validator('buy_order', 'sell_order', 'sell_levels', 'buy_levels', mode='before')
     @classmethod
     def empty_means_nobody(cls, value: Any, info: ValidationInfo) -> Any:
         return value or cls.model_fields[info.field_name].default
@@ -71,6 +72,11 @@ class OrderBook(SteamSchema):
         """Самый дешёвый чужой лот: свои из очереди вычитаем."""
         mine = Counter(my_prices)
         return next((price for price, count in batched(self.sell_levels, 2) if count > mine[price]), NO_SELLERS)
+
+    def without_my_order(self, my_price: int) -> Self:
+        """Стакан, в котором лучшая заявка — чужая."""
+        foreign = next((price for price, count in batched(self.buy_levels, 2) if price != my_price or count > 1), NO_ORDERS)
+        return self.model_copy(update={'buy_order': foreign})
 
 
 class ItemLook(SteamSchema):
@@ -292,6 +298,13 @@ class PurchaseResult(SteamSchema):
 
 
 class BuyOrderResult(SteamSchema):
+    OK: ClassVar = 1
+    NEEDS_CONFIRMATION: ClassVar = 22
+    LIMIT_EXCEEDED: ClassVar = 25
+    ALREADY_ORDERED: ClassVar = (29, 30)
+
     code: int = Field(validation_alias='eResult')
     order_id: str | None = Field(None, validation_alias='buy_orderid')
     confirmation_id: str | None = None
+    limit: int | None = Field(None, validation_alias=AliasPath('limits', 'amtLimit'))  # предел для суммы всех заявок
+    outstanding: int = Field(0, validation_alias=AliasPath('limits', 'amtOutstanding'))  # и на сколько их уже стоит

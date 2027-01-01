@@ -5,13 +5,13 @@ from datetime import timedelta
 from pydantic import ValidationError
 from requests.exceptions import RequestException
 
-from bots.canceler import CancelerBot
 from bots.base import BaseBot
+from bots.buyer import BuyerBot
+from bots.canceler import CancelerBot
 from bots.couriers import CourierBot
 from bots.history import HistoryBot
 from bots.parser import ParserBot
 from bots.seller import SellerBot
-from bots.sniper import SniperBot
 from core.control import Stopper
 from core.telegram import IMPORTANT
 from domain.pricing import format_rub
@@ -24,14 +24,16 @@ from services.ignored_item import IgnoredItemService
 from services.inventory import InventoryService
 from services.lot import LotService
 from services.market_item import MarketItemService
+from services.order import OrderService
 from services.price import PriceService
-from services.sniper_item import SniperItemService
+from services.settings import SettingsService
 from services.steam_auth import SteamAuthService
 from steam.client import SteamClient
 from steam.exceptions import (
     ApiException,
     ConfirmationExpected,
     InvalidCredentials,
+    OrderRefused,
     ProxyConnectionError,
     TooManyRequests,
 )
@@ -39,7 +41,7 @@ from steam.limiter import RateLimiter
 
 LOOP_PAUSE = 5 * 60
 # Достаточно подождать. ValidationError — Steam ответил не так, как мы ждём
-PASSING_ERRORS = (RequestException, ApiException, TooManyRequests, ConfirmationExpected, ValidationError)
+PASSING_ERRORS = (RequestException, ApiException, TooManyRequests, ConfirmationExpected, OrderRefused, ValidationError)
 EXPECTED_ERRORS = (*PASSING_ERRORS, InvalidCredentials, ProxyConnectionError)  # нужно входить заново
 
 log = logging.getLogger('Бот')
@@ -55,22 +57,22 @@ def trade(account: AccountRead, settings: TradeSettings, stopper: Stopper, is_re
     )
 
     prices = PriceService(steam, timedelta(minutes=settings.price_lifetime))
-    helpers = []  # работают между кругами продажи, первый — важнее
-    if settings.parser.couriers:
-        helpers.append(CourierBot(steam, prices, MarketItemService(), CourierService(), settings.parser))
+    # Между кругами продажи работают помощники. Курьеры заняты редко и недолго, поэтому они вне очереди, остальные чередуются
+    couriers = [CourierBot(steam, prices, MarketItemService(), CourierService(), settings.parser)] if settings.parser.couriers else []
+    # Выключенной закупке тоже есть дело: снять заявки, которые она поставила
+    helpers: list[BuyerBot | ParserBot] = [BuyerBot(steam, prices, MarketItemService(), OrderService(account.id), SettingsService())]
     if settings.parser.is_on:
         helpers.append(ParserBot(steam, wallet, prices, MarketItemService(), settings.parser))
     bots: list[BaseBot] = [HistoryBot(account.id, steam, DealService(), AccountService())]
     if settings.seller.is_on:
         inventories = InventoryService(account.id, steam, stopper, timedelta(minutes=settings.inventory_lifetime))
-        bots.append(SellerBot(account.id, steam, wallet, inventories, prices, IgnoredItemService(), LotService(), settings.seller))
-    if settings.sniper.is_on:
-        bots.append(SniperBot(steam, wallet, SniperItemService(), settings.sniper))
-    if len(bots) == 1:
-        log.warning('И продажа, и покупка выключены. Включить их можно на странице «Торговля»')
+        orders = OrderService(account.id)
+        bots.append(SellerBot(account.id, steam, wallet, inventories, prices, IgnoredItemService(), LotService(), orders, settings.seller))
+    else:
+        log.warning('Продажа выключена, включить её можно на странице «Торговля»')
 
     if settings.cancel_all_on_start and not is_resumed:
-        CancelerBot(steam).process()
+        CancelerBot(steam, OrderService(account.id)).process()
 
     next_round = 0.0
     while True:
@@ -80,7 +82,9 @@ def trade(account: AccountRead, settings: TradeSettings, stopper: Stopper, is_re
             # Прерванную продажу повторяем скоро. Сбой в истории сделок не в счёт: она в списке раньше продавца
             next_round = time.monotonic() + (settings.sell_every * 60 if is_finished else LOOP_PAUSE)
         # Запросы к Steam у всех общие, поэтому между кругами продажи всё время достаётся помощникам
-        helper = next((bot for bot in helpers if bot.has_work()), None)
+        helper = next((bot for bot in (*couriers, *helpers) if bot.has_work()), None)
+        if helper in helpers:
+            helpers.append(helpers.pop(helpers.index(helper)))  # в следующий раз первым пойдёт другой
         if not (helper and run(helper, steam)):
             stopper.pause(LOOP_PAUSE)
             next_round = 0.0  # и после сбоя первым идёт продавец

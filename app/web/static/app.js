@@ -115,7 +115,7 @@ function watchTrading(cards) {
     const button = card.querySelector('[data-trading]');
     button.addEventListener('click', async () => {
       const isOn = tradingId === null;
-      if (isOn && !confirm('Бот начнёт торговать по правилам со страницы «Торговля». Запустить?')) return;
+      if (isOn && !confirm('Бот начнёт торговать по правилам со страниц «Торговля» и «Закупка». Запустить?')) return;
       button.disabled = true;
       button.textContent = isOn ? 'Запускаю…' : 'Останавливаю…';
       try {

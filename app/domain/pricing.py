@@ -16,13 +16,6 @@ def format_rub(kopecks: int) -> str:
     return f'{kopecks / 100:,.2f} ₽'.replace(',', ' ').replace('.', ',')
 
 
-def calc_kf(buy_order: int, sell_order: int) -> float:
-    """Спред: на сколько процентов продажа дороже покупки."""
-    if buy_order <= 0:  # автобаев нет — считать спред не от чего
-        return 0.0
-    return round((sell_order - buy_order) / buy_order * 100, 2)
-
-
 def get_buyer_price(seller_price: int, wallet: WalletInfo, publisher_fee_percent: float | None = None) -> int:
     """Сколько заплатит покупатель, если продавец хочет получить seller_price."""
     if publisher_fee_percent is None:

@@ -41,6 +41,7 @@
   <footer><button class="button main">Сохранить</button></footer>
 </form>
 
+{% if standing %}<p class="note warn">Бот держит в Steam заявки на покупку: {{ standing }}. Прежде чем переносить или удалять аккаунт, выключи закупку и дождись, пока он их снимет. Иначе бот о них забудет, а Steam продолжит по ним покупать.</p>{% endif %}
 {% if account and not request.app.state.is_public %}
 <form class="card danger" method="post" action="/accounts/{{ account.id }}/export">
   <div>
@@ -52,7 +53,7 @@
 {% endif %}
 
 {% if account %}
-<form class="card danger" method="post" action="/accounts/{{ account.id }}/delete" data-confirm="Удалить аккаунт {{ account.login }} из кабинета? Секреты из базы восстановить не получится.">
+<form class="card danger" method="post" action="/accounts/{{ account.id }}/delete" data-confirm="Удалить аккаунт {{ account.login }} из кабинета? Секреты из базы восстановить не получится.{% if standing %} В Steam останутся заявки на покупку: {{ standing }}.{% endif %}">
   <div>
     <h2>Удалить аккаунт</h2>
     <p class="muted">Сам аккаунт Steam не пострадает, но сохранённые здесь секреты пропадут. Убедись, что у тебя есть maFile.</p>

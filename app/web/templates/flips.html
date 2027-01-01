@@ -1,0 +1,39 @@
+{# orders — наши заявки, которые уже стоят: название предмета -> заявка. Без них столбца «Заявка» нет #}
+{% macro flip_table(flips, explain, orders=none) %}
+<div class="card table">
+  <table>
+    <thead>
+      <tr>
+        <th>Предмет</th>
+        <th data-tip="Заявка на копейку выше самой лучшей чужой. Кто захочет продать предмет сразу, продаст его нам. В TF2 мы держим её там, где навар от 30 до 50%. Поэтому она бывает и ниже чужих: до неё дойдёт, когда верхние выкупят.">Купим за</th>
+        <th data-tip="Обычная цена предмета: и за месяц, и за год половина покупок была не дешевле. Если лоты сейчас стоят меньше, берём их цену.">Продадим за</th>
+        <th data-tip="Сколько останется после комиссии и цены покупки. Процент — от вложенных денег.">Чистыми</th>
+        <th data-tip="Проверка на прошлом: бот весь год держал бы одну штуку — заявку на таком же уровне, как сейчас, потом лот по обычной цене, и оба не дороже нынешних. Комиссия учтена, неделя до продажи тоже, если в этой игре она есть. Другие тоже ставят заявки, поэтому нам достанется только часть таких продаж, иногда маленькая.">За прошлый год</th>
+        <th data-tip="Сколько раз предмет купили на маркете за последние 30 дней, все продавцы вместе. Горячий — хотя бы раз в день, средний — хотя бы раз в неделю.">Продаж за месяц</th>
+        {% if orders is not none %}<th data-tip="Уже стоит в Steam или ещё ждёт, пока бот до неё дойдёт: между запросами нужна пауза.">Заявка</th>{% endif %}
+      </tr>
+    </thead>
+    <tbody>
+      {% for flip in flips %}
+      {% set item = flip.item %}
+      {% set tip = explain(flip) %}
+      {% set order = orders.get(item.name) if orders is not none %}
+      <tr>
+        <td>
+          <div class="item-cell">
+            {% if item.icon %}<img src="https://community.akamai.steamstatic.com/economy/image/{{ item.icon }}/96fx96f" alt="" width="48" height="48" loading="lazy">{% endif %}
+            <div><a href="{{ market_url(item.app_id, item.name) }}" target="_blank" rel="noopener">{{ item.title or item.name }}</a>{% if item.kind or item.name != item.title %}<span class="hint">{{ item.kind or item.name }}</span>{% endif %}</div>
+          </div>
+        </td>
+        <td data-label="Купим за" data-tip="{{ tip }}"><strong>{{ (order.price if order else flip.cost) | rub }}</strong><span class="hint">{% if flip.is_first %}заявок {{ item.orders_count }}{% else %}сейчас дают {{ item.buy_order | rub }}{% endif %}</span></td>
+        <td data-label="Продадим за" data-tip="{{ tip }}"><strong>{{ flip.sale_price | rub }}</strong><span class="hint">продавцов {{ item.sellers_count }}</span></td>
+        <td data-label="Чистыми" data-tip="{{ tip }}"><strong class="{{ 'plus' if flip.profit > 0 else 'minus' }}">{{ '+' if flip.profit > 0 }}{{ flip.profit | rub }}</strong><span class="hint">{{ '%+d' | format(flip.margin | round | int) }}%</span></td>
+        <td data-label="За прошлый год" data-tip="{{ tip }}">{% if item.trades %}<strong class="{{ 'plus' if item.trades_profit > 0 else 'minus' }}">{{ '+' if item.trades_profit > 0 }}{{ item.trades_profit | rub }}</strong><span class="hint">сделок {{ item.trades }}</span>{% else %}<span class="muted">-</span>{% endif %}</td>
+        <td data-label="Продаж за месяц">{% if item.sold is not none %}<strong>{{ item.sold }}</strong><span class="hint demand" data-level="{{ flip.demand }}">{{ flip.demand }} спрос</span>{% else %}-{% endif %}</td>
+        {% if orders is not none %}<td data-label="Заявка">{% if order %}<strong class="plus">стоит</strong><span class="hint">с {{ order.placed_at | local_time }}</span>{% else %}<span class="muted">в очереди</span>{% endif %}</td>{% endif %}
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endmacro %}

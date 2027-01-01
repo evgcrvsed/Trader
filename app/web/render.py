@@ -22,7 +22,6 @@ MESSAGES = {
     'string_pattern_mismatch': 'проверь формат',
     'int_parsing': 'нужно целое число',
     'decimal_parsing': 'нужно число',
-    'float_parsing': 'нужно число',
     'greater_than': 'должно быть больше нуля',
     'greater_than_equal': 'слишком мало',
     'less_than_equal': 'слишком много',

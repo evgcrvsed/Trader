@@ -10,6 +10,8 @@ from steam.models import GameOptions
 from steam.schemas import WalletInfo
 
 MIN_MARGIN = 30  # %, при меньшем наваре любая просадка цены съедает весь заработок
+GOOD_MARGIN = 50  # %, ради большего заявку не опускаем: так дёшево почти не отдают, и за год выходит меньше
+MARKUP = 1.5  # во столько раз дороже обычного можно выставить купленное. Самый дешёвый лот бывает и в десять раз дороже
 # Дёшево тут отдают, только когда верхние заявки выкупили, поэтому своя пригодится и ниже чужих.
 # В остальных играх такие продажи достаются тому, чья заявка самая высокая
 PATIENT_GAMES = {GameOptions.TF2.app_id}
@@ -51,13 +53,18 @@ def estimate(item: MarketItemRead, wallet: WalletInfo) -> Flip:
 
 
 def get_order_price(app_id: str, best_order: int, sale_price: int, wallet: WalletInfo) -> int:
-    """На копейку выше лучшей чужой заявки, а там, где есть смысл ждать, — не дороже, чем окупится."""
+    """На копейку выше лучшей чужой заявки, а там, где есть смысл ждать, — ещё и так, чтобы навар был от 30 до 50%."""
     price = best_order + 1
     if app_id in PATIENT_GAMES:
-        price = min(price, get_highest_order(sale_price, wallet))
+        price = min(max(price, get_order_for(GOOD_MARGIN, sale_price, wallet)), get_highest_order(sale_price, wallet))
     return max(price, wallet.lowest_price)
 
 
 def get_highest_order(sale_price: int, wallet: WalletInfo) -> int:
     """До какой цены можно поднять заявку, чтобы перепродажа ещё окупалась."""
-    return int(get_seller_price(sale_price, wallet) / (1 + MIN_MARGIN / 100))
+    return get_order_for(MIN_MARGIN, sale_price, wallet)
+
+
+def get_order_for(margin: int, sale_price: int, wallet: WalletInfo) -> int:
+    """Сколько заплатить, чтобы на перепродаже заработать столько процентов."""
+    return int(get_seller_price(sale_price, wallet) / (1 + margin / 100))

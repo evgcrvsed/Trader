@@ -12,6 +12,12 @@ class DealService:
         with get_db() as session:
             return DealRepository(session).has_any(account_id)
 
+    def has_known(self, account_id: int, deals: list[Deal]) -> bool:
+        """Есть ли среди них уже сохранённые."""
+        with get_db() as session:
+            known = DealRepository(session).get_keys(account_id, {deal.listing_id for deal in deals})
+            return any((deal.listing_id, deal.is_sale, deal.made_at) in known for deal in deals)
+
     def save(self, account_id: int, deals: list[Deal]) -> list[Deal]:
         """Запоминает сделки и возвращает те, которых ещё не было."""
         rows = [
@@ -31,10 +37,10 @@ class DealService:
             added = DealRepository(session).save_new(rows)
         return [deal for deal in deals if (deal.listing_id, deal.is_sale, deal.made_at) in added]
 
-    def get_trades(self) -> list[Trade]:
-        """Сделки целиком, сначала свежие."""
+    def get_trades(self, app_id: str | None = None) -> list[Trade]:
+        """Сделки целиком, сначала свежие. Без app_id — по всем играм."""
         with get_db() as session:
-            events = DealRepository(session).get_events()
+            events = DealRepository(session).get_events(app_id)
         return sorted(match(events), key=lambda trade: trade.last.made_at, reverse=True)
 
     def get_items(self, trades: list[Trade]) -> dict[int, DealRead]:

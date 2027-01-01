@@ -2,7 +2,6 @@
 
 python main.py                  открыть кабинет на http://localhost:8321
 python main.py import-old data  перенести .env и старые файлы из папки data в PostgreSQL
-python main.py snipe 590830     поставить собранную игру в очередь снайпера
 python main.py set-password     задать пароль кабинета, сам пароль читается с ввода
 """
 
@@ -16,13 +15,9 @@ from sqlalchemy.exc import OperationalError
 
 from core.config import CabinetSettings, DatabaseSettings
 from core.logger import set_telegram, set_verbose, setup_logging
-from domain.links import make_url
 from db.session import init_db
-from schemas.sniper_item import SniperItemCreate
 from services.legacy_import import import_old_storage
-from services.market_item import MarketItemService
 from services.settings import SettingsService, WeakPassword
-from services.sniper_item import SniperItemService
 from services.trading import TradingManager
 from web.app import create_app
 
@@ -48,25 +43,10 @@ def set_password() -> None:
     print('Пароль сохранён')
 
 
-def snipe(game_id: str) -> None:
-    urls = [make_url(game_id, name) for name in MarketItemService().get_names(game_id)]
-    if not urls:
-        log.error('Игра %s ещё не собрана', game_id)
-        return
-    try:
-        items = [SniperItemCreate.from_url(url) for url in urls]
-    except ValueError as error:
-        log.error('%s', error)
-        return
-    added = SniperItemService().add(items)
-    log.info('Игра %s: в очередь снайпера добавлено %d, уже были %d', game_id, added, len(urls) - added)
-
-
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description='Бот для торговли на маркете Steam. Без команды открывает кабинет.')
     commands = parser.add_subparsers(dest='command', metavar='команда')
     commands.add_parser('import-old', help='перенести .env и старые файлы в PostgreSQL').add_argument('folder', type=Path)
-    commands.add_parser('snipe', help='поставить собранную игру в очередь снайпера').add_argument('game_id')
     commands.add_parser('set-password', help='задать пароль кабинета')
     return parser.parse_args()
 
@@ -88,8 +68,6 @@ def main() -> None:
 
     if args.command == 'import-old':
         import_old_storage(args.folder.resolve())
-    elif args.command == 'snipe':
-        snipe(args.game_id)
     elif args.command == 'set-password':
         set_password()
     else:

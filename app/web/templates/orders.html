@@ -1,0 +1,50 @@
+{% extends 'base.html' %}
+{% from 'fields.html' import field, switch %}
+{% from 'flips.html' import flip_table %}
+{% block title %}Закупка · Trader{% endblock %}
+{% block content %}
+<header class="top"><h1>Закупка</h1></header>
+{% if saved %}<p class="note good" role="status">Сохранено. {{ 'Бот учтёт это в ближайшие минуты.' if is_running else 'Подействует, когда запустишь торговлю.' }}</p>{% endif %}
+{% if errors %}<p class="note bad" role="alert">Не сохранено: проверь отмеченные поля.</p>{% endif %}
+{% if planned and not is_selling %}<p class="note warn">На странице «Торговля» выключена продажа TF2: купленное останется лежать в инвентаре.</p>{% endif %}
+{% if standing and not is_running %}<p class="note warn">Торговля остановлена, но заявки стоят, и Steam покупает по ним без бота. Чтобы их снять, запусти торговлю и выключи закупку.</p>{% endif %}
+
+<form class="card form" method="post" action="/orders">
+  {{ switch('is_on', 'Покупать скины TF2', values.is_on, hint='Бот держит заявки намного дешевле обычной цены, а купленное сам продаёт. Деньги Steam спишет, когда заявка сработает. Выключишь, и бот снимет все свои заявки') }}
+  <div class="pair">
+    {{ field('max_price', 'Заявка не дороже', values, errors, type='number', unit='₽') }}
+    {{ field('max_unsold', 'Остановиться, когда в непроданном', values, errors, type='number', unit='₽', hint='Накопится столько в купленном, и новых заявок бот не ставит, пока что-нибудь не продаст. Стоящие остаются, так что при обвале цен Steam может потратить и весь баланс') }}
+  </div>
+  <div><button class="button main">Сохранить</button></div>
+</form>
+
+{% if planned or standing or bought %}
+<dl class="totals">
+  <div><dt>Заявок стоит</dt><dd>{{ standing | length }}</dd></div>
+  <div><dt>{{ 'Ждут очереди' if is_on else 'Поставит, если включить' }}</dt><dd>{{ waiting }}</dd></div>
+  <div data-tip="Steam спишет деньги, только когда кто-то продаст предмет по заявке. До этого они остаются на балансе."><dt>На сумму</dt><dd>{{ standing_total | rub }}</dd></div>
+  <div><dt>Купили и продали</dt><dd>{{ sold }}</dd></div>
+  <div data-tip="Сколько получили за проданное минус сколько заплатили, комиссии учтены. "><dt>Заработали</dt><dd class="{{ 'plus' if profit > 0 else 'minus' if profit < 0 }}">{{ profit | rub }}</dd></div>
+  <div data-tip="Купили по заявкам, но ещё не продали."><dt>Лежит непроданным</dt><dd>{{ unsold | rub }}</dd></div>
+</dl>
+{% if bought %}<p class="counts"><a href="/deals?kind=orders">Что бот уже купил и за сколько продал</a></p>{% endif %}
+
+<form class="filters" method="get" action="/orders">
+  <input type="search" name="q" value="{{ query }}" placeholder="Найти предмет" aria-label="Найти предмет">
+  <select name="sort" aria-label="Порядок" data-submit>
+    {% for value, label in sorts.items() %}<option value="{{ value }}" {{ 'selected' if value == sort }}>{{ label }}</option>{% endfor %}
+  </select>
+</form>
+<p class="muted counts">{% if query %}Найдено: {{ count }}. {% endif %}Всего в списке {{ planned }} на {{ planned_total | rub }}.{% if extra %} Подходит ещё {{ extra }}, но Steam разрешает заявок примерно на десять балансов, то есть на {{ allowed | rub }}.{% endif %} Если каждая сработает по разу, чистыми выйдет {{ planned_profit | rub }}: одни срабатывают раз в месяц, другие раз в год.</p>
+{% endif %}
+
+{% if flips %}
+{{ flip_table(flips, explain, standing) }}
+<nav class="pager" aria-label="Страницы">
+  {% if newer %}<a class="button" href="{{ newer }}">Назад</a>{% endif %}
+  {% if older %}<a class="button" href="{{ older }}">Дальше</a>{% endif %}
+</nav>
+{% else %}
+<p class="muted">{% if planned %}По этому запросу предметов нет.{% elif unsold %}Новых заявок бот пока не ставит: в непроданном уже {{ unsold | rub }}. Продолжит, когда что-нибудь продаст.{% else %}Покупать пока нечего: парсер ещё не собрал TF2 или под эти пределы ничего не подходит.{% endif %}</p>
+{% endif %}
+{% endblock %}

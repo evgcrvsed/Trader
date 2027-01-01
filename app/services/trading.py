@@ -34,7 +34,7 @@ class LastMessage(logging.Handler):
 
 
 class TradingManager:
-    """Запускает и останавливает торговлю. Аккаунт один за раз: общую очередь предметов двое не поделят."""
+    """Запускает и останавливает торговлю. Аккаунт один за раз: лимит запросов к Steam у них был бы общий."""
 
     def __init__(self, run: Callable[[AccountRead, Stopper, bool], None] | None = None) -> None:
         self.accounts = AccountService()

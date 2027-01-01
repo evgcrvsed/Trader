@@ -1,6 +1,6 @@
 """Настройки торговли. Цены в копейках."""
 
-from pydantic import BaseModel, NonNegativeFloat, NonNegativeInt, PositiveInt
+from pydantic import BaseModel, NonNegativeInt, PositiveInt
 
 from steam.models import GameOptions
 
@@ -17,13 +17,10 @@ class SellerSettings(BaseModel):
     max_per_item: PositiveInt = 2
 
 
-class SniperSettings(BaseModel):
-    is_on: bool = False
-    min_spread: NonNegativeFloat = 60
-    max_buy_price: PositiveInt = 50_000
-    cheap_price: NonNegativeInt = 1_000
-    cheap_min_spread: NonNegativeFloat = 100
-    max_buy_orders: PositiveInt = 850
+class BuyerSettings(BaseModel):
+    is_on: bool = False  # тратить деньги бот начинает, только когда владелец сам это включит
+    max_price: PositiveInt = 50_000
+    max_unsold: PositiveInt = 250_000  # столько денег может лежать в купленном, но ещё не проданном
 
 
 class ParserSettings(BaseModel):
@@ -50,5 +47,5 @@ class TradeSettings(BaseModel):
     inventory_lifetime: PositiveInt = 60  # минут
     verbose_logs: bool = False
     seller: SellerSettings = SellerSettings()
-    sniper: SniperSettings = SniperSettings()
+    buyer: BuyerSettings = BuyerSettings()
     parser: ParserSettings = ParserSettings()

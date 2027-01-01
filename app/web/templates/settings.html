@@ -26,22 +26,6 @@
   </section>
 
   <section class="card form">
-    <h2>Снайпер</h2>
-    {{ switch('sniper_is_on', 'Ставить заявки на покупку', values.sniper_is_on, hint='Пока не работает: переделывается под новый маркет Steam') }}
-    <div class="pair">
-      {{ field('sniper_min_spread', 'Спред больше', values, errors, type='number', unit='%', hint='На сколько продажа дороже покупки') }}
-      {{ field('sniper_max_buy_price', 'Покупать дешевле', values, errors, type='number', unit='₽', hint='Дорогие предметы не трогаем') }}
-    </div>
-    <div class="pair">
-      {{ field('sniper_cheap_price', 'Дешёвым считать до', values, errors, type='number', unit='₽', hint='По цене продажи') }}
-      {{ field('sniper_cheap_min_spread', 'Спред для дешёвых больше', values, errors, type='number', unit='%') }}
-    </div>
-    <div class="pair">
-      {{ field('sniper_max_buy_orders', 'Заявок одновременно', values, errors, type='number', unit='шт.') }}
-    </div>
-  </section>
-
-  <section class="card form">
     <h2>Парсер</h2>
     {{ switch('parser_is_on', 'Собирать предметы игр', values.parser_is_on, hint='Работает в паузах между кругами продажи. Результат — на странице «Парсер»') }}
     {{ field('parser_games', 'Какие игры', values, errors, placeholder='322330, 440', hint='Номера игр из их адреса в магазине Steam, через запятую. Из TF2 берутся только скины оружия') }}
@@ -76,7 +60,7 @@
       {{ field('price_lifetime', 'Помнить цены', values, errors, type='number', unit='мин', hint='Чтобы не спрашивать о мусоре заново. Выставляет бот всегда по свежей цене') }}
       {{ field('inventory_lifetime', 'Помнить инвентари', values, errors, type='number', unit='мин', hint='Новые предметы бот заметит не позже этого срока') }}
     </div>
-    {{ switch('cancel_all_on_start', 'При запуске снимать все лоты и заявки', values.cancel_all_on_start, hint='Обычно не нужно: бот и так переставляет то, что перебили') }}
+    {{ switch('cancel_all_on_start', 'При запуске снимать все лоты и заявки', values.cancel_all_on_start, hint='Обычно не нужно: бот и так переставляет то, что перебили. Заявки закупки останутся') }}
     {{ switch('verbose_logs', 'Подробные логи', values.verbose_logs, hint='Показывает и те предметы, с которыми ничего не случилось') }}
   </section>
 
