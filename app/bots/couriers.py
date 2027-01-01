@@ -11,6 +11,7 @@ from services.courier import APP_ID, CourierService
 from services.market_item import MarketItemService
 from services.price import PriceService
 from steam.client import SteamClient
+from steam.market import EXPENSIVE_FIRST
 from steam.schemas import FoundItem, MarketLot
 
 FILTERS = {'Quality': ['unusual'], 'Type': ['courier']}
@@ -57,7 +58,7 @@ class CourierBot(BaseBot):
     def _find_couriers(self) -> None:
         found: list[FoundItem] = []
         while True:
-            page = self.steam.market.search(APP_ID, len(found), FILTERS)
+            page = self.steam.market.search(APP_ID, len(found), FILTERS, EXPENSIVE_FIRST)
             found += page.items
             if not page.items or len(found) >= page.total:
                 break

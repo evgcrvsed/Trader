@@ -35,10 +35,15 @@ def summarize(points: Iterable[SalePoint], now: datetime) -> Sales:
     return Sales(
         sold=sold,
         usual_price=get_usual_price(month),
-        cheap_price=get_price_at(month, max(MIN_FILLS, sold / 10)),
+        cheap_price=get_price_at(month, count_cheap(sold)),
         low_price=min(get_usual_price(points) for points in (year, week) if points),
         **of_year,
     )
+
+
+def count_cheap(sold: int) -> float:
+    """Сколько раз за месяц предмет отдают по дешёвой цене."""
+    return max(MIN_FILLS, sold / 10)
 
 
 def get_usual_price(points: list[SalePoint]) -> int:

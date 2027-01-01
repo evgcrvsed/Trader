@@ -4,6 +4,7 @@ from dataclasses import dataclass
 
 from domain.demand import Demand, get_demand_by_sales
 from domain.pricing import get_seller_price
+from domain.sales import count_cheap
 from schemas.market_item import MarketItemRead
 from steam.schemas import WalletInfo
 
@@ -24,6 +25,11 @@ class Flip:
     def margin(self) -> float:
         """Сколько процентов заработаем на вложенные деньги."""
         return self.profit / self.cost * 100
+
+    @property
+    def monthly_profit(self) -> int:
+        """Сколько заработаем за месяц, если успеем на каждую дешёвую продажу."""
+        return round(self.profit * count_cheap(self.item.sold)) if self.item.sold else 0
 
     @property
     def demand(self) -> Demand:

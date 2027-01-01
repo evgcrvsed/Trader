@@ -10,6 +10,7 @@ from services.market_item import MarketItemService
 from services.price import PriceService
 from steam.client import SteamClient
 from steam.exceptions import TooManyRequests
+from steam.market import POPULAR_FIRST
 from steam.models import GameOptions
 from steam.schemas import FoundItem, OrderBook, WalletInfo
 
@@ -47,7 +48,7 @@ class ParserBot(BaseBot):
             return
         section, filters = SECTIONS.get(app_id, ('', {}))
         game = self.items.get_game(app_id)
-        page = self.steam.market.search(app_id, game.next_start, filters, self.settings.max_price)
+        page = self.steam.market.search(app_id, game.next_start, filters, POPULAR_FIRST, self.settings.max_price)
         if page.game:
             game.title = f'{page.game} ({section})' if section else page.game
         game.total = min(page.total, self.settings.max_items)

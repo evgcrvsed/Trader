@@ -29,6 +29,8 @@ if TYPE_CHECKING:
 ACTIONS = '/market/actions'
 MARKET_PAGE = f'{SteamUrl.COMMUNITY_URL}/market/'
 PAGE_SIZE = 100
+POPULAR_FIRST = {'sort': 5}  # у равных порядок плавает, поэтому на следующей странице что-то повторится, а что-то пропадёт
+EXPENSIVE_FIRST = {'sort': 3, 'direction': 2}
 OK = 1
 NOT_LOGGED_ON = 21
 TOO_OFTEN = 84
@@ -77,9 +79,11 @@ class SteamMarket:
     # Поиск
 
     @login_required
-    def search(self, app_id: str, start: int, filters: dict[str, list[str]], max_price: int | None = None) -> SearchPage:
-        """Предметы игры, у которых самый дешёвый лот стоит не дороже max_price. Сначала ходовые, по 30 за раз."""
-        query = {'appid': int(app_id), 'start': start, 'sort': 5, 'filters': filters}  # 5 — по популярности
+    def search(
+        self, app_id: str, start: int, filters: dict[str, list[str]], order: dict[str, int], max_price: int | None = None,
+    ) -> SearchPage:
+        """Предметы игры, у которых самый дешёвый лот стоит не дороже max_price. По 30 за раз."""
+        query = {'appid': int(app_id), 'start': start, 'filters': filters, **order}
         if max_price:  # нижнюю границу Steam не соблюдает
             query['price'] = {'unMin': 0, 'unMax': max_price, 'eCurrency': self.currency}
         return SearchPage.model_validate(self._check(self._query(ACTIONS, 'Search', query)))
