@@ -33,7 +33,7 @@ class ParserSettings(BaseModel):
     ]
     min_price: NonNegativeInt = 1_000  # на том, что дешевле, навар копеечный
     max_price: PositiveInt = 200_000
-    portion: PositiveInt = 1_000  # столько предметов проверяем подряд, потом берём следующую игру
+    portion: PositiveInt = 300  # столько предметов проверяем подряд, потом берём следующую игру
     couriers: bool = True  # искать в Dota 2 курьеров с дорогими гемами
     couriers_max_price: PositiveInt = 300_000
     couriers_every: PositiveInt = 10  # минут

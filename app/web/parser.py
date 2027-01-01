@@ -12,7 +12,7 @@ from web.render import render
 
 PAGE_SIZE = 100
 SORTS = {
-    'year': ('Больше за прошлый год', lambda flip: flip.item.trades_profit or 0),
+    'year': ('За прошлый год', lambda flip: flip.item.trades_profit or 0),
     'margin': ('Выгоднее, %', lambda flip: flip.margin),
     'profit': ('Выгоднее, ₽', lambda flip: flip.profit),
     'sold': ('Чаще покупают', lambda flip: flip.item.sold or 0),

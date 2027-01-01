@@ -18,8 +18,8 @@
     {% for value, label in margins.items() %}<option value="{{ value }}" {{ 'selected' if value == margin }}>{{ label }}</option>{% endfor %}
   </select>
   <select name="tested" aria-label="Проверка на прошлом" data-submit>
-    <option value="1">Зарабатывали в прошлом году</option>
-    <option value="0" {{ 'selected' if tested != '1' }}>И те, что не зарабатывали</option>
+    <option value="1">Проверены годом</option>
+    <option value="0" {{ 'selected' if tested != '1' }}>И без проверки</option>
   </select>
   <select name="demand" aria-label="Спрос" data-submit>
     {% for value, label in demands.items() %}<option value="{{ value }}" {{ 'selected' if value == demand }}>{{ label }}</option>{% endfor %}
@@ -52,7 +52,7 @@
         <td>
           <div class="item-cell">
             {% if item.icon %}<img src="https://community.akamai.steamstatic.com/economy/image/{{ item.icon }}/96fx96f" alt="" width="48" height="48" loading="lazy">{% endif %}
-            <div><a href="{{ market_url(item.app_id, item.name) }}" target="_blank" rel="noopener">{{ item.title or item.name }}</a><span class="hint">{{ item.kind or item.name }}</span></div>
+            <div><a href="{{ market_url(item.app_id, item.name) }}" target="_blank" rel="noopener">{{ item.title or item.name }}</a>{% if item.kind or item.name != item.title %}<span class="hint">{{ item.kind or item.name }}</span>{% endif %}</div>
           </div>
         </td>
         <td data-label="Купим за" data-tip="{{ tip }}"><strong>{{ flip.cost | rub }}</strong><span class="hint">заявок {{ item.orders_count }}</span></td>
