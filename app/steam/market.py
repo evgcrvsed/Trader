@@ -33,7 +33,7 @@ if TYPE_CHECKING:
 ACTIONS = '/market/actions'
 MARKET_PAGE = f'{SteamUrl.COMMUNITY_URL}/market/'
 PAGE_SIZE = 100
-VISIBLE_ORDERS = 1000  # стоять заявок может и больше, но дальше Steam их не показывает
+MAX_ORDERS = 1000  # больше за раз не читаем, это уже минута запросов. Те, что старше, проверяются по одной вместе с ценой
 MANY_LOTS_FIRST = {'sort': 2, 'direction': 2}
 EXPENSIVE_FIRST = {'sort': 3, 'direction': 2}
 BILLING_FIELDS = (  # адрес нужен не всем странам, но пустые поля сайт шлёт всегда
@@ -216,8 +216,8 @@ class SteamMarket:
     @login_required
     def get_my_orders(self) -> tuple[list[BuyOrder], bool]:
         """Стоящие заявки, новые сверху. Второе значение — все ли они здесь."""
-        rows, total = self._load_rows('QueryMyBuyOrders', True, VISIBLE_ORDERS)
-        return [BuyOrder.model_validate(row['order']) for row in rows], len(rows) == total < VISIBLE_ORDERS
+        rows, total = self._load_rows('QueryMyBuyOrders', True, MAX_ORDERS)
+        return [BuyOrder.model_validate(row['order']) for row in rows], len(rows) == total < MAX_ORDERS
 
     @login_required
     def is_order_standing(self, order_id: str) -> bool:
