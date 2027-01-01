@@ -26,7 +26,7 @@ SECTIONS = {GameOptions.TF2.app_id: ('скины оружия', {'Quality': ['pa
 
 
 class ParserBot(BaseBot):
-    """Собирает предметы игр, на которых можно заработать: цены и продажи. Игры обходит порциями по очереди."""
+    """Собирает предметы игр, на которых можно заработать: цены и продажи. Сначала пробует каждую игру понемногу."""
 
     name = 'Парсер'
 
@@ -42,13 +42,15 @@ class ParserBot(BaseBot):
         self.stuck_game: str | None = None
 
     def next_game(self) -> ParsedGameRead | None:
-        """Игра, которая собрана ещё не вся. Та, на которой споткнулись, пропускает остальных вперёд."""
+        """Игра, которая собрана ещё не вся. Когда попробовали все, первой идёт та, где выгодное попадается чаще."""
         games = [self.items.get_game(app_id) for app_id in self.settings.games]
-        return min(
-            (game for game in games if not game.parsed_at),
-            key=lambda game: (game.app_id == self.stuck_game, game.next_start // self.settings.portion),
-            default=None,
-        )
+        return min((game for game in games if not game.parsed_at), key=self._get_place, default=None)
+
+    def _get_place(self, game: ParsedGameRead) -> tuple[bool, bool, float]:
+        """Место в очереди. Игра, на которой споткнулись, пропускает остальных вперёд."""
+        is_tried = game.next_start >= self.settings.portion
+        success = self.items.count_profitable(game.app_id) / game.next_start if is_tried else 0
+        return game.app_id == self.stuck_game, is_tried, -success
 
     def has_work(self) -> bool:
         return self.next_game() is not None

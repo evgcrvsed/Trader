@@ -2,6 +2,7 @@ from collections.abc import Iterable
 from datetime import UTC, datetime, timedelta
 
 from db.session import get_db
+from domain.demand import BUSY_SALES
 from domain.flips import get_highest_share, get_order_price
 from domain.replay import Replay, replay
 from domain.sales import YEAR, get_fair_price, summarize
@@ -50,8 +51,9 @@ class MarketItemService:
                 MarketItemRepository(session).save_all(rows)
 
     def can_pay_off(self, app_id: str, history: PriceHistory) -> bool:
-        """Отдавали ли предмет за год хоть раз так дёшево, чтобы перепродажа окупилась. Если нет, его цена не нужна."""
-        return self._replay(app_id, history).trades > 0
+        """Нужна ли его цена: берут не слишком часто и за год хоть раз отдали так дёшево, чтобы перепродажа окупилась."""
+        sold = summarize(history.points, datetime.now(UTC)).sold
+        return sold <= BUSY_SALES and self._replay(app_id, history).trades > 0
 
     def save_history(self, app_id: str, name: str, history: PriceHistory, book: OrderBook | None) -> None:
         now = datetime.now(UTC)
@@ -89,6 +91,11 @@ class MarketItemService:
         """Предметы, у которых продажи недавно уже узнавали."""
         with get_db() as session:
             return MarketItemRepository(session).get_with_sales(app_id, since)
+
+    def count_profitable(self, app_id: str) -> int:
+        """Сколько предметов игры принесли бы за прошлый год прибыль."""
+        with get_db() as session:
+            return MarketItemRepository(session).count_profitable(app_id)
 
     def get_names(self, app_id: str) -> list[str]:
         with get_db() as session:

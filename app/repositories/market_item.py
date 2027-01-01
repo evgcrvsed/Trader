@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import and_, select, update
+from sqlalchemy import and_, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -28,6 +28,10 @@ class MarketItemRepository(BaseRepository[MarketItem]):
 
     def get_names(self, app_id: str) -> list[str]:
         return list(self.session.scalars(select(MarketItem.name).where(MarketItem.app_id == app_id)).all())
+
+    def count_profitable(self, app_id: str) -> int:
+        query = select(func.count()).select_from(MarketItem).where(MarketItem.app_id == app_id, MarketItem.trades_profit > 0)
+        return self.session.scalar(query)
 
     def get_with_sales(self, app_id: str, since: datetime) -> set[str]:
         query = select(MarketItem.name).where(MarketItem.app_id == app_id, MarketItem.sold_checked_at >= since)

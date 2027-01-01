@@ -44,12 +44,12 @@
   <section class="card form">
     <h2>Парсер</h2>
     {{ switch('parser_is_on', 'Собирать предметы игр', values.parser_is_on, hint='Работает в паузах между кругами продажи. Результат — на странице «Парсер»') }}
-    {{ field('parser_games', 'Какие игры', values, errors, placeholder='322330, 440', hint='Номера игр из их адреса в магазине Steam, через запятую. Собираются по очереди. Из TF2 берутся только скины оружия') }}
+    {{ field('parser_games', 'Какие игры', values, errors, placeholder='322330, 440', hint='Номера игр из их адреса в магазине Steam, через запятую. Из TF2 берутся только скины оружия') }}
     <div class="pair">
       {{ field('parser_min_price', 'Предметы дороже', values, errors, type='number', unit='₽', hint='На том, что дешевле, навар копеечный') }}
       {{ field('parser_max_price', 'И не дороже', values, errors, type='number', unit='₽') }}
     </div>
-    {{ field('parser_portion', 'Предметов подряд из одной игры', values, errors, type='number', unit='шт', hint='Потом бот возьмёт следующую игру, а к этой вернётся. 300 штук — это до получаса') }}
+    {{ field('parser_portion', 'Предметов на пробу из каждой игры', values, errors, type='number', unit='шт', hint='Потом первой пойдёт игра, где выгодное попадается чаще. 300 штук — это до получаса') }}
   </section>
 
   <section class="card form">
