@@ -6,7 +6,6 @@ from functools import partial
 from bots.base import BaseBot
 from core.telegram import IMPORTANT
 from domain.pricing import format_rub
-from domain.sales import summarize
 from services.courier import APP_ID, CourierService
 from services.market_item import MarketItemService
 from services.price import PriceService
@@ -83,7 +82,7 @@ class CourierBot(BaseBot):
         with self.patience.attempt(name):
             book, history = self.steam.market.get_item(APP_ID, name)
             self.prices.save(APP_ID, name, book)
-            self.items.save_sales(APP_ID, name, summarize(history.points, datetime.now(UTC)))
+            self.items.save_history(APP_ID, name, history)
 
     def _report(self) -> None:
         self.is_reported = True

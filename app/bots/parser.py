@@ -3,7 +3,6 @@ from datetime import UTC, datetime, timedelta
 from bots.base import BaseBot
 from core.telegram import IMPORTANT
 from domain.pricing import get_junk_price, get_seller_price
-from domain.sales import summarize
 from schemas.market_item import ParsedGameRead
 from schemas.settings import ParserSettings
 from services.market_item import MarketItemService
@@ -89,7 +88,7 @@ class ParserBot(BaseBot):
                 self.are_pages_limited = True  # дальше по-старому, двумя запросами
                 raise
             self.prices.save(app_id, item.name, book)
-        self.items.save_sales(app_id, item.name, summarize(history.points, datetime.now(UTC)))
+        self.items.save_history(app_id, item.name, history)
 
     def _is_profitable(self, book: OrderBook) -> bool:
         income = get_seller_price(book.sell_order - 1, self.wallet)

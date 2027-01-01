@@ -1,6 +1,7 @@
 from datetime import datetime
 
 from sqlalchemy import DateTime, String, Text
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from models.base import Base
@@ -24,4 +25,5 @@ class MarketItem(Base):
     low_price: Mapped[int | None]
     sold_year: Mapped[int | None]
     year_price: Mapped[int | None]
+    history: Mapped[list | None] = mapped_column(JSONB, deferred=True)  # за год: [время, цена, сколько купили]
     sold_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
