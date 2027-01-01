@@ -31,6 +31,8 @@ class MarketItemRead(BaseModel):
     low_price: int | None
     sold_year: int | None
     year_price: int | None
+    trades: int | None
+    trades_profit: int | None
     buy_order: int = 0
     sell_order: int = 0
     orders_count: int = 0

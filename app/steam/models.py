@@ -22,6 +22,11 @@ class GameOptions:
     UNTURNED = Game('304930', '2', 'Unturned')
 
     @classmethod
+    def get_hold_days(cls, app_id: str) -> int:
+        """Через сколько дней купленное на маркете можно продать там же."""
+        return 0 if app_id == cls.TF2.app_id else 7
+
+    @classmethod
     def all(cls) -> list[Game]:
         return [game for game in vars(cls).values() if isinstance(game, Game)]
 

@@ -1,12 +1,13 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from db.session import get_db
+from domain.replay import replay
 from domain.sales import YEAR, summarize
 from repositories.market_item import MarketItemRepository, ParsedGameRepository
 from repositories.price import PriceRepository
 from schemas.market_item import MarketItemRead, ParsedGameRead
 from services.price import CHEAPEST_ITEM
-from steam.models import Currency
+from steam.models import Currency, GameOptions
 from steam.schemas import NO_SELLERS, PriceHistory, SearchPage, WalletInfo
 
 
@@ -47,8 +48,13 @@ class MarketItemService:
 
     def save_history(self, app_id: str, name: str, history: PriceHistory) -> None:
         now = datetime.now(UTC)
-        points = [[int(point.time.timestamp()), point.price, point.count] for point in history.points if point.time >= now - YEAR]
-        values = summarize(history.points, now)._asdict() | {'history': points, 'sold_checked_at': now}
+        past = replay(history.points, now, timedelta(days=GameOptions.get_hold_days(app_id)), self.get_wallet())
+        values = summarize(history.points, now)._asdict() | {
+            'history': [[int(point.time.timestamp()), point.price, point.count] for point in history.points if point.time >= now - YEAR],
+            'trades': past.trades,
+            'trades_profit': past.profit,
+            'sold_checked_at': now,
+        }
         with get_db() as session:
             MarketItemRepository(session).update(app_id, name, values)
 

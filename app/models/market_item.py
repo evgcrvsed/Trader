@@ -26,4 +26,8 @@ class MarketItem(Base):
     sold_year: Mapped[int | None]
     year_price: Mapped[int | None]
     history: Mapped[list | None] = mapped_column(JSONB, deferred=True)  # за год: [время, цена, сколько купили]
+
+    # Проверка на прошлом, подробности в domain/replay.py
+    trades: Mapped[int | None]
+    trades_profit: Mapped[int | None]
     sold_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

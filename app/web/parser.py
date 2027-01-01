@@ -11,7 +11,7 @@ from web.render import render
 
 PAGE_SIZE = 100
 SORTS = {
-    'month': ('Больше за месяц', lambda flip: flip.monthly_profit),
+    'year': ('Больше за прошлый год', lambda flip: flip.item.trades_profit or 0),
     'low_margin': ('Надёжнее', lambda flip: (flip.low_margin is not None, flip.low_margin or 0)),
     'margin': ('Выгоднее, %', lambda flip: flip.margin),
     'profit': ('Выгоднее, ₽', lambda flip: flip.profit),
@@ -67,7 +67,7 @@ def load_games(service: MarketItemService) -> list[dict]:
 
 @router.get('/parser')
 def parser_page(
-    request: Request, game: str = '', q: str = '', sort: str = 'month', demand: str = 'warm', margin: int = min(MARGINS), safe: str = '1',
+    request: Request, game: str = '', q: str = '', sort: str = 'year', demand: str = 'warm', margin: int = min(MARGINS), safe: str = '1',
     page: int = 1,
 ):
     service = MarketItemService()
@@ -84,14 +84,14 @@ def parser_page(
         and flip.demand in DEMANDS.get(demand, DEMANDS['any'])[1]
         and (safe != '1' or flip.is_reliable)
     ]
-    found.sort(key=SORTS.get(sort, SORTS['month'])[1], reverse=True)
+    found.sort(key=SORTS.get(sort, SORTS['year'])[1], reverse=True)
     page = max(1, page)
     return render(
         request, 'parser.html', page='parser',
         games=games, app_id=app_id, explain=explain,
         is_collected=any(row['game'].app_id == app_id and row['game'].parsed_at for row in games),
         flips=found[(page - 1) * PAGE_SIZE:page * PAGE_SIZE],
-        count=len(found), monthly_profit=sum(flip.monthly_profit for flip in found), priced=len(priced), profitable=sum(bool(flip.item.sold) for flip in flips),
+        count=len(found), year_profit=sum(flip.item.trades_profit or 0 for flip in found), priced=len(priced), profitable=sum(bool(flip.item.sold) for flip in flips),
         sorts={value: label for value, (label, _) in SORTS.items()}, sort=sort,
         demands={value: label for value, (label, _) in DEMANDS.items()}, demand=demand,
         margins=MARGINS, margin=margin, safe=safe, query=q,
