@@ -302,6 +302,8 @@ class BuyOrderResult(SteamSchema):
     NEEDS_CONFIRMATION: ClassVar = 22
     LIMIT_EXCEEDED: ClassVar = 25
     ALREADY_ORDERED: ClassVar = (29, 30)
+    # Дело во всём аккаунте: новое устройство, закрыт доступ к маркету, полон инвентарь. Сайт объясняет каждый такой отказ
+    ACCOUNT_TROUBLE: ClassVar = (11, 15, 24, 57, 65, 72, 80, 82, 83)
 
     code: int = Field(validation_alias='eResult')
     order_id: str | None = Field(None, validation_alias='buy_orderid')

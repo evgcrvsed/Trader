@@ -27,7 +27,7 @@ class ConfirmationExpected(Exception):
 
 
 class OrderRefused(Exception):
-    """Steam не принял заявку. Часто дело во всём аккаунте, поэтому остальные пока не пробуем."""
+    """Steam не принял заявку, и дело не в предмете, а в аккаунте: остальные пробовать незачем."""
 
 
 class ProxyConnectionError(Exception):

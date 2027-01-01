@@ -142,12 +142,15 @@ class OrderService:
     def _get_trades(self) -> list[Trade]:
         return [trade for trade in DealService().get_trades(APP_ID) if trade.last.account_id == self.account_id]
 
-    def get_highest_price(self, app_id: str, name: str) -> int | None:
-        """Дороже этого купленное по заявке не выставляем. None — этот предмет бот не покупал, и правило не для него."""
+    def get_highest_price(self, app_id: str, name: str, is_alone: bool) -> int | None:
+        """Дороже этого купленное по заявке не выставляем. None — этот предмет бот не покупал, и правило не для него.
+
+        Обычную цену за месяц могла уронить наша же дешёвая покупка, поэтому из двух берём большую: лишнее поправят чужие лоты.
+        is_alone — чужих лотов нет, поправить некому, и тогда берём меньшую.
+        """
         if app_id != APP_ID or not any(trade.purchase.name == name and trade.sale is None for trade in self.get_purchases()):
             return None
         with get_db() as session:
             item = MarketItemRepository(session).get_by_id((app_id, name))
-            # Большая из двух: обычную цену за месяц могла уронить наша же дешёвая покупка
-            usual = item and max(filter(None, (item.usual_price, item.year_price)), default=None)
-            return int(usual * MARKUP) if usual else None
+            prices = list(filter(None, (item.usual_price, item.year_price))) if item else []
+            return int((min if is_alone else max)(prices) * MARKUP) if prices else None

@@ -51,6 +51,8 @@ class BuyerBot(BaseBot):
         self.synced_at = self.next_sync = datetime.min.replace(tzinfo=UTC)
         self.skipped: dict[str, datetime] = {}  # предмет -> до какого времени его не трогаем
         self.is_proven = False  # видели в Steam нашу заявку с правильной ценой
+        self.trial: str | None = None  # предмет, на котором это проверяем
+        self.was_on = False  # была ли закупка включена в прошлый проход
         self.is_stopping = False  # закупку выключили, снимаем заявки
         self.is_swept = False  # сняли все, и Steam это подтвердил
         self.balance = 0
@@ -58,12 +60,13 @@ class BuyerBot(BaseBot):
         self.placed = 0
 
     def has_work(self) -> bool:
-        return time.monotonic() >= self.resume_at
+        """Выключатель действует сразу, даже если бот отдыхает после сбоя."""
+        return time.monotonic() >= self.resume_at or self.was_on and not self._get_settings().is_on
 
     def process(self) -> None:
         """Понемногу за раз: снимает лишние заявки, обновляет старые цены и ставит недостающие заявки."""
         self.resume_at = time.monotonic() + RETRY_PAUSE  # если сорвётся, пусть пока поработают другие
-        is_on = self._get_settings().is_on
+        self.was_on = is_on = self._get_settings().is_on
         standing = self.orders.get_standing()
         if is_on:
             self.is_swept = False
@@ -180,6 +183,11 @@ class BuyerBot(BaseBot):
                 self._cancel(order)
         elif mine:
             self.is_proven = True
+        elif not self.is_proven and self.trial in gone:  # до самого дешёвого лота ей было далеко, значит, Steam мог понять цену иначе
+            self._switch_off()
+            self.log.error(
+                '%s: первая заявка пропала раньше, чем я увидел её в Steam. Выключаю закупку. Посмотри в «Сделках», не купил ли её Steam дороже', self.trial,
+            )
 
     def _switch_off(self) -> None:
         settings = self.settings.get_trade()
@@ -202,6 +210,8 @@ class BuyerBot(BaseBot):
         if result.code == BuyOrderResult.OK and result.order_id:
             self.orders.accept(id_, result.order_id)
             self.placed += 1
+            if not self.is_proven:
+                self.trial = name
             return True
 
         if result.code == BuyOrderResult.LIMIT_EXCEEDED and result.limit is not None:
@@ -213,9 +223,13 @@ class BuyerBot(BaseBot):
             self.orders.forget(id_)
             self.log.info('%s: на него уже стоит заявка, которую поставил не бот', name)
             return False
-        # На такой ответ и сам сайт советует проверить, не появилась ли заявка. Поэтому запись оставляем: разберётся сверка
-        self.resume_at = time.monotonic() + REFUSED_PAUSE
-        raise OrderRefused(f'Steam не принял заявку на {name} за {format_rub(price)}, код {result.code}')
+        # На непонятный ответ и сам сайт советует проверить, не появилась ли заявка. Поэтому запись оставляем: разберётся сверка
+        reason = f'Steam не принял заявку на {name} за {format_rub(price)}, код {result.code}'
+        if result.code in BuyOrderResult.ACCOUNT_TROUBLE:
+            self.resume_at = time.monotonic() + REFUSED_PAUSE
+            raise OrderRefused(reason)
+        self.log.info(reason)
+        raise ApiException(reason)
 
     def _request(self, name: str, price: int) -> BuyOrderResult:
         """Steam может попросить подтвердить заявку в Steam Guard и повторить запрос."""

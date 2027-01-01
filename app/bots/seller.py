@@ -169,7 +169,7 @@ class SellerBot(BaseBot):
                 book = self.prices.load(item.app_id, item.name)
             else:
                 book = self.prices.get(item.app_id, item.name, lifetime=FRESH)
-        highest = self.orders.get_highest_price(item.app_id, item.name)
+        highest = self.orders.get_highest_price(item.app_id, item.name, is_alone=book is None or not book.has_sellers)
         if book is None or not (book.has_sellers or highest):
             self.log.info('%s: никто не продаёт, цену взять неоткуда, пропускаю', item.name)
             return None
