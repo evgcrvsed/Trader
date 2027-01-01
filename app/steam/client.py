@@ -70,6 +70,10 @@ class SteamClient:
         self.session.load_cookies(cookies)
         self.session.is_logged_in = True
 
+    def renew_session(self) -> None:
+        """Вход живёт сутки, но ещё полгода его можно продлевать без пароля. Так же поступает и сам сайт."""
+        self.session.http.get(f'{SteamUrl.LOGIN_URL}/jwt/refresh', params={'redir': SteamUrl.COMMUNITY_URL})
+
     def login(self) -> None:
         if not (self.username and self._password and self.session.guard):
             raise InvalidCredentials('Для входа нужны логин, пароль и данные Steam Guard')
@@ -115,7 +119,7 @@ class SteamClient:
     def get_wallet_info(self) -> WalletInfo | None:
         """None — Steam не показал кошелёк, то есть вход больше не действует."""
         page = self._load_wallet()
-        if page is None:
+        if page is None or page.get('success') is False:  # вторым Steam отвечает, когда вход просрочен
             return None
         wallet = WalletInfo.model_validate(page)
         self.market.currency = wallet.currency

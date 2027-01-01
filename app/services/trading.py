@@ -1,5 +1,6 @@
 import logging
 import threading
+import time
 from collections.abc import Callable
 
 from bots.runner import EXPECTED_ERRORS, explain, trade
@@ -8,7 +9,7 @@ from core.telegram import IMPORTANT
 from schemas.account import AccountRead
 from services.account import AccountService
 from services.settings import SettingsService
-from steam.exceptions import TooManyRequests
+from steam.exceptions import InvalidCredentials, TooManyRequests
 from steam.limiter import RateLimiter
 
 RETRY_PAUSE = 15 * 60
@@ -86,12 +87,16 @@ class TradingManager:
         logging.getLogger().addHandler(self._last_message)
         try:
             while True:
+                started_at = time.monotonic()
                 try:
                     self._run(self.accounts.get(account_id), stopper, is_resumed)
                 except EXPECTED_ERRORS as error:
-                    pause = RateLimiter.PENALTY if isinstance(error, TooManyRequests) else RETRY_PAUSE
-                    log.warning('%s. Попробую снова через %d мин', explain(error), pause // 60)
-                    stopper.pause(pause)
+                    if isinstance(error, InvalidCredentials) and time.monotonic() - started_at > RETRY_PAUSE:
+                        log.info('Вход в Steam закончился, он живёт сутки. Вхожу заново')
+                    else:
+                        pause = RateLimiter.PENALTY if isinstance(error, TooManyRequests) else RETRY_PAUSE
+                        log.warning('%s. Попробую снова через %d мин', explain(error), pause // 60)
+                        stopper.pause(pause)
                 except Exception:
                     log.exception('Торговля прервалась, продолжу через %d мин', CRASH_PAUSE // 60)
                     stopper.pause(CRASH_PAUSE)

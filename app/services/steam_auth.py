@@ -67,6 +67,9 @@ class SteamAuthService:
         client.restore_session(json.loads(account.cookies))
         wallet = client.get_wallet_info()
         if wallet is None:
+            client.renew_session()
+            wallet = client.get_wallet_info()
+        if wallet is None:
             log.info('%s: старый вход больше не действует', account.login)
             client.session.http.cookies.clear()
         return wallet
