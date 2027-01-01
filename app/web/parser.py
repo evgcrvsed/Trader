@@ -34,9 +34,9 @@ def explain(flip: Flip) -> str:
     fair_price = get_fair_price(item.usual_price, item.year_price)
     usual = f' Обычно его покупают за {format_rub(fair_price)}.' if fair_price else ''
     if item.trades:
-        past = f'Если бы весь прошлый год держали заявку на таком же уровне, вышло бы сделок: {item.trades}, вместе {format_rub(item.trades_profit)}.'
+        past = f'Если бы весь прошлый год держали такую заявку, вышло бы сделок: {item.trades}, вместе {format_rub(item.trades_profit)}.'
     else:
-        past = 'За прошлый год так дёшево его ни разу не отдали.'
+        past = 'За последние три месяца купить его так дёшево и продать ни разу бы не вышло.'
     return '\n'.join((
         f'Сейчас за предмет дают {format_rub(item.buy_order)}, заявок {item.orders_count}. Наша будет первой: {format_rub(flip.cost)}.',
         f'Самый дешёвый лот стоит {format_rub(item.sell_order)}, продавцов {item.sellers_count}.{usual}',

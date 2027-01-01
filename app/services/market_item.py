@@ -3,7 +3,7 @@ from datetime import UTC, datetime, timedelta
 
 from db.session import get_db
 from domain.demand import BUSY_SALES
-from domain.flips import get_highest_share, get_order_price
+from domain.flips import get_highest_order, get_order_price
 from domain.replay import Replay, replay
 from domain.sales import YEAR, get_fair_price, summarize
 from repositories.market_item import MarketItemRepository, ParsedGameRepository
@@ -71,15 +71,17 @@ class MarketItemService:
         """Прошлый год с такой же выгодной заявкой, как сейчас. Без стакана — с самой высокой, которая ещё окупается."""
         now, wallet = datetime.now(UTC), self.get_wallet()
         sales = summarize(history.points, now)
-        fair_price = get_fair_price(sales.usual_price, sales.year_price)
-        if not fair_price:
+        sale_price = get_fair_price(sales.usual_price, sales.year_price)
+        if not sale_price:
             return Replay()
-        share = highest = get_highest_share(fair_price, wallet)
         if book:
-            share = get_order_price(book.buy_order, wallet) / fair_price
-        if share > highest:  # первое место в очереди уже слишком дорогое
+            sale_price = min(sale_price, book.sell_order - 1)
+        cost = highest = get_highest_order(sale_price, wallet)
+        if book:
+            cost = get_order_price(book.buy_order, wallet)
+        if cost > highest:  # первое место в очереди уже слишком дорогое
             return Replay()
-        return replay(history.points, now, timedelta(days=GameOptions.get_hold_days(app_id)), share, wallet)
+        return replay(history.points, now, timedelta(days=GameOptions.get_hold_days(app_id)), cost, sale_price, wallet)
 
     def mark_checked(self, app_id: str, name: str) -> None:
         """Отмечаем до запроса: если Steam на предмете споткнётся, вернёмся к нему нескоро."""

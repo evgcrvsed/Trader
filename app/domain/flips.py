@@ -44,6 +44,6 @@ def get_order_price(best_order: int, wallet: WalletInfo) -> int:
     return max(best_order + 1, wallet.lowest_price)
 
 
-def get_highest_share(fair_price: int, wallet: WalletInfo) -> float:
-    """До какой доли обычной цены можно поднять заявку, чтобы перепродажа ещё окупалась."""
-    return get_seller_price(fair_price, wallet) / (1 + MIN_MARGIN / 100) / fair_price
+def get_highest_order(sale_price: int, wallet: WalletInfo) -> int:
+    """До какой цены можно поднять заявку, чтобы перепродажа ещё окупалась."""
+    return int(get_seller_price(sale_price, wallet) / (1 + MIN_MARGIN / 100))
