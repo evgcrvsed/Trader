@@ -37,8 +37,12 @@ def explain(flip: Flip) -> str:
         past = f'Если бы весь прошлый год держали такую заявку, вышло бы сделок: {item.trades}, вместе {format_rub(item.trades_profit)}.'
     else:
         past = 'За последние три месяца купить его так дёшево и продать ни разу бы не вышло.'
+    if flip.is_first:
+        order = f'Наша будет первой: {format_rub(flip.cost)}.'
+    else:
+        order = f'Для перепродажи это дорого, поэтому ставим {format_rub(flip.cost)} и ждём, пока верхние заявки выкупят.'
     return '\n'.join((
-        f'Сейчас за предмет дают {format_rub(item.buy_order)}, заявок {item.orders_count}. Наша будет первой: {format_rub(flip.cost)}.',
+        f'Сейчас за предмет дают {format_rub(item.buy_order)}, заявок {item.orders_count}. {order}',
         f'Самый дешёвый лот стоит {format_rub(item.sell_order)}, продавцов {item.sellers_count}.{usual}',
         f'Продадим за {format_rub(flip.sale_price)}, после комиссии придёт {format_rub(flip.income)}.',
         f'Чистыми: {format_rub(flip.income)} − {format_rub(flip.cost)} = {format_rub(flip.profit)}.',

@@ -78,7 +78,7 @@ class MarketItemService:
             sale_price = min(sale_price, book.sell_order - 1)
         cost = highest = get_highest_order(sale_price, wallet)
         if book:
-            cost = get_order_price(book.buy_order, wallet)
+            cost = get_order_price(app_id, book.buy_order, sale_price, wallet)
         if cost > highest:  # первое место в очереди уже слишком дорогое
             return Replay()
         return replay(history.points, now, timedelta(days=GameOptions.get_hold_days(app_id)), cost, sale_price, wallet)

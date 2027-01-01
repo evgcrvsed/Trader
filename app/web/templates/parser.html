@@ -37,7 +37,7 @@
     <thead>
       <tr>
         <th>Предмет</th>
-        <th data-tip="Заявка на копейку выше самой лучшей чужой. Кто захочет продать предмет сразу, продаст его нам.">Купим за</th>
+        <th data-tip="Заявка на копейку выше самой лучшей чужой. Кто захочет продать предмет сразу, продаст его нам. В TF2 она бывает и ниже чужих: там дёшево отдают, когда верхние заявки уже выкупили.">Купим за</th>
         <th data-tip="Обычная цена предмета: и за месяц, и за год половина покупок была не дешевле. Если лоты сейчас стоят меньше, берём их цену.">Продадим за</th>
         <th data-tip="Сколько останется после комиссии и цены покупки. Процент — от вложенных денег.">Чистыми</th>
         <th data-tip="Проверка на прошлом: бот весь год держал бы одну штуку — заявку на таком же уровне, как сейчас, потом лот по обычной цене, и оба не дороже нынешних. Комиссия и неделя до продажи учтены. Другие боты тоже ставят заявки, поэтому рассчитывай примерно на половину.">За прошлый год</th>
@@ -55,7 +55,7 @@
             <div><a href="{{ market_url(item.app_id, item.name) }}" target="_blank" rel="noopener">{{ item.title or item.name }}</a>{% if item.kind or item.name != item.title %}<span class="hint">{{ item.kind or item.name }}</span>{% endif %}</div>
           </div>
         </td>
-        <td data-label="Купим за" data-tip="{{ tip }}"><strong>{{ flip.cost | rub }}</strong><span class="hint">заявок {{ item.orders_count }}</span></td>
+        <td data-label="Купим за" data-tip="{{ tip }}"><strong>{{ flip.cost | rub }}</strong><span class="hint">{% if flip.is_first %}заявок {{ item.orders_count }}{% else %}сейчас дают {{ item.buy_order | rub }}{% endif %}</span></td>
         <td data-label="Продадим за" data-tip="{{ tip }}"><strong>{{ flip.sale_price | rub }}</strong><span class="hint">продавцов {{ item.sellers_count }}</span></td>
         <td data-label="Чистыми" data-tip="{{ tip }}"><strong class="{{ 'plus' if flip.profit > 0 else 'minus' }}">{{ '+' if flip.profit > 0 }}{{ flip.profit | rub }}</strong><span class="hint">{{ '%+d' | format(flip.margin | round | int) }}%</span></td>
         <td data-label="За прошлый год" data-tip="{{ tip }}">{% if item.trades %}<strong class="{{ 'plus' if item.trades_profit > 0 else 'minus' }}">{{ '+' if item.trades_profit > 0 }}{{ item.trades_profit | rub }}</strong><span class="hint">сделок {{ item.trades }}</span>{% else %}<span class="muted">-</span>{% endif %}</td>

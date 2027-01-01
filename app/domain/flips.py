@@ -1,4 +1,4 @@
-"""Прикидка перепродажи: встать первым в очередь покупателей и продать по обычной цене."""
+"""Прикидка перепродажи: купить по своей заявке и продать по обычной цене."""
 
 from dataclasses import dataclass
 
@@ -6,17 +6,26 @@ from domain.demand import Demand, get_demand_by_sales
 from domain.pricing import get_seller_price
 from domain.sales import get_fair_price
 from schemas.market_item import MarketItemRead
+from steam.models import GameOptions
 from steam.schemas import WalletInfo
 
-MIN_MARGIN = 20  # %, меньше не окупает возни
+MIN_MARGIN = 30  # %, при меньшем наваре любая просадка цены съедает весь заработок
+# Дёшево тут отдают, только когда верхние заявки выкупили, поэтому своя пригодится и ниже чужих.
+# В остальных играх такие продажи достаются тому, чья заявка самая высокая
+PATIENT_GAMES = {GameOptions.TF2.app_id}
 
 
 @dataclass
 class Flip:
     item: MarketItemRead
-    cost: int  # наша заявка: на копейку выше лучшей чужой
+    cost: int  # наша заявка
     sale_price: int  # заплатит наш покупатель
     income: int  # придёт нам после комиссии
+
+    @property
+    def is_first(self) -> bool:
+        """Встанет ли заявка первой. Если нет, она ждёт, пока выкупят верхние."""
+        return self.cost > self.item.buy_order
 
     @property
     def profit(self) -> int:
@@ -37,11 +46,16 @@ def estimate(item: MarketItemRead, wallet: WalletInfo) -> Flip:
     sale_price = item.sell_order - 1
     if fair_price := get_fair_price(item.usual_price, item.year_price):
         sale_price = min(sale_price, fair_price)
-    return Flip(item, get_order_price(item.buy_order, wallet), sale_price, get_seller_price(sale_price, wallet))
+    cost = get_order_price(item.app_id, item.buy_order, sale_price, wallet)
+    return Flip(item, cost, sale_price, get_seller_price(sale_price, wallet))
 
 
-def get_order_price(best_order: int, wallet: WalletInfo) -> int:
-    return max(best_order + 1, wallet.lowest_price)
+def get_order_price(app_id: str, best_order: int, sale_price: int, wallet: WalletInfo) -> int:
+    """На копейку выше лучшей чужой заявки, а там, где есть смысл ждать, — не дороже, чем окупится."""
+    price = best_order + 1
+    if app_id in PATIENT_GAMES:
+        price = min(price, get_highest_order(sale_price, wallet))
+    return max(price, wallet.lowest_price)
 
 
 def get_highest_order(sale_price: int, wallet: WalletInfo) -> int:
