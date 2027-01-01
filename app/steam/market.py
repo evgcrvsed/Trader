@@ -32,7 +32,7 @@ if TYPE_CHECKING:
 ACTIONS = '/market/actions'
 MARKET_PAGE = f'{SteamUrl.COMMUNITY_URL}/market/'
 PAGE_SIZE = 100
-POPULAR_FIRST = {'sort': 4, 'direction': 2}  # 5 — «набирают спрос»: там после первой сотни идёт то, что не покупают
+MANY_LOTS_FIRST = {'sort': 2, 'direction': 2}
 EXPENSIVE_FIRST = {'sort': 3, 'direction': 2}
 BILLING_FIELDS = (  # адрес нужен не всем странам, но пустые поля сайт шлёт всегда
     'first_name', 'last_name', 'billing_address', 'billing_address_two', 'billing_country', 'billing_city', 'billing_state',

@@ -92,7 +92,7 @@ class CourierBot(BaseBot):
         with self.patience.attempt(name):
             book, history = self.steam.market.get_item(APP_ID, name)
             self.prices.save(APP_ID, name, book)
-            self.items.save_history(APP_ID, name, history)
+            self.items.save_history(APP_ID, name, history, book)
 
     def _announce(self, deals: list[CourierDeal]) -> None:
         """О каждом выгодном лоте пишем один раз."""

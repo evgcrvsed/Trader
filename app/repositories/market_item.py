@@ -33,10 +33,6 @@ class MarketItemRepository(BaseRepository[MarketItem]):
         query = select(MarketItem.name).where(MarketItem.app_id == app_id, MarketItem.sold_checked_at >= since)
         return set(self.session.scalars(query).all())
 
-    def get_sold(self, app_id: str, names: list[str]) -> list[int]:
-        query = select(MarketItem.sold).where(MarketItem.app_id == app_id, MarketItem.name.in_(names))
-        return list(self.session.scalars(query.where(MarketItem.sold_checked_at.is_not(None))).all())
-
     def get_priced(self, app_id: str) -> list[tuple[MarketItem, Price]]:
         same_item = and_(Price.app_id == MarketItem.app_id, Price.name == MarketItem.name)
         query = select(MarketItem, Price).join(Price, same_item)

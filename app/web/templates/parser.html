@@ -17,9 +17,9 @@
   <select name="margin" aria-label="Выгода" data-submit>
     {% for value, label in margins.items() %}<option value="{{ value }}" {{ 'selected' if value == margin }}>{{ label }}</option>{% endfor %}
   </select>
-  <select name="safe" aria-label="Просадка" data-submit>
-    <option value="1">В плюсе и при просадке</option>
-    <option value="0" {{ 'selected' if safe != '1' }}>Просадка не важна</option>
+  <select name="tested" aria-label="Проверка на прошлом" data-submit>
+    <option value="1">Зарабатывали в прошлом году</option>
+    <option value="0" {{ 'selected' if tested != '1' }}>И те, что не зарабатывали</option>
   </select>
   <select name="demand" aria-label="Спрос" data-submit>
     {% for value, label in demands.items() %}<option value="{{ value }}" {{ 'selected' if value == demand }}>{{ label }}</option>{% endfor %}
@@ -28,7 +28,7 @@
     {% for value, label in sorts.items() %}<option value="{{ value }}" {{ 'selected' if value == sort }}>{{ label }}</option>{% endfor %}
   </select>
 </form>
-<p class="muted counts">Предметов с ценой: {{ priced }}, с такой выгодой: {{ profitable }}, показано: {{ count }}.{% if year_profit %} За прошлый год вместе принесли бы {{ year_profit | rub }}.{% endif %}</p>
+<p class="muted counts">Предметов с ценой: {{ priced }}, с такой выгодой: {{ profitable }}, показано: {{ count }}.{% if year_profit %} За прошлый год вместе принесли бы {{ year_profit | rub }}, на все заявки нужно {{ orders_total | rub }}.{% endif %}</p>
 {% endif %}
 
 {% if flips %}
@@ -37,12 +37,11 @@
     <thead>
       <tr>
         <th>Предмет</th>
-        <th data-tip="Заявка на копейку выше самой лучшей. Если так дёшево предмет почти не отдают, здесь цена, за которую его отдали хотя бы два раза за месяц.">Купим за</th>
-        <th data-tip="На копейку дешевле самого дешёвого лота, но не дороже, чем предмет обычно покупают.">Продадим за</th>
+        <th data-tip="Заявка на копейку выше самой лучшей чужой. Кто захочет продать предмет сразу, продаст его нам.">Купим за</th>
+        <th data-tip="Обычная цена предмета: и за месяц, и за год половина покупок была не дешевле. Если лоты сейчас стоят меньше, берём их цену.">Продадим за</th>
         <th data-tip="Сколько останется после комиссии и цены покупки. Процент — от вложенных денег.">Чистыми</th>
-        <th data-tip="Проверка на прошлом: бот весь год держал бы одну штуку — заявку по дешёвой цене, потом лот по обычной, если выгода от 20%. Цены на каждый день он знал бы только по предыдущему месяцу.">За прошлый год</th>
-        <th data-tip="Купленное обычно можно продать только через неделю, и цена может упасть. Здесь расчёт на случай, если она вернётся к обычной за год или за последнюю неделю, смотря какая ниже.">Если просядет</th>
-        <th data-tip="Сколько раз предмет купили на маркете за последние 30 дней, все продавцы вместе. Горячий — хотя бы раз в день, средний — хотя бы два раза в неделю.">Продаж за месяц</th>
+        <th data-tip="Проверка на прошлом: бот весь год держал бы одну штуку — заявку на таком же уровне, как сейчас, потом лот по обычной цене. Комиссия и неделя до продажи учтены, цены на каждый день он знал бы только по прошлому.">За прошлый год</th>
+        <th data-tip="Сколько раз предмет купили на маркете за последние 30 дней, все продавцы вместе. Горячий — хотя бы раз в день, средний — хотя бы раз в неделю.">Продаж за месяц</th>
       </tr>
     </thead>
     <tbody>
@@ -59,8 +58,7 @@
         <td data-label="Купим за" data-tip="{{ tip }}"><strong>{{ flip.cost | rub }}</strong><span class="hint">заявок {{ item.orders_count }}</span></td>
         <td data-label="Продадим за" data-tip="{{ tip }}"><strong>{{ flip.sale_price | rub }}</strong><span class="hint">продавцов {{ item.sellers_count }}</span></td>
         <td data-label="Чистыми" data-tip="{{ tip }}"><strong class="{{ 'plus' if flip.profit > 0 else 'minus' }}">{{ '+' if flip.profit > 0 }}{{ flip.profit | rub }}</strong><span class="hint">{{ '%+d' | format(flip.margin | round | int) }}%</span></td>
-        <td data-label="За прошлый год">{% if item.trades %}<strong class="{{ 'plus' if item.trades_profit > 0 else 'minus' }}">{{ '+' if item.trades_profit > 0 }}{{ item.trades_profit | rub }}</strong><span class="hint">сделок {{ item.trades }}</span>{% else %}<span class="muted">-</span>{% endif %}</td>
-        <td data-label="Если просядет" data-tip="{{ tip }}">{% if flip.low_profit is not none %}<strong class="{{ 'plus' if flip.low_profit > 0 else 'minus' }}">{{ '+' if flip.low_profit > 0 }}{{ flip.low_profit | rub }}</strong><span class="hint">{{ '%+d' | format(flip.low_margin | round | int) }}%</span>{% else %}<span class="muted">-</span>{% endif %}</td>
+        <td data-label="За прошлый год" data-tip="{{ tip }}">{% if item.trades %}<strong class="{{ 'plus' if item.trades_profit > 0 else 'minus' }}">{{ '+' if item.trades_profit > 0 }}{{ item.trades_profit | rub }}</strong><span class="hint">сделок {{ item.trades }}</span>{% else %}<span class="muted">-</span>{% endif %}</td>
         <td data-label="Продаж за месяц">{% if item.sold is not none %}<strong>{{ item.sold }}</strong><span class="hint demand" data-level="{{ flip.demand }}">{{ flip.demand }} спрос</span>{% else %}-{% endif %}</td>
       </tr>
       {% endfor %}

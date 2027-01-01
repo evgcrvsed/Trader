@@ -21,8 +21,6 @@ class MarketItem(Base):
     # Что известно о продажах, подробности в domain/sales.py
     sold: Mapped[int | None]
     usual_price: Mapped[int | None]
-    cheap_price: Mapped[int | None]
-    low_price: Mapped[int | None]
     sold_year: Mapped[int | None]
     year_price: Mapped[int | None]
     history: Mapped[list | None] = mapped_column(JSONB, deferred=True)  # за год: [время, цена, сколько купили]

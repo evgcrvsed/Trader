@@ -44,7 +44,8 @@ class SettingsForm(BaseModel):
     parser_couriers_min_margin: PositiveInt
     parser_couriers_per_day: PositiveInt
     parser_max_price: Annotated[Decimal, Field(gt=0)]
-    parser_max_items: PositiveInt
+    parser_min_price: Rubles
+    parser_portion: PositiveInt
     parser_games: Annotated[str, Field(pattern=r'^\s*\d+(\s*,\s*\d+)*\s*$')] = ''
 
     def to_settings(self) -> TradeSettings:
@@ -74,7 +75,8 @@ class SettingsForm(BaseModel):
                 is_on=self.parser_is_on,
                 games=re.findall(r'\d+', self.parser_games),
                 max_price=to_kopecks(self.parser_max_price),
-                max_items=self.parser_max_items,
+                min_price=to_kopecks(self.parser_min_price),
+                portion=self.parser_portion,
                 couriers=self.parser_couriers,
                 couriers_max_price=to_kopecks(self.parser_couriers_max_price),
                 couriers_every=self.parser_couriers_every,
@@ -117,7 +119,8 @@ def to_form_values(settings: TradeSettings) -> dict:
         'parser_couriers_min_margin': parser.couriers_min_margin,
         'parser_couriers_per_day': parser.couriers_per_day,
         'parser_max_price': f'{parser.max_price / 100:g}',
-        'parser_max_items': parser.max_items,
+        'parser_min_price': f'{parser.min_price / 100:g}',
+        'parser_portion': parser.portion,
         'parser_games': ', '.join(parser.games),
     }
 

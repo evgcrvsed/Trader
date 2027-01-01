@@ -192,12 +192,13 @@ class FoundItem(SteamSchema):
     game: str = Field('', validation_alias=AliasPath('app', 'strName'))
     # В CS у предмета своё имя страницы, а скин там один на все степени износа
     group: str | None = Field(None, validation_alias=AliasPath('asset_description', 'market_bucket_group_id'))
+    lots: int = Field(0, validation_alias='cSellOrders')
     price_text: str | None = Field(None, validation_alias='strMinSellSubtotal')
     currency: int | None = Field(None, validation_alias='eCurrency')
 
     @property
     def has_wear(self) -> bool:
-        """Скин CS. Цена в строке поиска — у самой дешёвой степени износа, остальные могут стоить намного больше."""
+        """Скин CS: в строке поиска все его степени износа сразу."""
         return bool(self.group) and self.name.endswith(self.WEARS)
 
     def get_price(self, currency: int) -> int | None:

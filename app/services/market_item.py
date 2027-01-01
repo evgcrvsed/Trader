@@ -2,14 +2,15 @@ from collections.abc import Iterable
 from datetime import UTC, datetime, timedelta
 
 from db.session import get_db
-from domain.replay import replay
-from domain.sales import YEAR, Sales, summarize
+from domain.flips import get_highest_share, get_order_price
+from domain.replay import Replay, replay
+from domain.sales import YEAR, get_fair_price, summarize
 from repositories.market_item import MarketItemRepository, ParsedGameRepository
 from repositories.price import PriceRepository
 from schemas.market_item import MarketItemRead, ParsedGameRead
 from services.price import CHEAPEST_ITEM
 from steam.models import Currency, GameOptions
-from steam.schemas import NO_SELLERS, FoundItem, PriceHistory, Variant, WalletInfo
+from steam.schemas import NO_SELLERS, FoundItem, OrderBook, PriceHistory, Variant, WalletInfo
 
 
 class MarketItemService:
@@ -48,11 +49,14 @@ class MarketItemService:
             with get_db() as session:
                 MarketItemRepository(session).save_all(rows)
 
-    def save_history(self, app_id: str, name: str, history: PriceHistory) -> Sales:
+    def can_pay_off(self, app_id: str, history: PriceHistory) -> bool:
+        """Отдавали ли предмет за год хоть раз так дёшево, чтобы перепродажа окупилась. Если нет, его цена не нужна."""
+        return self._replay(app_id, history).trades > 0
+
+    def save_history(self, app_id: str, name: str, history: PriceHistory, book: OrderBook | None) -> None:
         now = datetime.now(UTC)
-        sales = summarize(history.points, now)
-        past = replay(history.points, now, timedelta(days=GameOptions.get_hold_days(app_id)), self.get_wallet())
-        values = sales._asdict() | {
+        past = self._replay(app_id, history, book) if book else Replay()
+        values = summarize(history.points, now)._asdict() | {
             'history': [[int(point.time.timestamp()), point.price, point.count] for point in history.points if point.time >= now - YEAR],
             'trades': past.trades,
             'trades_profit': past.profit,
@@ -60,7 +64,20 @@ class MarketItemService:
         }
         with get_db() as session:
             MarketItemRepository(session).update(app_id, name, values)
-        return sales
+
+    def _replay(self, app_id: str, history: PriceHistory, book: OrderBook | None = None) -> Replay:
+        """Прошлый год с такой же выгодной заявкой, как сейчас. Без стакана — с самой высокой, которая ещё окупается."""
+        now, wallet = datetime.now(UTC), self.get_wallet()
+        sales = summarize(history.points, now)
+        fair_price = get_fair_price(sales.usual_price, sales.year_price)
+        if not fair_price:
+            return Replay()
+        share = highest = get_highest_share(fair_price, wallet)
+        if book:
+            share = get_order_price(book.buy_order, wallet) / fair_price
+        if share > highest:  # первое место в очереди уже слишком дорогое
+            return Replay()
+        return replay(history.points, now, timedelta(days=GameOptions.get_hold_days(app_id)), share, wallet)
 
     def mark_checked(self, app_id: str, name: str) -> None:
         """Отмечаем до запроса: если Steam на предмете споткнётся, вернёмся к нему нескоро."""
@@ -72,11 +89,6 @@ class MarketItemService:
         """Предметы, у которых продажи недавно уже узнавали."""
         with get_db() as session:
             return MarketItemRepository(session).get_with_sales(app_id, since)
-
-    def get_sold(self, app_id: str, names: list[str]) -> list[int]:
-        """Сколько раз за месяц купили каждый из этих предметов. Чего ещё не узнавали, того в списке нет."""
-        with get_db() as session:
-            return MarketItemRepository(session).get_sold(app_id, names)
 
     def get_names(self, app_id: str) -> list[str]:
         with get_db() as session:

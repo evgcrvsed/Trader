@@ -4,6 +4,7 @@ from fastapi.responses import RedirectResponse
 from domain.demand import Demand
 from domain.flips import MIN_MARGIN, Flip, estimate
 from domain.pricing import format_rub, get_junk_price
+from domain.sales import get_fair_price
 from services.market_item import MarketItemService
 from services.settings import SettingsService
 from steam.models import GameOptions
@@ -12,7 +13,6 @@ from web.render import render
 PAGE_SIZE = 100
 SORTS = {
     'year': ('Больше за прошлый год', lambda flip: flip.item.trades_profit or 0),
-    'low_margin': ('Надёжнее', lambda flip: (flip.low_margin is not None, flip.low_margin or 0)),
     'margin': ('Выгоднее, %', lambda flip: flip.margin),
     'profit': ('Выгоднее, ₽', lambda flip: flip.profit),
     'sold': ('Чаще покупают', lambda flip: flip.item.sold or 0),
@@ -31,26 +31,19 @@ router = APIRouter()
 def explain(flip: Flip) -> str:
     """Откуда взялись цифры в строке, словами."""
     item = flip.item
-    usual = f' Обычно его покупают за {format_rub(item.usual_price)}.' if item.usual_price else ''
-    if flip.cost == item.buy_order + 1:
-        order = f'Наша будет на копейку выше: {format_rub(flip.cost)}.'
+    fair_price = get_fair_price(item.usual_price, item.year_price)
+    usual = f' Обычно его покупают за {format_rub(fair_price)}.' if fair_price else ''
+    if item.trades:
+        past = f'Если бы весь прошлый год держали заявку на таком же уровне, вышло бы сделок: {item.trades}, вместе {format_rub(item.trades_profit)}.'
     else:
-        order = f'Но так дёшево его почти не отдают, поэтому считаем покупку по {format_rub(flip.cost)}.'
-    lines = [
-        f'Сейчас за предмет дают {format_rub(item.buy_order)}, заявок {item.orders_count}. {order}',
+        past = 'За прошлый год так дёшево его ни разу не отдали.'
+    return '\n'.join((
+        f'Сейчас за предмет дают {format_rub(item.buy_order)}, заявок {item.orders_count}. Наша будет первой: {format_rub(flip.cost)}.',
         f'Самый дешёвый лот стоит {format_rub(item.sell_order)}, продавцов {item.sellers_count}.{usual}',
         f'Продадим за {format_rub(flip.sale_price)}, после комиссии придёт {format_rub(flip.income)}.',
         f'Чистыми: {format_rub(flip.income)} − {format_rub(flip.cost)} = {format_rub(flip.profit)}.',
-    ]
-    if flip.low_income is None:
-        lines.append('За месяц его ни разу не купили, поэтому насколько он дешевеет, неизвестно.')
-    elif flip.low_income == flip.income:
-        lines.append('Дешевле он обычно и не стоит, поэтому при просадке выйдет столько же.')
-    else:
-        lines.append(
-            f'Если подешевеет до {format_rub(item.low_price)}: {format_rub(flip.low_income)} − {format_rub(flip.cost)} = {format_rub(flip.low_profit)}.',
-        )
-    return '\n'.join(lines)
+        past,
+    ))
 
 
 def load_games(service: MarketItemService) -> list[dict]:
@@ -67,7 +60,7 @@ def load_games(service: MarketItemService) -> list[dict]:
 
 @router.get('/parser')
 def parser_page(
-    request: Request, game: str = '', q: str = '', sort: str = 'year', demand: str = 'warm', margin: int = MIN_MARGIN, safe: str = '1',
+    request: Request, game: str = '', q: str = '', sort: str = 'year', demand: str = 'warm', margin: int = MIN_MARGIN, tested: str = '1',
     page: int = 1,
 ):
     service = MarketItemService()
@@ -82,7 +75,7 @@ def parser_page(
         flip for flip in flips
         if q.strip().lower() in f'{flip.item.title} {flip.item.name} {flip.item.kind}'.lower()
         and flip.demand in DEMANDS.get(demand, DEMANDS['any'])[1]
-        and (safe != '1' or flip.is_reliable)
+        and (tested != '1' or (flip.item.trades_profit or 0) > 0)
     ]
     found.sort(key=SORTS.get(sort, SORTS['year'])[1], reverse=True)
     page = max(1, page)
@@ -91,10 +84,11 @@ def parser_page(
         games=games, app_id=app_id, explain=explain,
         is_collected=any(row['game'].app_id == app_id and row['game'].parsed_at for row in games),
         flips=found[(page - 1) * PAGE_SIZE:page * PAGE_SIZE],
-        count=len(found), year_profit=sum(flip.item.trades_profit or 0 for flip in found), priced=len(priced), profitable=sum(bool(flip.item.sold) for flip in flips),
+        count=len(found), priced=len(priced), profitable=sum(bool(flip.item.sold) for flip in flips),
+        year_profit=sum(flip.item.trades_profit or 0 for flip in found), orders_total=sum(flip.cost for flip in found),
         sorts={value: label for value, (label, _) in SORTS.items()}, sort=sort,
         demands={value: label for value, (label, _) in DEMANDS.items()}, demand=demand,
-        margins=MARGINS, margin=margin, safe=safe, query=q,
+        margins=MARGINS, margin=margin, tested=tested, query=q,
         newer=request.url.include_query_params(page=page - 1) if page > 1 else None,
         older=request.url.include_query_params(page=page + 1) if page * PAGE_SIZE < len(found) else None,
     )

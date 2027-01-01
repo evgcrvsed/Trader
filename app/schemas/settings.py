@@ -31,8 +31,9 @@ class ParserSettings(BaseModel):
     games: list[str] = [  # по очереди
         game.app_id for game in (GameOptions.DST, GameOptions.TF2, GameOptions.RUST, GameOptions.CS, GameOptions.DOTA2)
     ]
+    min_price: NonNegativeInt = 1_000  # на том, что дешевле, навар копеечный
     max_price: PositiveInt = 200_000
-    max_items: PositiveInt = 2_000  # из каждой игры, начиная с самых ходовых
+    portion: PositiveInt = 1_000  # столько предметов проверяем подряд, потом берём следующую игру
     couriers: bool = True  # искать в Dota 2 курьеров с дорогими гемами
     couriers_max_price: PositiveInt = 300_000
     couriers_every: PositiveInt = 10  # минут

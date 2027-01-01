@@ -10,7 +10,8 @@ class ParsedGameRead(BaseModel):
 
     app_id: str
     title: str = ''
-    total: int = 0
+    first: int = 0  # с какого места поиска начинаем
+    total: int = 0  # сколько предметов оттуда смотрим
     next_start: int = 0
     parsed_at: datetime | None = None
 
@@ -27,8 +28,6 @@ class MarketItemRead(BaseModel):
     icon: str
     sold: int | None
     usual_price: int | None
-    cheap_price: int | None
-    low_price: int | None
     sold_year: int | None
     year_price: int | None
     trades: int | None
