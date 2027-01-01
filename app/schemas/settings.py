@@ -35,7 +35,10 @@ class ParserSettings(BaseModel):
     max_items: PositiveInt = 2_000  # из каждой игры, начиная с самых ходовых
     couriers: bool = True  # искать в Dota 2 курьеров с дорогими гемами
     couriers_max_price: PositiveInt = 300_000
-    couriers_every: PositiveInt = 15  # минут
+    couriers_every: PositiveInt = 10  # минут
+    couriers_buy: bool = False  # тратить деньги бот начинает, только когда владелец сам это включит
+    couriers_min_margin: PositiveInt = 20  # %
+    couriers_per_day: PositiveInt = 1
 
 
 class TradeSettings(BaseModel):

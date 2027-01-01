@@ -16,6 +16,7 @@ from steam.schemas import (
     MarketLotsPage,
     OrderBook,
     PriceHistory,
+    PurchaseResult,
     SearchPage,
     SellResult,
 )
@@ -31,6 +32,10 @@ MARKET_PAGE = f'{SteamUrl.COMMUNITY_URL}/market/'
 PAGE_SIZE = 100
 POPULAR_FIRST = {'sort': 5}  # у равных порядок плавает, поэтому на следующей странице что-то повторится, а что-то пропадёт
 EXPENSIVE_FIRST = {'sort': 3, 'direction': 2}
+BILLING_FIELDS = (  # адрес нужен не всем странам, но пустые поля сайт шлёт всегда
+    'first_name', 'last_name', 'billing_address', 'billing_address_two', 'billing_country', 'billing_city', 'billing_state',
+    'billing_postal_code',
+)
 OK = 1
 NOT_LOGGED_ON = 21
 TOO_OFTEN = 84
@@ -70,6 +75,32 @@ class SteamMarket:
         history = PriceHistory.model_validate(self._find_query(page, 'market', 'pricehistory', int(app_id), name))
         self._check_currency(book.currency)
         return book, history
+
+    @login_required
+    def buy_lot(self, listing_id: str, price: int, fee: int, confirmation_id: str = '0') -> PurchaseResult:
+        """Покупает именно этот лот, деньги списываются сразу. Форма такая же, как у страницы предмета.
+
+        Сбой сети не значит, что покупки не было: сначала нужно посмотреть в инвентарь.
+        """
+        form = {
+            'sessionid': self.session.session_id,
+            'currency': self.currency,
+            'subtotal': price - fee,
+            'fee': fee,
+            'total': price,
+            'tradefee_tax': 0,
+            'quantity': 1,
+            'confirmation': confirmation_id,
+            'save_my_address': 0,
+            **dict.fromkeys(BILLING_FIELDS, ''),
+        }
+        headers = {'Origin': SteamUrl.COMMUNITY_URL, 'Referer': MARKET_PAGE}
+        fields = {name: (None, str(value)) for name, value in form.items()}
+        response = self._post(f'{MARKET_PAGE}buylisting/{listing_id}', files=fields, headers=headers)
+        answer = self._read(response)
+        if not isinstance(answer, dict):
+            raise ApiException('Steam непонятно ответил на покупку')
+        return PurchaseResult.model_validate(answer | {'is_bought': response.ok})
 
     def _check_currency(self, currency: int) -> None:
         """Ошибки не будет: гостю Steam молча отвечает в другой валюте."""

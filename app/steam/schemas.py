@@ -268,6 +268,12 @@ class SellResult(SteamSchema):
     message: str | None = None
 
 
+class PurchaseResult(SteamSchema):
+    is_bought: bool = False
+    confirmation_id: str | None = Field(None, validation_alias=AliasPath('confirmation', 'confirmation_id'))
+    message: str | None = None
+
+
 class BuyOrderResult(SteamSchema):
     code: int = Field(validation_alias='eResult')
     order_id: str | None = Field(None, validation_alias='buy_orderid')

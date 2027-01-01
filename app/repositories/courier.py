@@ -5,7 +5,7 @@ from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from models import Courier, CourierLot
+from models import Courier, CourierLot, CourierPurchase
 from repositories.base import BaseRepository
 
 
@@ -41,7 +41,7 @@ class CourierLotRepository(BaseRepository[CourierLot]):
         self.session.execute(delete(CourierLot).where(CourierLot.courier == courier, CourierLot.listing_id.not_in(ids)))
         if rows:
             stmt = insert(CourierLot)
-            self.session.execute(stmt.on_conflict_do_update(index_elements=['listing_id'], set_={'price': stmt.excluded.price}), rows)
+            self.session.execute(stmt.on_conflict_do_update(index_elements=['listing_id'], set_={'price': stmt.excluded.price, 'fee': stmt.excluded.fee}), rows)
 
     def mark_announced(self, listing_ids: list[str]) -> None:
         self.session.execute(update(CourierLot).where(CourierLot.listing_id.in_(listing_ids)).values(is_announced=True))
@@ -52,3 +52,14 @@ class CourierLotRepository(BaseRepository[CourierLot]):
     def get_with_icons(self) -> list[tuple[CourierLot, str]]:
         query = select(CourierLot, Courier.icon).join(Courier, Courier.name == CourierLot.courier)
         return [tuple(row) for row in self.session.execute(query)]
+
+
+class CourierPurchaseRepository(BaseRepository[CourierPurchase]):
+    def __init__(self, session: Session):
+        super().__init__(session, CourierPurchase)
+
+    def count_since(self, since: datetime) -> int:
+        return self.session.scalar(select(func.count()).where(CourierPurchase.bought_at >= since))
+
+    def get_newest_first(self) -> list[CourierPurchase]:
+        return list(self.session.scalars(select(CourierPurchase).order_by(CourierPurchase.bought_at.desc())).all())

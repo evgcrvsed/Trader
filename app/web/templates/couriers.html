@@ -7,6 +7,29 @@
 </header>
 <p class="note">Необычные курьеры Dota 2, у которых гемы внутри стоят дороже самого лота. Гемы вынимает <a href="{{ market_url(app_id, hammer_name) }}" target="_blank" rel="noopener">{{ hammer_name }}</a>{% if hammer %} за {{ hammer | rub }}, он уже вычтен{% endif %}. Курьер при этом пропадает.</p>
 
+{% if bought %}
+<div class="card table">
+  <table>
+    <thead><tr><th>Куплено</th><th>Цена</th><th>Вынь гемы</th><th></th></tr></thead>
+    <tbody>
+      {% for item in bought %}
+      <tr>
+        <td>
+          <div class="item-cell">
+            {% if item.icon %}<img src="https://community.akamai.steamstatic.com/economy/image/{{ item.icon }}/96fx96f" alt="" width="48" height="48" loading="lazy">{% endif %}
+            <div>{{ item.courier }}<span class="hint">{{ item.bought_at | local_time }}</span></div>
+          </div>
+        </td>
+        <td data-label="Цена">{{ item.price | rub }}</td>
+        <td data-label="Вынь гемы">{{ item.gems | join(', ') }}</td>
+        <td data-label=""><form method="post" action="/couriers/bought/{{ item.listing_id }}/delete"><button class="button" data-tip="Курьер пропадёт из списка, и если он ещё в инвентаре, бот сможет его продать.">Уже вынул</button></form></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+
 <form class="filters" method="get" action="/couriers">
   <input type="search" name="q" value="{{ query }}" placeholder="Курьер или гем" aria-label="Курьер или гем">
   <select name="all" aria-label="Что показать" data-submit>

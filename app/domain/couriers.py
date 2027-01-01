@@ -29,9 +29,13 @@ class CourierDeal:
         return self.lot.price + self.hammer
 
     @property
+    def best_gem(self) -> Gem:
+        return max(self.gems, key=lambda gem: gem.income, default=Gem(''))
+
+    @property
     def profit(self) -> int:
         """Если молот вынет только один гем, самый дорогой."""
-        return max((gem.income for gem in self.gems), default=0) - self.cost
+        return self.best_gem.income - self.cost
 
     @property
     def full_profit(self) -> int:

@@ -58,6 +58,11 @@
       {{ field('parser_couriers_max_price', 'Курьеры не дороже', values, errors, type='number', unit='₽') }}
       {{ field('parser_couriers_every', 'Смотреть новые лоты раз в', values, errors, type='number', unit='мин', hint='Один обход — около минуты запросов') }}
     </div>
+    {{ switch('parser_couriers_buy', 'Покупать выгодных самому', values.parser_couriers_buy, hint='Деньги с кошелька Steam спишутся сразу. Гем вынешь сам, бот его продаст, а самого курьера не тронет') }}
+    <div class="pair">
+      {{ field('parser_couriers_min_margin', 'Покупать при выгоде от', values, errors, type='number', unit='%', hint='Считаем по одному гему, самому дорогому, за вычетом комиссии и молота') }}
+      {{ field('parser_couriers_per_day', 'Покупок в день не больше', values, errors, type='number', unit='шт') }}
+    </div>
   </section>
 
   <section class="card form">

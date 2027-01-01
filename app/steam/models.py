@@ -120,6 +120,7 @@ class TradeOfferState(IntEnum):
 class ConfirmationType(IntEnum):
     TRADE = 2
     MARKET_LISTING = 3
+    PURCHASE = 12
 
 
 class SteamUrl:

@@ -27,6 +27,20 @@ class CourierLot(Base):
     listing_id: Mapped[str] = mapped_column(String(30), primary_key=True)
     courier: Mapped[str] = mapped_column(ForeignKey('couriers.name', ondelete='CASCADE'), index=True)
     price: Mapped[int]
+    fee: Mapped[int] = mapped_column(server_default='0')  # какая часть цены — комиссия
     gems: Mapped[list[str]] = mapped_column(JSONB)  # «Prismatic: Dredge Earth»
     found_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     is_announced: Mapped[bool] = mapped_column(server_default=false())  # о выгодном лоте уже написали
+
+
+class CourierPurchase(Base):
+    """Курьеры, которых бот купил ради гемов."""
+
+    __tablename__ = 'courier_purchases'
+
+    listing_id: Mapped[str] = mapped_column(String(30), primary_key=True)
+    courier: Mapped[str] = mapped_column(Text)
+    icon: Mapped[str] = mapped_column(Text, server_default='')
+    price: Mapped[int]
+    gems: Mapped[list[str]] = mapped_column(JSONB)
+    bought_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

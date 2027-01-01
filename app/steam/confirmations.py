@@ -56,6 +56,14 @@ class ConfirmationExecutor:
         ]
         return {lot.creator_id for lot in lots} if lots and self._accept_all(lots) else set()
 
+    def confirm_purchase(self, confirmation_id: str) -> bool:
+        """Подтверждает только эту покупку."""
+        purchases = [
+            conf for conf in self._get_confirmations()
+            if conf.type == ConfirmationType.PURCHASE and conf.creator_id == confirmation_id
+        ]
+        return bool(purchases) and self._accept_all(purchases)
+
     def confirm_sell_listing(self, asset_id: str) -> dict:
         confirmations = self._get_confirmations()
         confirmation = self._select_sell_listing_confirmation(confirmations, asset_id)

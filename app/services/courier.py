@@ -1,15 +1,17 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from db.session import get_db
 from domain.couriers import HAMMER, CourierDeal, estimate
-from repositories.courier import CourierLotRepository, CourierRepository
+from repositories.courier import CourierLotRepository, CourierPurchaseRepository, CourierRepository
+from repositories.ignored_item import IgnoredItemRepository
 from repositories.market_item import MarketItemRepository
-from schemas.courier import CourierLotRead
+from schemas.courier import CourierLotRead, CourierPurchaseRead
 from services.market_item import MarketItemService
 from steam.models import GameOptions
 from steam.schemas import FoundItem, MarketLot, WalletInfo
 
 APP_ID = GameOptions.DOTA2.app_id
+KEEP = timedelta(days=365)  # купленного курьера продавец не трогает: сначала владелец вынет гемы
 
 
 class CourierService:
@@ -35,7 +37,7 @@ class CourierService:
     def save_lots(self, name: str, lots: list[MarketLot]) -> None:
         """Без гемов курьер не нужен: такие лоты не храним, а если гемов нет ни в одном, больше его и не смотрим."""
         rows = {
-            lot.listing_id: {'listing_id': lot.listing_id, 'courier': name, 'price': lot.price, 'gems': lot.gems}
+            lot.listing_id: {'listing_id': lot.listing_id, 'courier': name, 'price': lot.price, 'fee': lot.fee, 'gems': lot.gems}
             for lot in lots if lot.gems
         }
         with get_db() as session:
@@ -46,6 +48,37 @@ class CourierService:
     def mark_announced(self, deals: list[CourierDeal]) -> None:
         with get_db() as session:
             CourierLotRepository(session).mark_announced([deal.lot.listing_id for deal in deals])
+
+    # Покупки
+
+    def count_bought(self, since: datetime) -> int:
+        with get_db() as session:
+            return CourierPurchaseRepository(session).count_since(since)
+
+    def get_bought(self) -> list[CourierPurchaseRead]:
+        with get_db() as session:
+            return [CourierPurchaseRead.model_validate(row) for row in CourierPurchaseRepository(session).get_newest_first()]
+
+    def add_bought(self, lot: CourierLotRead) -> None:
+        """Записываем до покупки: если ответ Steam потеряется, второй раз не купим и самого курьера не продадим."""
+        now = datetime.now(UTC)
+        with get_db() as session:
+            row = {'listing_id': lot.listing_id, 'courier': lot.courier, 'icon': lot.icon, 'price': lot.price, 'gems': lot.gems}
+            CourierPurchaseRepository(session).add_missing([row])
+            shown = {'title': lot.courier, 'kind': 'Купил ради гемов', 'icon': lot.icon}
+            IgnoredItemRepository(session).save(lot.courier, {'app_id': APP_ID, **shown, 'price': lot.price, 'until': now + KEEP})
+
+    def delete_bought(self, listing_id: str) -> None:
+        """Убирает из списка и, если таких больше нет, разрешает продавцу этого курьера продать."""
+        with get_db() as session:
+            purchases = CourierPurchaseRepository(session)
+            if purchase := purchases.get_by_id(listing_id):
+                purchases.delete(purchase)
+                session.flush()
+                if all(other.courier != purchase.courier for other in purchases.get_all()):
+                    IgnoredItemRepository(session).forget(APP_ID, purchase.courier)
+
+    # Расчёт
 
     def next_gem(self, since: datetime) -> str | None:
         """Гем или молот, цену которого давно не узнавали."""
