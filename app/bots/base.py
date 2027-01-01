@@ -3,7 +3,6 @@ from abc import ABC, abstractmethod
 from collections.abc import Iterator
 from contextlib import contextmanager
 
-from pydantic import ValidationError
 from requests.exceptions import RequestException
 
 from steam.client import SteamClient
@@ -24,7 +23,7 @@ class Patience:
     def attempt(self, name: str) -> Iterator[None]:
         try:
             yield
-        except (ApiException, RequestException, ValidationError) as error:
+        except (ApiException, RequestException, ValueError, TypeError, LookupError) as error:  # и если ответ не по форме
             if name not in self.failed:
                 self.failures += 1
                 self.failed.add(name)

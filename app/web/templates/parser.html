@@ -70,9 +70,9 @@
 <nav class="pager" aria-label="Страницы">
   {% if newer %}<a class="button" href="{{ newer }}">Назад</a>{% endif %}
   {% if older %}<a class="button" href="{{ older }}">Дальше</a>{% endif %}
-  {% if is_collected %}<form method="post" action="/parser/{{ app_id }}/restart"><button class="button">Обновить цены</button></form>{% endif %}
 </nav>
 {% elif app_id %}
 <p class="muted">Пока нечего показать: парсер ещё собирает эту игру или под фильтр ничего не подошло.</p>
 {% endif %}
+{% if is_collected %}<form class="pager" method="post" action="/parser/{{ app_id }}/restart"><button class="button">Обновить цены</button></form>{% endif %}
 {% endblock %}

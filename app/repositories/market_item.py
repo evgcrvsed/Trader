@@ -35,8 +35,12 @@ class MarketItemRepository(BaseRepository[MarketItem]):
 
     def get_priced(self, app_id: str) -> list[tuple[MarketItem, Price]]:
         same_item = and_(Price.app_id == MarketItem.app_id, Price.name == MarketItem.name)
-        query = select(MarketItem, Price).join(Price, same_item).where(MarketItem.app_id == app_id)
+        query = select(MarketItem, Price).join(Price, same_item)
+        query = query.where(MarketItem.app_id == app_id, MarketItem.sold_checked_at.is_not(None))
         return [tuple(row) for row in self.session.execute(query)]
+
+    def forget_sales(self, app_id: str) -> None:
+        self.session.execute(update(MarketItem).where(MarketItem.app_id == app_id).values(sold_checked_at=None))
 
     def update(self, app_id: str, name: str, values: dict) -> None:
         stmt = update(MarketItem).where(MarketItem.app_id == app_id, MarketItem.name == name)

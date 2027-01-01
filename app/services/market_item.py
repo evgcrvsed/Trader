@@ -33,6 +33,7 @@ class MarketItemService:
         """Собрать игру заново: предметы остаются, обновятся цены и продажи."""
         with get_db() as session:
             ParsedGameRepository(session).save(app_id, {'next_start': 0, 'parsed_at': None})
+            MarketItemRepository(session).forget_sales(app_id)
 
     # Предметы
 

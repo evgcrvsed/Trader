@@ -288,8 +288,8 @@ class SteamMarket:
         response = self.session.http.get(url, params=params, headers=headers, allow_redirects=False)
         if self._is_sent_to_check(response):
             response = self.session.http.get(url, params=params, headers=headers, allow_redirects=False)
-        if '/market/listings/' in response.headers.get('Location', ''):
-            raise ApiException('Steam перевёл на страницу другого предмета')
+        if response.is_redirect and '/login' not in response.headers['Location']:
+            raise ApiException('Steam перевёл на другую страницу')
         self._check_status(response)
         if not response.ok:
             raise ApiException(f'Steam не отдал страницу: HTTP {response.status_code}')

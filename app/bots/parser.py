@@ -32,10 +32,12 @@ class ParserBot(BaseBot):
         self.items = items
         self.settings = settings
         self.are_pages_limited = False
+        self.stuck_game: str | None = None
 
     def next_game(self) -> str | None:
-        """Первая игра из очереди, которая собрана ещё не вся."""
-        return next((app_id for app_id in self.settings.games if not self.items.get_game(app_id).parsed_at), None)
+        """Первая игра из очереди, которая собрана ещё не вся. Та, на которой споткнулись, пропускает остальных вперёд."""
+        waiting = [app_id for app_id in self.settings.games if not self.items.get_game(app_id).parsed_at]
+        return min(waiting, key=lambda app_id: app_id == self.stuck_game, default=None)
 
     def has_work(self) -> bool:
         return self.next_game() is not None
@@ -45,6 +47,7 @@ class ParserBot(BaseBot):
         app_id = self.next_game()
         if app_id is None:
             return
+        self.stuck_game = app_id  # если проход сорвётся, так и останется
         section, filters = SECTIONS.get(app_id, ('', {}))
         game = self.items.get_game(app_id)
         page = self.steam.market.search(app_id, game.next_start, filters, POPULAR_FIRST, self.settings.max_price)
@@ -59,6 +62,7 @@ class ParserBot(BaseBot):
             game.next_start, game.parsed_at = 0, datetime.now(UTC)
             self.log.info('%s: собрал, результат на странице «Парсер»', game.title or app_id, extra=IMPORTANT)
         self.items.save_game(game)
+        self.stuck_game = None
 
     def _check_all(self, game: ParsedGameRead, items: list[FoundItem]) -> None:
         junk_price = get_junk_price(self.prices.get_minimum())
@@ -66,10 +70,10 @@ class ParserBot(BaseBot):
         start = game.next_start
         for number, item in enumerate(items, start + 1):
             price = item.get_price(self.wallet.currency)
-            is_junk = price is not None and price <= junk_price
+            if item.name in known or price is not None and price <= junk_price:
+                continue
             with self.patience.attempt(item.name):
-                if not is_junk and item.name not in known:
-                    self._check(game.app_id, item)
+                self._check(game.app_id, item)
                 game.next_start = number
                 self.items.save_game(game)  # счётчик в кабинете идёт по предметам
         game.next_start = start + len(items)
