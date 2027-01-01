@@ -65,30 +65,44 @@ class OrderService:
             repo = OrderRepository(session)
             repo.delete(repo.get_by_id(id_))
 
-    def match(self, found: list[BuyOrder]) -> tuple[set[ItemKey], set[ItemKey]]:
-        """Приводит записи к тому, что стоит в Steam. Возвращает предметы, с которых заявки пропали и с которых их ещё не видно."""
+    def match(self, found: list[BuyOrder], is_whole: bool) -> tuple[set[ItemKey], set[ItemKey]]:
+        """Приводит записи к тому, что стоит в Steam. Возвращает предметы, с которых заявки пропали и с которых их ещё не видно.
+
+        is_whole — Steam показал все заявки. Иначе это только новые, и о более старых по такому списку судить нельзя.
+        """
+        self.recognize(found)
         ids = {order.order_id for order in found}
-        by_price = {(order.app_id, order.name, order.price): order.order_id for order in found}
         now = datetime.now(UTC)
         gone, unseen = set(), set()
         with get_db() as session:
-            repo = OrderRepository(session)
-            standing = repo.get_standing(self.account_id)
-            keys = {(order.app_id, order.name) for order in standing}
-            for order in repo.get_closed(self.account_id, ids):
-                if order.closed_at < now - GRACE and (order.app_id, order.name) not in keys:
-                    order.closed_at = None  # считали снятой, а Steam её показывает
+            standing = OrderRepository(session).get_standing(self.account_id)
+            oldest = min((order.placed_at for order in standing if order.order_id in ids), default=now)
             for order in standing:
-                if order.order_id is None:
-                    order.order_id = by_price.get((order.app_id, order.name, order.price))
                 if order.order_id in ids:
                     continue
                 if order.placed_at > now - GRACE:
                     unseen.add(ItemKey(order.app_id, order.name))
-                else:
+                elif is_whole or order.order_id is None or order.placed_at > oldest:
                     order.closed_at = now
                     gone.add(ItemKey(order.app_id, order.name))
         return gone, unseen
+
+    def recognize(self, found: list[BuyOrder]) -> None:
+        """Находит среди заявок в Steam те, ответ на которые потерялся, и те, что мы считали снятыми."""
+        ids = {order.order_id for order in found}
+        unknown = {(order.app_id, order.name, order.price): order.order_id for order in found}
+        with get_db() as session:
+            repo = OrderRepository(session)
+            standing = repo.get_standing(self.account_id)
+            taken = {(order.app_id, order.name) for order in standing}
+            for order in standing:
+                if order.order_id is None:
+                    order.order_id = unknown.get((order.app_id, order.name, order.price))
+            for order in repo.get_closed(self.account_id, ids):
+                id_ = order.order_id or unknown.get((order.app_id, order.name, order.price))
+                if id_ and order.closed_at < datetime.now(UTC) - GRACE and (order.app_id, order.name) not in taken:
+                    order.order_id, order.closed_at = id_, None
+                    taken.add((order.app_id, order.name))
 
     # Что заказать и что купили
 

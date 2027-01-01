@@ -16,7 +16,7 @@ class CancelerBot(BaseBot):
     def process(self) -> None:
         lots = self.steam.market.get_my_lots()
         mine = {order.order_id for order in self.orders.get_standing()}
-        orders = [order for order in self.steam.market.get_my_orders() if order.order_id not in mine]
+        orders = [order for order in self.steam.market.get_my_orders()[0] if order.order_id not in mine]
         self.log.info('Снимаю всё с маркета: лотов %d, заявок %d', len(lots), len(orders))
         refused = 0
         for cancel, number in (

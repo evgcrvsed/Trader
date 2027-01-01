@@ -35,7 +35,7 @@
 <nav class="tabs" data-part="tabs" aria-label="Какие заявки показать">
   <a class="button {{ 'main' if show == 'standing' }}" href="/orders?show=standing" {% if show == 'standing' %}aria-current="true"{% endif %}>Стоят в Steam: {{ standing | length }}</a>
   <a class="button {{ 'main' if show == 'waiting' }}" href="/orders?show=waiting" {% if show == 'waiting' %}aria-current="true"{% endif %}>{{ 'Ждут очереди' if is_on else 'Поставит, если включить' }}: {{ waiting }}</a>
-  {% if bought %}<a class="button" href="/deals?kind=orders">Уже купил: {{ bought }}</a>{% endif %}
+  <a class="button" href="/deals?kind=orders" data-tip="Покупки бот находит в истории сделок Steam, её он читает раз в полчаса.">Уже купил: {{ bought }}</a>
 </nav>
 
 <form class="filters" method="get" action="/orders">
@@ -48,8 +48,8 @@
 
 <div data-part="list">
 {% if flips %}
-<p class="muted counts">{{ 'Найдено' if query else 'Всего' }} {{ found }} на {{ found_total | rub }}. Если каждая сработает по разу, чистыми выйдет {{ found_profit | rub }}: одни срабатывают раз в месяц, другие раз в год.{% if show == 'waiting' and extra %} Подходит ещё {{ extra }}, но Steam разрешает заявок примерно на десять балансов, то есть на {{ allowed | rub }}.{% endif %}</p>
-{{ flip_table(flips, explain, standing if show == 'standing' else none, games) }}
+<p class="muted counts">{{ 'Найдено' if query else 'Всего' }} {{ found }} на {{ found_total | rub }}. Если каждая сработает по разу, чистыми выйдет {{ found_profit | rub }}: одни срабатывают раз в месяц, другие раз в год.{% if show == 'standing' %} Раз в день бот перепроверяет каждую: невыгодную снимает, а если цена изменилась, переставляет.{% elif extra %} Подходит ещё {{ extra }}, но Steam разрешает заявок примерно на десять балансов, то есть на {{ allowed | rub }}.{% endif %}</p>
+{{ flip_table(flips, explain, standing, games) }}
 <nav class="pager" aria-label="Страницы">
   {% if newer %}<a class="button" href="{{ newer }}">Назад</a>{% endif %}
   {% if older %}<a class="button" href="{{ older }}">Дальше</a>{% endif %}

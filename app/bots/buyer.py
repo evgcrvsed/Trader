@@ -21,7 +21,7 @@ from steam.client import SteamClient
 from steam.exceptions import ApiException, InvalidCredentials, OrderRefused
 from steam.schemas import BuyOrderResult
 
-STEP = 15  # дел за проход: это до трёх минут, дольше продавца не задерживаем
+STEP = 30  # дел за проход: столько же, сколько у парсера, чтобы время делилось поровну
 IDLE_PAUSE = 5 * 60
 RETRY_PAUSE = 30 * 60
 REFUSED_PAUSE = 3 * 60 * 60
@@ -97,7 +97,7 @@ class BuyerBot(BaseBot):
             with self.patience.attempt(key.name):
                 if task():
                     del self.skipped[key]
-            if settings.is_on and not self.is_proven and self.orders.get_standing():
+            if settings.is_on and (self.trial[1] or not self.is_proven) and self.orders.get_standing():
                 self._prove()
             if self.limit != limit:
                 break  # план теперь другой: невыгодное уступит место выгодному
@@ -145,12 +145,15 @@ class BuyerBot(BaseBot):
                     yield key, partial(self._refresh, key)
 
     def _refresh(self, key: ItemKey, order: OrderRead | None = None) -> bool:
-        book, history = self.steam.market.get_item(*key)
+        page = self.steam.market.get_item(*key)
+        book = page.book
         if order and order.price == book.buy_order:  # иначе заявка только дорожала бы: за своей же ценой не видно, что чужие ушли
             book = book.without_my_order(order.price)
         self.prices.save(*key, book)
-        self.items.save_history(*key, history, book)
-        return True
+        self.items.save_history(*key, page.history, book)
+        self.orders.recognize(page.my_orders)
+        is_shown = order is None or order.order_id in (None, *(mine.order_id for mine in page.my_orders))
+        return is_shown or not self._close_gone(order)
 
     # Сверка со Steam
 
@@ -168,8 +171,9 @@ class BuyerBot(BaseBot):
         before, self.balance = self.balance, self._load_balance()
         if self.limit is not None:  # предел меняется вместе с балансом
             self.limit = self.limit * self.balance // before if before else None
-        found = {order.order_id: order for order in self.steam.market.get_my_orders()}
-        gone, unseen = self.orders.match(list(found.values()))
+        rows, is_whole = self.steam.market.get_my_orders()
+        found = {order.order_id: order for order in rows}
+        gone, unseen = self.orders.match(rows, is_whole)
         # Покупка появится в сделках не сразу, до этого второй раз не заказываем
         self.skipped |= dict.fromkeys(gone, now + GONE_PAUSE) | dict.fromkeys(unseen, now + GRACE)
         self.synced_at, self.next_sync = now, now + (GRACE if unseen else SYNC_EVERY)
@@ -213,11 +217,14 @@ class BuyerBot(BaseBot):
             raise ApiException('Проверить первую заявку в Steam не вышло, остальные пока не ставлю')
         for order in self.orders.get_standing():
             try:
-                self._cancel(order)
+                if not self._cancel(order):  # её успели исполнить, и умеем ли мы снимать, ещё не известно
+                    self.is_proven = False
+                    return
             except ApiException:
                 self._switch_off()
                 self.log.error('%s: первая заявка стоит, но снять её не вышло. Выключаю закупку, сними заявку на сайте', order.name)
                 raise
+        self.trial = None, ''
         self.log.info('Первая заявка встала с правильной ценой и снялась, ставлю остальные', extra=IMPORTANT)
 
     # Заявки
@@ -264,10 +271,19 @@ class BuyerBot(BaseBot):
         """Новую ставим только после того, как Steam подтвердил снятие старой, иначе купим дважды."""
         try:
             self.steam.market.cancel_order(order.order_id)
-        except ApiException:  # скорее всего, её только что исполнили: сверимся
-            self.next_sync = datetime.now(UTC)
+        except ApiException:  # скорее всего, её только что исполнили
+            if self._close_gone(order):
+                return False
             raise
         self.orders.close(order.id)
+        return True
+
+    def _close_gone(self, order: OrderRead) -> bool:
+        """Спрашивает о заявке по номеру: в общем списке старых может и не быть. True — её больше нет."""
+        if self.steam.market.is_order_standing(order.order_id):
+            return False
+        self.orders.close(order.id)
+        self.skipped[order.key] = datetime.now(UTC) + GONE_PAUSE
         return True
 
     def _get_total(self) -> int:

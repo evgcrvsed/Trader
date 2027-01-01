@@ -161,11 +161,18 @@ class Deal(SteamSchema):
 class BuyOrder(SteamSchema):
     """Своя заявка на покупку."""
 
-    order_id: str = Field(validation_alias=AliasPath('order', 'buy_orderid'))
-    price: int = Field(validation_alias=AliasPath('order', 'price'))
-    quantity: int = Field(1, validation_alias=AliasPath('order', 'quantity_remaining'))
-    app_id: str = Field(validation_alias=AliasPath('description', 'appid'))
-    name: str = Field(validation_alias=AliasPath('description', 'market_hash_name'))
+    order_id: str = Field(validation_alias='buy_orderid')
+    price: int
+    app_id: str = Field(validation_alias='appid')
+    name: str = Field(validation_alias='hash_name')
+
+
+class ItemPage(SteamSchema):
+    """Что бот узнаёт о предмете за один запрос."""
+
+    book: OrderBook
+    history: PriceHistory
+    my_orders: list[BuyOrder] = []  # свои заявки на него. Для CS Steam их так не отдаёт
 
 
 class InventoryItem(SteamSchema):

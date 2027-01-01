@@ -90,9 +90,9 @@ class CourierBot(BaseBot):
     def _load_gem(self, name: str) -> None:
         self.items.mark_checked(APP_ID, name)
         with self.patience.attempt(name):
-            book, history = self.steam.market.get_item(APP_ID, name)
-            self.prices.save(APP_ID, name, book)
-            self.items.save_history(APP_ID, name, history, book)
+            page = self.steam.market.get_item(APP_ID, name)
+            self.prices.save(APP_ID, name, page.book)
+            self.items.save_history(APP_ID, name, page.history, page.book)
 
     def _announce(self, deals: list[CourierDeal]) -> None:
         """О каждом выгодном лоте пишем один раз."""

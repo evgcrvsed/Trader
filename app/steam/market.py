@@ -13,6 +13,7 @@ from steam.schemas import (
     BuyOrderResult,
     Deal,
     InventoryItem,
+    ItemPage,
     Lot,
     MarketLotsPage,
     OrderBook,
@@ -32,6 +33,7 @@ if TYPE_CHECKING:
 ACTIONS = '/market/actions'
 MARKET_PAGE = f'{SteamUrl.COMMUNITY_URL}/market/'
 PAGE_SIZE = 100
+VISIBLE_ORDERS = 1000  # стоять заявок может и больше, но дальше Steam их не показывает
 MANY_LOTS_FIRST = {'sort': 2, 'direction': 2}
 EXPENSIVE_FIRST = {'sort': 3, 'direction': 2}
 BILLING_FIELDS = (  # адрес нужен не всем странам, но пустые поля сайт шлёт всегда
@@ -39,6 +41,7 @@ BILLING_FIELDS = (  # адрес нужен не всем странам, но �
     'billing_postal_code',
 )
 OK = 1
+NOT_FOUND = 8
 NOT_LOGGED_ON = 21
 TOO_OFTEN = 84
 
@@ -70,17 +73,20 @@ class SteamMarket:
         return history
 
     @login_required
-    def get_item(self, app_id: str, name: str) -> tuple[OrderBook, PriceHistory]:
-        """Стакан и продажи со страницы предмета: один запрос вместо двух."""
+    def get_item(self, app_id: str, name: str) -> ItemPage:
+        """Стакан, продажи и свои заявки со страницы предмета: один запрос вместо трёх."""
         if app_id == GameOptions.CS.app_id:  # там страница общая на все степени износа, а стакан на ней только один
             if (book := self.get_order_book(app_id, name)) is None:
                 raise ApiException('Steam не знает такой предмет')
-            return book, self.get_price_history(app_id, name)
+            return ItemPage(book=book, history=self.get_price_history(app_id, name))
         page = self._load_page(f'{MARKET_PAGE}listings/{app_id}/{quote(name, safe="")}')
-        book = OrderBook.model_validate(self._find_query(page, 'market', 'orderbook', int(app_id), name))
-        history = PriceHistory.model_validate(self._find_query(page, 'market', 'pricehistory', int(app_id), name))
-        self._check_currency(book.currency)
-        return book, history
+        item = ItemPage.model_validate({
+            'book': self._find_query(page, 'market', 'orderbook', int(app_id), name),
+            'history': self._find_query(page, 'market', 'pricehistory', int(app_id), name),
+            'my_orders': self._find_my_orders(page),
+        })
+        self._check_currency(item.book.currency)
+        return item
 
     @login_required
     def get_variants(self, app_id: str, page_name: str) -> list[Variant]:
@@ -208,8 +214,17 @@ class SteamMarket:
     # Свои заявки на покупку
 
     @login_required
-    def get_my_orders(self) -> list[BuyOrder]:
-        return [BuyOrder.model_validate(row) for row in self._load_all('QueryMyBuyOrders', True)]
+    def get_my_orders(self) -> tuple[list[BuyOrder], bool]:
+        """Стоящие заявки, новые сверху. Второе значение — все ли они здесь."""
+        rows, total = self._load_rows('QueryMyBuyOrders', True, VISIBLE_ORDERS)
+        return [BuyOrder.model_validate(row['order']) for row in rows], len(rows) == total < VISIBLE_ORDERS
+
+    @login_required
+    def is_order_standing(self, order_id: str) -> bool:
+        answer = self._query(ACTIONS, 'QueryBuyOrderStatus', order_id)
+        if answer.get('eResult') == NOT_FOUND:  # сняли или уже исполнили
+            return False
+        return self._check(answer)['active']
 
     @login_required
     def create_order(self, app_id: str, name: str, price: int, confirmation_id: str | None = None) -> BuyOrderResult:
@@ -277,6 +292,13 @@ class SteamMarket:
 
     def _load_all(self, action: str, option: Any) -> list[dict]:
         """Все строки списка. Неполный список считаем ошибкой: по нему бот решает, что уже выставлено."""
+        rows, total = self._load_rows(action, option)
+        if len(rows) < total:
+            raise ApiException(f'Steam отдал не всё: {len(rows)} из {total} ({action})')
+        return rows
+
+    def _load_rows(self, action: str, option: Any, most: int | None = None) -> tuple[list[dict], int]:
+        """Первые строки списка, не больше most, и сколько их у Steam всего."""
         rows: list[dict] = []
         total = None
         while True:
@@ -285,10 +307,8 @@ class SteamMarket:
                 raise ApiException(f'Список изменился, пока его читали ({action})')
             total = page['cTotal']
             rows += page['rgItems']
-            if len(rows) >= page['cTotal']:
-                return rows
-            if not page['rgItems']:
-                raise ApiException(f'Steam отдал не всё: {len(rows)} из {page["cTotal"]} ({action})')
+            if not page['rgItems'] or len(rows) >= min(total, most or total):
+                return rows, total
 
     def _get_data(self, response: Response) -> Any:
         answer = self._read(response)
@@ -339,6 +359,13 @@ class SteamMarket:
             for query in json.loads(json.loads(line)['queryData'])['queries']:
                 if tuple(query['queryKey'][:len(key)]) == key and query['state'].get('data'):
                     yield query['queryKey'], query['state']['data']
+
+    @staticmethod
+    def _find_my_orders(page: str) -> list[dict]:
+        for line in page.split('\n'):
+            if '"myOrders"' in line and (orders := json.loads(line).get('myOrders')):
+                return orders['rgBuyOrders']
+        return []
 
     @staticmethod
     def _check_status(response: Response) -> None:
