@@ -21,7 +21,8 @@ def merge_items_with_descriptions_from_inventory(inventory_response: dict, game:
     if not inventory:
         return {}
     descriptions = {get_description_key(description): description for description in inventory_response['descriptions']}
-    return merge_items(inventory, descriptions, context_id=game.context_id)
+    described = [item for item in inventory if get_description_key(item) in descriptions]  # без описания предмет не продать
+    return merge_items(described, descriptions, context_id=game.context_id)
 
 
 def merge_items_with_descriptions_from_offers(offers_response: dict) -> dict:

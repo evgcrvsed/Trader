@@ -3,10 +3,9 @@ from collections.abc import Iterable
 from datetime import timedelta
 from typing import NamedTuple
 
-from pydantic import ValidationError
 from requests.exceptions import RequestException
 
-from bots.base import BaseBot
+from bots.base import STEAM_ERRORS, BaseBot, Patience
 from core.telegram import IMPORTANT
 from domain.pricing import format_rub, get_buyer_price, get_junk_price, get_seller_price
 from schemas.settings import SellerSettings
@@ -53,6 +52,8 @@ class SellerBot(BaseBot):
         self.lots = lots
         self.settings = settings
         self.unconfirmed: set[str] = set()
+        self.refused: set[str] = set()  # эти экземпляры Steam не принял, поэтому сначала предлагаем другие такие же
+        self.review_patience = Patience(self.log)  # отдельно: удачная проверка лота не прощает сбоев при продаже
         self.market_minimum = 0
 
     @property
@@ -67,17 +68,15 @@ class SellerBot(BaseBot):
         self.log.info('К продаже разных предметов: %d', len(found))
 
         listed = 0
-        try:
-            for number, (key, items) in enumerate(found.items(), start=1):
-                with self.patience.attempt(key.name):
-                    if price := self._choose_price(items[0], on_sale.get(key, [])):
-                        listed += self._sell(items, price)
-                if number % PROGRESS_STEP == 0:
-                    self.log.info('Проверил %d из %d, выставил %d', number, len(found), listed)
-        finally:
-            self._confirm()
-            if self.unconfirmed:
-                self.log.warning('Ждут подтверждения в Steam Guard: %d, повторю в начале следующего круга', len(self.unconfirmed))
+        for number, (key, items) in enumerate(found.items(), start=1):
+            with self.patience.attempt(key.name):
+                if price := self._choose_price(items[0], on_sale.get(key, [])):
+                    listed += self._sell(items, price)
+            if number % PROGRESS_STEP == 0:
+                self.log.info('Проверил %d из %d, выставил %d', number, len(found), listed)
+        self._confirm()
+        if self.unconfirmed:
+            self.log.warning('Ждут подтверждения в Steam Guard: %d, повторю в начале следующего круга', len(self.unconfirmed))
         self.log.info('Готово, выставил %d', listed)
 
     def _refresh_wallet(self) -> None:
@@ -92,23 +91,22 @@ class SellerBot(BaseBot):
     def _review_lots(self) -> dict[ItemKey, list[Lot]]:
         """Снимает лоты, которые перебили по цене, и возвращает остальные."""
         my_lots = self.steam.market.get_my_lots()
+        self.lots.replace_all(self.account_id, my_lots)
         self.log.info('Лотов на маркете: %d', len(my_lots))
+        # Подтверждаем до проверки цен: она долгая и может прерваться. Лоты других игр — дело владельца
+        self.unconfirmed = {lot.listing_id for lot in my_lots if lot.is_waiting and lot.app_id in self.settings.games}
+        self._confirm()
+
         if any(lot.price != get_buyer_price(lot.seller_price, self.wallet) for lot in my_lots):
             self._refresh_wallet()  # Steam меняет комиссии вслед за курсом, без этого промахнёмся мимо первого места
         lots = group(my_lots)
         for key, group_lots in lots.items():
             if key.app_id not in self.settings.games:
                 continue
-            with self.patience.attempt(key.name):
+            with self.review_patience.attempt(key.name):
                 if reason := self._why_remove(key, group_lots):
                     self.log.info('%s: снимаю %s', key.name, reason)
                     lots[key] = [lot for lot in group_lots if not self._cancel(lot)]
-
-        kept = [lot for group_lots in lots.values() for lot in group_lots]
-        self.lots.replace_all(self.account_id, kept)
-        # Лоты других игр выставил владелец: снимать и подтверждать их — его дело
-        self.unconfirmed = {lot.listing_id for lot in kept if lot.is_waiting and lot.app_id in self.settings.games}
-        self._confirm()
         return lots
 
     def _why_remove(self, key: ItemKey, lots: list[Lot]) -> str | None:
@@ -132,6 +130,8 @@ class SellerBot(BaseBot):
             return False
         finally:
             self.inventories.forget(lot.app_id)  # ответ мог потеряться, а лот — сняться
+        self.lots.remove(lot.listing_id)
+        self.unconfirmed.discard(lot.listing_id)
         return True
 
     def _find_items(self, on_sale: dict[ItemKey, list[Lot]]) -> dict[ItemKey, list[InventoryItem]]:
@@ -144,7 +144,7 @@ class SellerBot(BaseBot):
             except TooManyRequests:
                 self.log.info('Steam просит не частить с инвентарями, остальные возьму в следующий раз')
                 break
-            except (ApiException, RequestException, ValidationError):
+            except STEAM_ERRORS:
                 self.log.info('%s: Steam не отдал инвентарь, вернусь к нему в следующий раз', game.title)
                 continue
 
@@ -153,7 +153,7 @@ class SellerBot(BaseBot):
             for key, items in sellable.items():
                 free = self.settings.max_per_item - len(on_sale.get(key, []))
                 if free > 0:
-                    found[key] = items[:free]
+                    found[key] = sorted(items, key=lambda item: item.asset_id in self.refused)[:free]
                     count += len(found[key])
             self.log.info('%s: предметов %d, выставить можно %d', game.title, len(inventory), count)
         return found
@@ -190,6 +190,7 @@ class SellerBot(BaseBot):
             result = self.steam.market.sell(item, seller_price)
             if not result.success:
                 self.log.info('%s: Steam не принял лот. %s', item.name, result.message or 'Причину не назвал')
+                self.refused.add(item.asset_id)
                 break
             listed += 1
             self.inventories.remove(item)

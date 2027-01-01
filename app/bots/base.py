@@ -8,6 +8,8 @@ from requests.exceptions import RequestException
 from steam.client import SteamClient
 from steam.exceptions import ApiException
 
+STEAM_ERRORS = (ApiException, RequestException, ValueError, TypeError, LookupError)  # Steam не ответил или ответил не по форме
+
 
 class Patience:
     """Прощает Steam сбой на отдельном предмете, чтобы остальные не ждали."""
@@ -23,7 +25,7 @@ class Patience:
     def attempt(self, name: str) -> Iterator[None]:
         try:
             yield
-        except (ApiException, RequestException, ValueError, TypeError, LookupError) as error:  # и если ответ не по форме
+        except STEAM_ERRORS as error:
             if name not in self.failed:
                 self.failures += 1
                 self.failed.add(name)

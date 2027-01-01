@@ -7,7 +7,7 @@ from http import HTTPStatus
 from steam import guard
 from steam.community import SteamCommunity
 from steam.confirmations import ConfirmationExecutor
-from steam.exceptions import ApiException, InvalidCredentials, TooManyRequests
+from steam.exceptions import ApiException, InvalidCredentials
 from steam.login import LoginExecutor
 from steam.limiter import RateLimiter
 from steam.market import SteamMarket
@@ -131,13 +131,8 @@ class SteamClient:
         return Decimal(balance) / 100 if convert_to_decimal else balance
 
     def _load_wallet(self) -> dict | None:
-        """С новой страницы маркета Steam убрал данные о комиссии, на странице инвентаря они остались.
-
-        После входа Steam проводит через /market/eligibilitycheck, поэтому и здесь бывает 429 маркета.
-        """
+        """С новой страницы маркета Steam убрал данные о комиссии, на странице инвентаря они остались."""
         response = self.session.http.get(f'{SteamUrl.COMMUNITY_URL}/profiles/{self.session.guard["steamid"]}/inventory')
-        if response.status_code == HTTPStatus.TOO_MANY_REQUESTS:
-            raise TooManyRequests('Steam временно ограничил доступ к маркету с этого адреса (429)')
         if response.status_code != HTTPStatus.OK:
             raise ApiException(f'Steam не отдал страницу инвентаря: HTTP {response.status_code}')
         return get_wallet_info_from_html(response.text)
@@ -155,8 +150,6 @@ class SteamClient:
 
         while True:
             response = self.session.http.get(url, params=params)
-            if response.status_code == HTTPStatus.TOO_MANY_REQUESTS:
-                raise TooManyRequests(f'Steam просит не частить с инвентарями (429), {game.title}')
             try:
                 page = response.json()
             except ValueError:

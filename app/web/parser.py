@@ -2,7 +2,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import RedirectResponse
 
 from domain.demand import Demand
-from domain.flips import Flip, estimate
+from domain.flips import MIN_MARGIN, Flip, estimate
 from domain.pricing import format_rub, get_junk_price
 from services.market_item import MarketItemService
 from services.settings import SettingsService
@@ -23,7 +23,7 @@ DEMANDS = {
     'warm': ('Горячие и средние', (Demand.HOT, Demand.WARM)),
     'hot': ('Только горячие', (Demand.HOT,)),
 }
-MARGINS = {20: 'Выгода от 20%', 40: 'Выгода от 40%', 70: 'Выгода от 70%', 100: 'Выгода от 100%'}  # меньше не окупает возни
+MARGINS = {value: f'Выгода от {value}%' for value in (MIN_MARGIN, 40, 70, 100)}
 
 router = APIRouter()
 
@@ -67,7 +67,7 @@ def load_games(service: MarketItemService) -> list[dict]:
 
 @router.get('/parser')
 def parser_page(
-    request: Request, game: str = '', q: str = '', sort: str = 'year', demand: str = 'warm', margin: int = min(MARGINS), safe: str = '1',
+    request: Request, game: str = '', q: str = '', sort: str = 'year', demand: str = 'warm', margin: int = MIN_MARGIN, safe: str = '1',
     page: int = 1,
 ):
     service = MarketItemService()
@@ -77,7 +77,7 @@ def parser_page(
     wallet = service.get_wallet()
 
     priced = [item for item in service.get_priced(app_id) if item.sell_order > get_junk_price(minimum)]
-    flips = [flip for item in priced if (flip := estimate(item, wallet)).margin >= max(margin, min(MARGINS))]
+    flips = [flip for item in priced if (flip := estimate(item, wallet)).margin >= max(margin, MIN_MARGIN)]
     found = [
         flip for flip in flips
         if q.strip().lower() in f'{flip.item.title} {flip.item.name} {flip.item.kind}'.lower()

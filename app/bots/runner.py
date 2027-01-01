@@ -92,7 +92,8 @@ def run(bot: BaseBot, steam: SteamClient) -> bool:
         bot.process()
     except PASSING_ERRORS as error:
         bot.log.warning('Прервался, продолжу позже: %s', explain(error))
-        if not steam.is_session_alive():
+        # После 429 молчим. Если умер и вход, это покажет первый же запрос после паузы
+        if not isinstance(error, TooManyRequests) and not steam.is_session_alive():
             raise InvalidCredentials('Вход больше не действует') from None
         return False
     except (InvalidCredentials, ProxyConnectionError):

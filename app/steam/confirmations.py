@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, NamedTuple
 from bs4 import BeautifulSoup
 
 from steam import guard
-from steam.exceptions import ConfirmationExpected, InvalidCredentials, TooManyRequests
+from steam.exceptions import ConfirmationExpected, InvalidCredentials
 from steam.models import ConfirmationType
 
 if TYPE_CHECKING:
@@ -101,8 +101,6 @@ class ConfirmationExecutor:
     def _get_confirmations(self) -> list[Confirmation]:
         for _ in range(5):
             response = self._fetch_confirmations_page()
-            if response.status_code == HTTPStatus.TOO_MANY_REQUESTS:
-                raise TooManyRequests('Steam Guard просит не частить (429)')
             page = (response.json() if response.status_code == HTTPStatus.OK else None) or {}
             if page.get('needauth'):
                 raise InvalidCredentials('Вход больше не действует')

@@ -6,6 +6,7 @@ from fastapi.responses import RedirectResponse, Response
 from pydantic import ValidationError
 from requests.exceptions import RequestException
 
+from bots.runner import EXPECTED_ERRORS, explain
 from core.logger import set_telegram
 from domain.pricing import format_rub
 from schemas.account import AccountCreate, AccountRead, AccountTransfer, AccountUpdate
@@ -15,13 +16,7 @@ from services.settings import SettingsService
 from services.steam_auth import SteamAuthService
 from services.trading import AlreadyTrading, TradingManager
 from steam.client import SteamClient
-from steam.exceptions import (
-    ApiException,
-    ConfirmationExpected,
-    InvalidCredentials,
-    ProxyConnectionError,
-    TooManyRequests,
-)
+from steam.exceptions import ApiException, InvalidCredentials, ProxyConnectionError, TooManyRequests
 from web.render import explain_errors, render
 
 log = logging.getLogger('Кабинет')
@@ -197,17 +192,21 @@ def get_confirmations(account: CurrentAccount):
     client = connect(account)
     try:
         return [confirmation._asdict() for confirmation in client.confirmations.get_all()]
-    except (ApiException, ConfirmationExpected, RequestException) as error:
-        raise HTTPException(502, f'Steam не отдал подтверждения: {error}') from error
+    except EXPECTED_ERRORS as error:
+        raise HTTPException(502, explain(error)) from error
 
 
 @router.post('/api/accounts/{account_id}/confirmations/{confirmation_id}')
 def answer_confirmation(account: CurrentAccount, confirmation_id: str, accept: Annotated[bool, Body(embed=True)]):
     client = connect(account)
-    confirmation = next((item for item in client.confirmations.get_all() if item.data_confid == confirmation_id), None)
+    try:
+        confirmation = next((item for item in client.confirmations.get_all() if item.data_confid == confirmation_id), None)
+        is_accepted = confirmation is not None and client.confirmations.answer(confirmation, accept)
+    except EXPECTED_ERRORS as error:
+        raise HTTPException(502, explain(error)) from error
     if confirmation is None:
         raise HTTPException(404, 'Этого подтверждения уже нет')
-    if not client.confirmations.answer(confirmation, accept):
+    if not is_accepted:
         raise HTTPException(502, 'Steam не принял ответ')
     log.info('%s: %s «%s»', account.login, 'подтвердил' if accept else 'отклонил', confirmation.headline)
     return {'ok': True}

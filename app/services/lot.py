@@ -53,6 +53,10 @@ class LotService:
         with get_db() as session:
             LotRepository(session).add_missing([row])
 
+    def remove(self, listing_id: str) -> None:
+        with get_db() as session:
+            LotRepository(session).remove(listing_id)
+
     def set_confirmed(self, listing_ids: set[str]) -> None:
         with get_db() as session:
             LotRepository(session).set_confirmed(listing_ids)

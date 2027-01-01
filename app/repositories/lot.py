@@ -19,5 +19,8 @@ class LotRepository(BaseRepository[Lot]):
         self.session.execute(delete(Lot).where(Lot.account_id == account_id))
         self.add_missing(rows)
 
+    def remove(self, listing_id: str) -> None:
+        self.session.execute(delete(Lot).where(Lot.listing_id == listing_id))
+
     def set_confirmed(self, listing_ids: set[str]) -> None:
         self.session.execute(update(Lot).where(Lot.listing_id.in_(listing_ids)).values(is_waiting=False))

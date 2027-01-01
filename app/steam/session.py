@@ -6,7 +6,7 @@ from http import HTTPStatus
 
 import requests
 
-from steam.exceptions import InvalidCredentials
+from steam.exceptions import InvalidCredentials, TooManyRequests
 from steam.limiter import RateLimiter
 from steam.models import SteamUrl
 
@@ -34,10 +34,11 @@ class HttpSession(requests.Session):
         if url.startswith(self.MARKET_URL):
             self.limiter.wait()
         response = super().request(method, url, *args, **kwargs)
-        # Сам не повторяю: паузу выдержит следующий запрос к маркету
-        if response.status_code == HTTPStatus.TOO_MANY_REQUESTS and not url.startswith(self.INVENTORY_URL):
-            self.limiter.punish()
-            log.warning('Steam просит не частить (429), молчу %d мин', self.limiter.PENALTY / 60)
+        if response.status_code == HTTPStatus.TOO_MANY_REQUESTS:
+            if not url.startswith(self.INVENTORY_URL):
+                self.limiter.punish()  # паузу выдержит следующий запрос к маркету
+                log.warning('Steam просит не частить (429), молчу %d мин', self.limiter.PENALTY / 60)
+            raise TooManyRequests('Steam просит не частить (429)')
         return response
 
 

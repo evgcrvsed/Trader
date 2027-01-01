@@ -4,8 +4,11 @@ from dataclasses import dataclass
 
 from domain.demand import Demand, get_demand_by_sales
 from domain.pricing import get_seller_price
+from domain.sales import Sales
 from schemas.market_item import MarketItemRead
 from steam.schemas import WalletInfo
+
+MIN_MARGIN = 20  # %, меньше не окупает возни
 
 
 @dataclass
@@ -41,6 +44,13 @@ class Flip:
     def is_reliable(self) -> bool:
         """Останемся в плюсе, даже если цена просядет."""
         return self.low_profit is not None and self.low_profit > 0
+
+
+def can_pay_off(sales: Sales, wallet: WalletInfo) -> bool:
+    """Стоит ли узнавать цену: выгоднее, чем по продажам за месяц, estimate() всё равно не насчитает."""
+    if get_demand_by_sales(sales.sold) == Demand.COLD:
+        return False
+    return get_seller_price(sales.usual_price, wallet) >= sales.cheap_price * (1 + MIN_MARGIN / 100)
 
 
 def estimate(item: MarketItemRead, wallet: WalletInfo) -> Flip:

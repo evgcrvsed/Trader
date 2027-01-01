@@ -2,7 +2,9 @@ from datetime import UTC, datetime, timedelta
 
 from bots.base import BaseBot
 from core.telegram import IMPORTANT
-from domain.pricing import get_junk_price, get_seller_price
+from domain.demand import Demand, get_demand_by_sales
+from domain.flips import can_pay_off
+from domain.pricing import get_junk_price
 from schemas.market_item import ParsedGameRead
 from schemas.settings import ParserSettings
 from services.market_item import MarketItemService
@@ -11,9 +13,10 @@ from steam.client import SteamClient
 from steam.exceptions import TooManyRequests
 from steam.market import POPULAR_FIRST
 from steam.models import GameOptions
-from steam.schemas import FoundItem, OrderBook, WalletInfo
+from steam.schemas import FoundItem, Variant, WalletInfo
 
 SALES_LIFETIME = timedelta(days=1)  # после перезапуска продажи недавних предметов заново не спрашиваем
+MIN_SAMPLE = 10  # по стольким предметам уже видно, что дальше никого не покупают
 # В TF2 сорок тысяч предметов, а перепродажа у владельца окупалась только на скинах оружия
 SECTIONS = {GameOptions.TF2.app_id: ('скины оружия', {'Quality': ['paintkitweapon']})}
 
@@ -54,11 +57,11 @@ class ParserBot(BaseBot):
         if page.game:
             game.title = f'{page.game} ({section})' if section else page.game
         game.total = min(page.total, self.settings.max_items)
-        self.items.save_found(app_id, page)
+        self.items.save_found(app_id, page.items)
         self._check_all(game, page.items[:game.total - game.next_start])
 
         self.log.info('%s: проверено предметов: %d из %d', game.title or app_id, game.next_start, game.total)
-        if not page.items or game.next_start >= game.total:
+        if not page.items or game.next_start >= game.total or self._is_tail(app_id, page.items):
             game.next_start, game.parsed_at = 0, datetime.now(UTC)
             self.log.info('%s: собрал, результат на странице «Парсер»', game.title or app_id, extra=IMPORTANT)
         self.items.save_game(game)
@@ -70,7 +73,8 @@ class ParserBot(BaseBot):
         start = game.next_start
         for number, item in enumerate(items, start + 1):
             price = item.get_price(self.wallet.currency)
-            if item.name in known or price is not None and price <= junk_price:
+            is_junk = price is not None and price <= junk_price and not item.has_wear
+            if item.name in known or is_junk:
                 continue
             with self.patience.attempt(item.name):
                 self._check(game.app_id, item)
@@ -79,21 +83,27 @@ class ParserBot(BaseBot):
         game.next_start = start + len(items)
 
     def _check(self, app_id: str, item: FoundItem) -> None:
-        """Узнаёт цену предмета и его продажи."""
-        if item.group or self.are_pages_limited:
-            book = self.prices.get(app_id, item.name)
-            if book is None or not self._is_profitable(book):  # на нём не заработать, продажи знать незачем
-                return
-            history = self.steam.market.get_price_history(app_id, item.name)
-        else:
-            try:
-                book, history = self.steam.market.get_item(app_id, item.name)
-            except TooManyRequests:
-                self.are_pages_limited = True  # дальше по-старому, двумя запросами
-                raise
-            self.prices.save(app_id, item.name, book)
-        self.items.save_history(app_id, item.name, history)
+        """Узнаёт продажи предмета и его цену, если на нём вообще можно заработать."""
+        variants = self._load_variants(app_id, item)
+        self.items.save_found(app_id, variants)
+        for variant in variants:
+            sales = self.items.save_history(app_id, variant.name, variant.history)
+            if variant.book:
+                self.prices.save(app_id, variant.name, variant.book)
+            elif can_pay_off(sales, self.wallet):
+                self.prices.get(app_id, variant.name)
 
-    def _is_profitable(self, book: OrderBook) -> bool:
-        income = get_seller_price(book.sell_order - 1, self.wallet)
-        return book.has_sellers and income > max(book.buy_order + 1, self.wallet.lowest_price)
+    def _load_variants(self, app_id: str, item: FoundItem) -> list[Variant]:
+        if self.are_pages_limited:
+            history = self.steam.market.get_price_history(app_id, item.name)
+            return [Variant(name=item.name, look=item.look, history=history)]
+        try:
+            return self.steam.market.get_variants(app_id, item.group or item.name)
+        except TooManyRequests:
+            self.are_pages_limited = True  # дальше без страниц: сначала продажи, потом цена
+            raise
+
+    def _is_tail(self, app_id: str, items: list[FoundItem]) -> bool:
+        """Предметы идут от самых ходовых. Если целую страницу почти не покупают, дальше будет только хуже."""
+        sold = self.items.get_sold(app_id, [item.name for item in items])
+        return len(sold) >= MIN_SAMPLE and all(get_demand_by_sales(count or 0) == Demand.COLD for count in sold)

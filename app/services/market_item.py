@@ -1,14 +1,15 @@
+from collections.abc import Iterable
 from datetime import UTC, datetime, timedelta
 
 from db.session import get_db
 from domain.replay import replay
-from domain.sales import YEAR, summarize
+from domain.sales import YEAR, Sales, summarize
 from repositories.market_item import MarketItemRepository, ParsedGameRepository
 from repositories.price import PriceRepository
 from schemas.market_item import MarketItemRead, ParsedGameRead
 from services.price import CHEAPEST_ITEM
 from steam.models import Currency, GameOptions
-from steam.schemas import NO_SELLERS, PriceHistory, SearchPage, WalletInfo
+from steam.schemas import NO_SELLERS, FoundItem, PriceHistory, Variant, WalletInfo
 
 
 class MarketItemService:
@@ -41,16 +42,17 @@ class MarketItemService:
         with get_db() as session:
             MarketItemRepository(session).add_missing([{'app_id': app_id, 'name': name} for name in names])
 
-    def save_found(self, app_id: str, page: SearchPage) -> None:
-        rows = [{'app_id': app_id, 'name': item.name, **item.look.model_dump(exclude={'details'})} for item in page.items]
+    def save_found(self, app_id: str, items: Iterable[FoundItem | Variant]) -> None:
+        rows = [{'app_id': app_id, 'name': item.name, **item.look.model_dump(exclude={'details'})} for item in items]
         if rows:
             with get_db() as session:
                 MarketItemRepository(session).save_all(rows)
 
-    def save_history(self, app_id: str, name: str, history: PriceHistory) -> None:
+    def save_history(self, app_id: str, name: str, history: PriceHistory) -> Sales:
         now = datetime.now(UTC)
+        sales = summarize(history.points, now)
         past = replay(history.points, now, timedelta(days=GameOptions.get_hold_days(app_id)), self.get_wallet())
-        values = summarize(history.points, now)._asdict() | {
+        values = sales._asdict() | {
             'history': [[int(point.time.timestamp()), point.price, point.count] for point in history.points if point.time >= now - YEAR],
             'trades': past.trades,
             'trades_profit': past.profit,
@@ -58,6 +60,7 @@ class MarketItemService:
         }
         with get_db() as session:
             MarketItemRepository(session).update(app_id, name, values)
+        return sales
 
     def mark_checked(self, app_id: str, name: str) -> None:
         """Отмечаем до запроса: если Steam на предмете споткнётся, вернёмся к нему нескоро."""
@@ -69,6 +72,11 @@ class MarketItemService:
         """Предметы, у которых продажи недавно уже узнавали."""
         with get_db() as session:
             return MarketItemRepository(session).get_with_sales(app_id, since)
+
+    def get_sold(self, app_id: str, names: list[str]) -> list[int]:
+        """Сколько раз за месяц купили каждый из этих предметов. Чего ещё не узнавали, того в списке нет."""
+        with get_db() as session:
+            return MarketItemRepository(session).get_sold(app_id, names)
 
     def get_names(self, app_id: str) -> list[str]:
         with get_db() as session:

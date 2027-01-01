@@ -185,13 +185,20 @@ class InventoryItem(SteamSchema):
 class FoundItem(SteamSchema):
     """Строка поиска по маркету."""
 
+    WEARS: ClassVar = ('(Factory New)', '(Minimal Wear)', '(Field-Tested)', '(Well-Worn)', '(Battle-Scarred)')
+
     name: str = Field(validation_alias=AliasPath('asset_description', 'market_hash_name'))
     look: ItemLook = Field(validation_alias='asset_description')
     game: str = Field('', validation_alias=AliasPath('app', 'strName'))
-    # Скины CS поиск склеивает: в строке один износ, а страница у всех общая
+    # В CS у предмета своё имя страницы, а скин там один на все степени износа
     group: str | None = Field(None, validation_alias=AliasPath('asset_description', 'market_bucket_group_id'))
     price_text: str | None = Field(None, validation_alias='strMinSellSubtotal')
     currency: int | None = Field(None, validation_alias='eCurrency')
+
+    @property
+    def has_wear(self) -> bool:
+        """Скин CS. Цена в строке поиска — у самой дешёвой степени износа, остальные могут стоить намного больше."""
+        return bool(self.group) and self.name.endswith(self.WEARS)
 
     def get_price(self, currency: int) -> int | None:
         """Цена самого дешёвого лота. None — Steam назвал её не в той валюте: у разных игр она разная."""
@@ -259,6 +266,15 @@ class PriceHistory(SteamSchema):
     @classmethod
     def empty_means_no_sales(cls, value: Any) -> Any:
         return value or []
+
+
+class Variant(SteamSchema):
+    """Предмет с его страницы. У скина CS на одной странице несколько таких, и стакан есть только у одного."""
+
+    name: str
+    look: ItemLook
+    history: PriceHistory
+    book: OrderBook | None = None
 
 
 class SellResult(SteamSchema):

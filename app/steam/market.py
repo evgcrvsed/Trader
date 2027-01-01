@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Iterator
 from http import HTTPStatus
 from typing import TYPE_CHECKING, Any
 from urllib.parse import quote
@@ -19,6 +20,7 @@ from steam.schemas import (
     PurchaseResult,
     SearchPage,
     SellResult,
+    Variant,
 )
 from steam.utils import login_required
 
@@ -30,7 +32,7 @@ if TYPE_CHECKING:
 ACTIONS = '/market/actions'
 MARKET_PAGE = f'{SteamUrl.COMMUNITY_URL}/market/'
 PAGE_SIZE = 100
-POPULAR_FIRST = {'sort': 5}  # у равных порядок плавает, поэтому на следующей странице что-то повторится, а что-то пропадёт
+POPULAR_FIRST = {'sort': 4, 'direction': 2}  # 5 — «набирают спрос»: там после первой сотни идёт то, что не покупают
 EXPENSIVE_FIRST = {'sort': 3, 'direction': 2}
 BILLING_FIELDS = (  # адрес нужен не всем странам, но пустые поля сайт шлёт всегда
     'first_name', 'last_name', 'billing_address', 'billing_address_two', 'billing_country', 'billing_city', 'billing_state',
@@ -75,6 +77,23 @@ class SteamMarket:
         history = PriceHistory.model_validate(self._find_query(page, 'market', 'pricehistory', int(app_id), name))
         self._check_currency(book.currency)
         return book, history
+
+    @login_required
+    def get_variants(self, app_id: str, page_name: str) -> list[Variant]:
+        """Всё со страницы предмета одним запросом. У скинов CS она общая на все степени износа, StatTrak и сувениры."""
+        page = self._load_page(f'{MARKET_PAGE}listings/{app_id}/{quote(page_name, safe="")}')
+        looks, histories, books = (
+            {key[-1]: data for key, data in self._find_queries(page, 'market', kind, int(app_id))}
+            for kind in ('description', 'pricehistory', 'orderbook')
+        )
+        variants = [
+            Variant(name=name, look=looks[name], history=history, book=books.get(name))
+            for name, history in histories.items() if name in looks
+        ]
+        if not variants:
+            raise ApiException('Steam не прислал продажи предмета')
+        self._check_currency(variants[0].history.currency)
+        return variants
 
     @login_required
     def buy_lot(self, listing_id: str, price: int, fee: int, confirmation_id: str = '0') -> PurchaseResult:
@@ -295,21 +314,23 @@ class SteamMarket:
             raise ApiException(f'Steam не отдал страницу: HTTP {response.status_code}')
         return response.text
 
+    def _find_query(self, page: str, *key: Any) -> dict:
+        for _, data in self._find_queries(page, *key):
+            return data
+        raise ApiException(f'Steam не прислал данные страницы ({key[-1]})')
+
     @staticmethod
-    def _find_query(page: str, *key: Any) -> dict:
-        """Данные страницы Steam шлёт построчно, в одной из строк лежат ответы на её запросы."""
+    def _find_queries(page: str, *key: Any) -> Iterator[tuple[list, dict]]:
+        """Данные страницы Steam шлёт построчно, в одной из строк лежат ответы на её запросы. key — начало ключа запроса."""
         for line in page.split('\n'):
             if '"queryData"' not in line:
                 continue
             for query in json.loads(json.loads(line)['queryData'])['queries']:
                 if tuple(query['queryKey'][:len(key)]) == key and query['state'].get('data'):
-                    return query['state']['data']
-        raise ApiException(f'Steam не прислал данные страницы ({key[-1]})')
+                    yield query['queryKey'], query['state']['data']
 
     @staticmethod
     def _check_status(response: Response) -> None:
-        if response.status_code == HTTPStatus.TOO_MANY_REQUESTS:
-            raise TooManyRequests('Steam временно ограничил запросы к маркету (429)')
         if response.is_redirect or response.status_code == HTTPStatus.UNAUTHORIZED:
             raise InvalidCredentials('Вход больше не действует')
 
