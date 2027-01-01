@@ -89,9 +89,17 @@ class SteamMarket:
         return SearchPage.model_validate(self._check(self._query(ACTIONS, 'Search', query)))
 
     @login_required
-    def get_market_lots(self, app_id: str, name: str, start: int) -> MarketLotsPage:
-        """Все лоты предмета по одному, сначала дешёвые, по 20 за раз."""
-        query = {'appid': int(app_id), 'strItemName': name, 'start': start, 'filters': {}, 'accessoryFilters': {}, 'propertyFilters': {}}
+    def get_market_lots(self, app_id: str, name: str, start: int, max_price: int) -> MarketLotsPage:
+        """Лоты предмета по одному не дороже max_price, сначала дешёвые, по 20 за раз."""
+        query = {
+            'appid': int(app_id),
+            'strItemName': name,
+            'start': start,
+            'filters': {},
+            'accessoryFilters': {},
+            'propertyFilters': {},
+            'price': {'unMin': 0, 'unMax': max_price, 'eCurrency': self.currency},
+        }
         page = MarketLotsPage.model_validate(self._check(self._query(ACTIONS, 'QueryListingsForItem', query)))
         for lot in page.lots:
             self._check_currency(lot.currency)

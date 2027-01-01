@@ -13,4 +13,5 @@ class CourierLotRead(BaseModel):
     price: int
     gems: list[str]
     found_at: datetime
+    is_announced: bool = False
     icon: str = ''

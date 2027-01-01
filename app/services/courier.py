@@ -30,12 +30,18 @@ class CourierService:
 
     def mark_checked(self, name: str) -> None:
         with get_db() as session:
-            CourierRepository(session).mark_checked(name, datetime.now(UTC))
+            CourierRepository(session).update(name, checked_at=datetime.now(UTC))
 
     def save_lots(self, name: str, lots: list[MarketLot]) -> None:
         rows = {lot.listing_id: {'listing_id': lot.listing_id, 'courier': name, 'price': lot.price, 'gems': lot.gems} for lot in lots}
         with get_db() as session:
             CourierLotRepository(session).replace(name, list(rows.values()))
+            if lots:
+                CourierRepository(session).update(name, has_gems=any(lot.gems for lot in lots))
+
+    def mark_announced(self, deals: list[CourierDeal]) -> None:
+        with get_db() as session:
+            CourierLotRepository(session).mark_announced([deal.lot.listing_id for deal in deals])
 
     def next_gem(self, since: datetime) -> str | None:
         """Гем или молот, цену которого давно не узнавали."""
@@ -46,7 +52,7 @@ class CourierService:
     def get_counts(self) -> tuple[int, int]:
         """Сколько курьеров проверено и сколько всего."""
         with get_db() as session:
-            couriers = CourierRepository(session).get_all()
+            couriers = [courier for courier in CourierRepository(session).get_all() if courier.has_gems is not False]
             return sum(courier.checked_at is not None for courier in couriers), len(couriers)
 
     def get_deals(self, wallet: WalletInfo) -> list[CourierDeal]:

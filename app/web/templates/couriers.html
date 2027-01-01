@@ -34,7 +34,7 @@
         <td>
           <div class="item-cell">
             {% if lot.icon %}<img src="https://community.akamai.steamstatic.com/economy/image/{{ lot.icon }}/96fx96f" alt="" width="48" height="48" loading="lazy">{% endif %}
-            <div><a href="{{ market_url(app_id, lot.courier) }}?detail={{ lot.listing_id }}" target="_blank" rel="noopener">{{ lot.courier }}</a><span class="hint">нашёл {{ lot.found_at | local_time }}</span></div>
+            <div><a href="{{ market_url(app_id, lot.courier, lot.listing_id) }}" target="_blank" rel="noopener">{{ lot.courier }}</a><span class="hint">нашёл {{ lot.found_at | local_time }}</span></div>
           </div>
         </td>
         <td data-label="Лот"><strong>{{ lot.price | rub }}</strong></td>
@@ -53,6 +53,6 @@
   {% if older %}<a class="button" href="{{ older }}">Дальше</a>{% endif %}
 </nav>
 {% else %}
-<p class="muted">{{ 'Выгодных лотов сейчас нет, бот смотрит заново каждые 6 часов.' if lots else 'Курьеры ещё не собраны: это займёт минут двадцать.' }}</p>
+<p class="muted">{{ 'Выгодных лотов сейчас нет. Как только появится, бот напишет в Telegram.' if lots else 'Курьеры ещё не собраны, это займёт пару минут.' }}</p>
 {% endif %}
 {% endblock %}

@@ -57,7 +57,7 @@ def trade(account: AccountRead, settings: TradeSettings, stopper: Stopper, is_re
     prices = PriceService(steam, timedelta(minutes=settings.price_lifetime))
     helpers = []  # работают между кругами продажи, первый — важнее
     if settings.parser.couriers:
-        helpers.append(CourierBot(steam, prices, MarketItemService(), CourierService()))
+        helpers.append(CourierBot(steam, prices, MarketItemService(), CourierService(), settings.parser))
     if settings.parser.is_on:
         helpers.append(ParserBot(steam, wallet, prices, MarketItemService(), settings.parser))
     bots: list[BaseBot] = [HistoryBot(account.id, steam, DealService(), AccountService())]

@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import DateTime, ForeignKey, String, Text, func
+from sqlalchemy import DateTime, ForeignKey, String, Text, false, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -16,6 +16,7 @@ class Courier(Base):
     icon: Mapped[str] = mapped_column(Text, server_default='')
     listed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))  # когда видели его в поиске
     checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # когда читали его лоты
+    has_gems: Mapped[bool | None]  # у гривилей гемов не бывает
 
 
 class CourierLot(Base):
@@ -28,3 +29,4 @@ class CourierLot(Base):
     price: Mapped[int]
     gems: Mapped[list[str]] = mapped_column(JSONB)  # «Prismatic: Dredge Earth»
     found_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    is_announced: Mapped[bool] = mapped_column(server_default=false())  # о выгодном лоте уже написали

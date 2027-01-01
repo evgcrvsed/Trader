@@ -38,6 +38,8 @@ class SettingsForm(BaseModel):
     sniper_max_buy_orders: PositiveInt
     parser_is_on: bool = False
     parser_couriers: bool = False
+    parser_couriers_max_price: Annotated[Decimal, Field(gt=0)]
+    parser_couriers_every: PositiveInt
     parser_max_price: Annotated[Decimal, Field(gt=0)]
     parser_max_items: PositiveInt
     parser_games: Annotated[str, Field(pattern=r'^\s*\d+(\s*,\s*\d+)*\s*$')] = ''
@@ -71,6 +73,8 @@ class SettingsForm(BaseModel):
                 max_price=to_kopecks(self.parser_max_price),
                 max_items=self.parser_max_items,
                 couriers=self.parser_couriers,
+                couriers_max_price=to_kopecks(self.parser_couriers_max_price),
+                couriers_every=self.parser_couriers_every,
             ),
         )
 
@@ -101,6 +105,8 @@ def to_form_values(settings: TradeSettings) -> dict:
         'sniper_max_buy_orders': sniper.max_buy_orders,
         'parser_is_on': parser.is_on,
         'parser_couriers': parser.couriers,
+        'parser_couriers_max_price': f'{parser.couriers_max_price / 100:g}',
+        'parser_couriers_every': parser.couriers_every,
         'parser_max_price': f'{parser.max_price / 100:g}',
         'parser_max_items': parser.max_items,
         'parser_games': ', '.join(parser.games),
