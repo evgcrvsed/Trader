@@ -3,6 +3,7 @@ from core.telegram import IMPORTANT
 from domain.pricing import format_rub
 from services.account import AccountService
 from services.deal import DealService
+from services.inventory import InventoryService
 from steam.client import SteamClient
 from steam.schemas import Deal
 
@@ -14,11 +15,14 @@ class HistoryBot(BaseBot):
 
     name = 'Сделки'
 
-    def __init__(self, account_id: int, steam: SteamClient, deals: DealService, accounts: AccountService) -> None:
+    def __init__(
+        self, account_id: int, steam: SteamClient, deals: DealService, accounts: AccountService, inventories: InventoryService,
+    ) -> None:
         super().__init__(steam)
         self.account_id = account_id
         self.deals = deals
         self.accounts = accounts
+        self.inventories = inventories
 
     def process(self) -> None:
         self._load_new()
@@ -38,6 +42,8 @@ class HistoryBot(BaseBot):
         for deal in reversed([] if is_first_time else added):
             what = 'продан, получили' if deal.is_sale else 'куплен за'
             self.log.info('%s: %s %s', deal.look.title or deal.name, what, format_rub(deal.money), extra=IMPORTANT)
+            if not deal.is_sale:
+                self.inventories.forget(deal.app_id)  # в сохранённом снимке этого предмета ещё нет
 
     def _load_old(self) -> None:
         """Новые сделки сдвигают старые на страницы дальше, поэтому пропустить ничего нельзя, только прочитать дважды."""

@@ -64,9 +64,9 @@ def trade(account: AccountRead, settings: TradeSettings, stopper: Stopper, is_re
     helpers: list[BaseBot] = [buyer]
     if settings.parser.is_on:
         helpers.append(ParserBot(steam, wallet, prices, MarketItemService(), settings.parser))
-    bots: list[BaseBot] = [HistoryBot(account.id, steam, DealService(), AccountService())]
+    inventories = InventoryService(account.id, steam, stopper, timedelta(minutes=settings.inventory_lifetime))
+    bots: list[BaseBot] = [HistoryBot(account.id, steam, DealService(), AccountService(), inventories)]
     if settings.seller.is_on:
-        inventories = InventoryService(account.id, steam, stopper, timedelta(minutes=settings.inventory_lifetime))
         orders = OrderService(account.id)
         bots.append(SellerBot(account.id, steam, wallet, inventories, prices, IgnoredItemService(), LotService(), orders, settings.seller))
     else:

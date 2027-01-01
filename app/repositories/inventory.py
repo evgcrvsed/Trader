@@ -1,11 +1,13 @@
-from datetime import datetime
+from datetime import UTC, datetime
 
-from sqlalchemy import Text, cast, delete, select, update
+from sqlalchemy import Text, cast, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from models import Inventory
 from repositories.base import BaseRepository
+
+LONG_AGO = datetime.fromtimestamp(0, UTC)
 
 
 class InventoryRepository(BaseRepository[Inventory]):
@@ -30,7 +32,8 @@ class InventoryRepository(BaseRepository[Inventory]):
         self.session.execute(update(Inventory).where(*self._is(app_id)).values(items=rest))
 
     def forget(self, app_id: str) -> None:
-        self.session.execute(delete(Inventory).where(*self._is(app_id)))
+        """Снимок остаётся, но считается старым: в следующий раз инвентарь прочитаем заново."""
+        self.session.execute(update(Inventory).where(*self._is(app_id)).values(loaded_at=LONG_AGO))
 
     def _is(self, app_id: str) -> tuple:
         return Inventory.account_id == self.account_id, Inventory.app_id == app_id
