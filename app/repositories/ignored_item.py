@@ -14,7 +14,7 @@ class IgnoredItemRepository(BaseRepository[IgnoredItem]):
 
     def save(self, market_hash_name: str, values: dict) -> None:
         stmt = insert(IgnoredItem).values(market_hash_name=market_hash_name, **values)
-        self.session.execute(stmt.on_conflict_do_update(index_elements=['market_hash_name'], set_=values))
+        self.session.execute(stmt.on_conflict_do_update(index_elements=['app_id', 'market_hash_name'], set_=values))
 
     def get_active(self, now: datetime) -> list[IgnoredItem]:
         query = select(IgnoredItem).where(IgnoredItem.until > now).order_by(IgnoredItem.market_hash_name)

@@ -53,7 +53,6 @@ class SellerBot(BaseBot):
         self.lots = lots
         self.settings = settings
         self.unconfirmed: set[str] = set()
-        self.closed_games: set[str] = set()  # Steam не отдал их инвентарь: снятый лот не выставить обратно
         self.market_minimum = 0
 
     @property
@@ -98,7 +97,7 @@ class SellerBot(BaseBot):
             self._refresh_wallet()  # Steam меняет комиссии вслед за курсом, без этого промахнёмся мимо первого места
         lots = group(my_lots)
         for key, group_lots in lots.items():
-            if key.app_id not in self.settings.games or key.app_id in self.closed_games:
+            if key.app_id not in self.settings.games:
                 continue
             with self.patience.attempt(key.name):
                 if reason := self._why_remove(key, group_lots):
@@ -139,7 +138,6 @@ class SellerBot(BaseBot):
         """Предметы, которые пора выставить: не больше лимита одинаковых вместе с уже выставленными."""
         ignored = self.ignored_items.get_active_keys()
         found: dict[ItemKey, list[InventoryItem]] = {}
-        self.closed_games = set(self.settings.games)
         for game in map(GameOptions.by_app_id, self.settings.games):
             try:
                 inventory = self.inventories.get(game)
@@ -150,7 +148,6 @@ class SellerBot(BaseBot):
                 self.log.info('%s: Steam не отдал инвентарь, вернусь к нему в следующий раз', game.title)
                 continue
 
-            self.closed_games.discard(game.app_id)
             sellable = group(item for item in inventory if item.can_be_sold and (item.app_id, item.name) not in ignored)
             count = 0
             for key, items in sellable.items():
@@ -193,7 +190,6 @@ class SellerBot(BaseBot):
             result = self.steam.market.sell(item, seller_price)
             if not result.success:
                 self.log.info('%s: Steam не принял лот. %s', item.name, result.message or 'Причину не назвал')
-                self.inventories.remove(item)  # до следующей загрузки инвентаря попробуем другой такой же
                 break
             listed += 1
             self.inventories.remove(item)

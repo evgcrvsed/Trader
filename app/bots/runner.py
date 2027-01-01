@@ -75,8 +75,10 @@ def trade(account: AccountRead, settings: TradeSettings, stopper: Stopper, is_re
     next_round = 0.0
     while True:
         if time.monotonic() >= next_round:
-            are_finished = [run(bot, steam) for bot in bots]
-            next_round = time.monotonic() + (settings.sell_every * 60 if all(are_finished) else LOOP_PAUSE)
+            for bot in bots:
+                is_finished = run(bot, steam)
+            # Прерванную продажу повторяем скоро. Сбой в истории сделок не в счёт: она в списке раньше продавца
+            next_round = time.monotonic() + (settings.sell_every * 60 if is_finished else LOOP_PAUSE)
         # Запросы к Steam у всех общие, поэтому между кругами продажи всё время достаётся помощникам
         helper = next((bot for bot in helpers if bot.has_work()), None)
         if not (helper and run(helper, steam)):
