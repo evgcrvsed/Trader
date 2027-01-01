@@ -33,7 +33,11 @@ class CourierService:
             CourierRepository(session).update(name, checked_at=datetime.now(UTC))
 
     def save_lots(self, name: str, lots: list[MarketLot]) -> None:
-        rows = {lot.listing_id: {'listing_id': lot.listing_id, 'courier': name, 'price': lot.price, 'gems': lot.gems} for lot in lots}
+        """Без гемов курьер не нужен: такие лоты не храним, а если гемов нет ни в одном, больше его и не смотрим."""
+        rows = {
+            lot.listing_id: {'listing_id': lot.listing_id, 'courier': name, 'price': lot.price, 'gems': lot.gems}
+            for lot in lots if lot.gems
+        }
         with get_db() as session:
             CourierLotRepository(session).replace(name, list(rows.values()))
             if lots:
