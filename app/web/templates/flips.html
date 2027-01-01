@@ -1,5 +1,5 @@
-{# orders — наши заявки, которые уже стоят: название предмета -> заявка. Без них столбца «Заявка» нет #}
-{% macro flip_table(flips, explain, orders=none) %}
+{# orders — наши заявки, которые уже стоят: предмет -> заявка. Без них столбца «Заявка» нет. games — если предметы из разных игр #}
+{% macro flip_table(flips, explain, orders=none, games=()) %}
 <div class="card table">
   <table>
     <thead>
@@ -17,12 +17,14 @@
       {% for flip in flips %}
       {% set item = flip.item %}
       {% set tip = explain(flip) %}
-      {% set order = orders.get(item.name) if orders is not none %}
+      {% set order = orders.get(item.key) if orders is not none %}
+      {% set game = games | selectattr('app_id', 'equalto', item.app_id) | map(attribute='title') | first %}
+      {% set about = item.kind or (item.name if item.name != item.title else '') %}
       <tr>
         <td>
           <div class="item-cell">
             {% if item.icon %}<img src="https://community.akamai.steamstatic.com/economy/image/{{ item.icon }}/96fx96f" alt="" width="48" height="48" loading="lazy">{% endif %}
-            <div><a href="{{ market_url(item.app_id, item.name) }}" target="_blank" rel="noopener">{{ item.title or item.name }}</a>{% if item.kind or item.name != item.title %}<span class="hint">{{ item.kind or item.name }}</span>{% endif %}</div>
+            <div><a href="{{ market_url(item.app_id, item.name) }}" target="_blank" rel="noopener">{{ item.title or item.name }}</a>{% if game or about %}<span class="hint">{{ [game, about] | select | join(' · ') }}</span>{% endif %}</div>
           </div>
         </td>
         <td data-label="Купим за" data-tip="{{ tip }}"><strong>{{ (order.price if order else flip.cost) | rub }}</strong><span class="hint">{% if flip.is_first %}заявок {{ item.orders_count }}{% else %}сейчас дают {{ item.buy_order | rub }}{% endif %}</span></td>

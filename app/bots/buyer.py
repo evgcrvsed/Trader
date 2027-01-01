@@ -1,18 +1,20 @@
 import time
 from collections.abc import Callable, Iterator
+from contextlib import suppress
 from datetime import UTC, datetime, timedelta
 from functools import partial
 from itertools import islice
 
-from bots.base import BaseBot
+from bots.base import STEAM_ERRORS, BaseBot
 from core.telegram import IMPORTANT
 from domain.flips import Flip
-from domain.orders import should_move
+from domain.orders import is_too_expensive, should_move
 from domain.pricing import format_rub
+from schemas.market_item import ItemKey
 from schemas.order import OrderRead
 from schemas.settings import BuyerSettings
 from services.market_item import MarketItemService
-from services.order import APP_ID, GRACE, OrderService
+from services.order import GRACE, OrderService
 from services.price import PriceService
 from services.settings import SettingsService
 from steam.client import SteamClient
@@ -26,16 +28,15 @@ REFUSED_PAUSE = 3 * 60 * 60
 SYNC_EVERY = timedelta(days=1)
 FAIL_PAUSE = timedelta(hours=1)
 GONE_PAUSE = timedelta(days=1)  # за это время покупка точно появится в сделках
-# Где мы первые, перебить могут в любой день. Остальные заявки держатся на обычной цене, а она меняется медленно
-FIRST_LIFETIME = timedelta(days=1)
-LIFETIME = timedelta(days=7)
+FRESH = timedelta(hours=1)  # по данным старше этого заявку не ставим: цена могла измениться
+LIFETIME = timedelta(days=1)  # стоящие перепроверяем раз в день и снимаем, если стало невыгодно
 FORGOTTEN = timedelta(days=30)  # предметы вне плана перечитываем раз в месяц: вдруг их снова стали покупать
 CONFIRM_ATTEMPTS = 3
 BIG_NEWS = 50  # о мелких перестановках в Telegram не пишем
 
 
 class BuyerBot(BaseBot):
-    """Держит заявки на скины TF2 намного дешевле их обычной цены. Купленное выставит продавец."""
+    """Держит заявки намного дешевле обычной цены предметов. Купленное выставит продавец."""
 
     name = 'Закупка'
 
@@ -49,9 +50,9 @@ class BuyerBot(BaseBot):
         self.settings = settings
         self.resume_at = 0.0
         self.synced_at = self.next_sync = datetime.min.replace(tzinfo=UTC)
-        self.skipped: dict[str, datetime] = {}  # предмет -> до какого времени его не трогаем
+        self.skipped: dict[ItemKey, datetime] = {}  # предмет -> до какого времени его не трогаем
         self.is_proven = False  # видели в Steam нашу заявку с правильной ценой
-        self.trial: str | None = None  # предмет, на котором это проверяем
+        self.trial: tuple[ItemKey | None, str] = (None, '')  # предмет, на котором это проверяем, и номер заявки
         self.was_on = False  # была ли закупка включена в прошлый проход
         self.is_stopping = False  # закупку выключили, снимаем заявки
         self.is_swept = False  # сняли все, и Steam это подтвердил
@@ -73,23 +74,29 @@ class BuyerBot(BaseBot):
         elif self.is_swept or not self.orders.is_used():
             self.resume_at = time.monotonic() + IDLE_PAUSE
             return
-        elif not self.is_stopping:
-            self.skipped.clear()  # только что выключили: снимаем всё, прежние паузы уже не важны
+        elif not self.is_stopping:  # только что выключили: снимаем всё, что стоит, даже если с ним не выходило
+            for order in standing:
+                self.skipped.pop(order.key, None)
         if not is_on and not standing or self._is_sync_needed(standing):  # выключили: убеждаемся, что в Steam ничего не осталось
-            self._sync()
+            try:
+                self._sync()
+            except STEAM_ERRORS:
+                if is_on or not standing:
+                    raise  # а снять то, о чём знаем, можно и без сверки
             standing = self.orders.get_standing()
 
         settings, limit = self._get_settings(), self.limit
-        paused = {name for name, until in self.skipped.items() if until > datetime.now(UTC)}
+        paused = {key for key, until in self.skipped.items() if until > datetime.now(UTC)}
         plan = self.orders.get_plan(settings, self.balance, limit, paused) if settings.is_on else []
         done = 0
-        can_move = self.orders.get_unsold_money() < settings.max_unsold
-        for name, task in islice(self._get_tasks(plan, standing, paused, can_move), STEP):
+        # Переставляем, только если новую примут: снять легко, а взамен Steam может ничего не разрешить
+        can_move = self.orders.get_unsold_money() < settings.max_unsold and (limit is None or self._get_total() <= limit)
+        for key, task in islice(self._get_tasks(plan, standing, paused, can_move), STEP):
             done += 1
-            self.skipped[name] = datetime.now(UTC) + FAIL_PAUSE
-            with self.patience.attempt(name):
+            self.skipped[key] = datetime.now(UTC) + FAIL_PAUSE
+            with self.patience.attempt(key.name):
                 if task():
-                    del self.skipped[name]
+                    del self.skipped[key]
             if settings.is_on and not self.is_proven and self.orders.get_standing():
                 self._prove()
             if self.limit != limit:
@@ -108,42 +115,41 @@ class BuyerBot(BaseBot):
         return self.settings.get_trade().buyer
 
     def _get_tasks(
-        self, plan: list[Flip], standing: list[OrderRead], paused: set[str], can_move: bool,
-    ) -> Iterator[tuple[str, Callable[[], bool]]]:
+        self, plan: list[Flip], standing: list[OrderRead], paused: set[ItemKey], can_move: bool,
+    ) -> Iterator[tuple[ItemKey, Callable[[], bool]]]:
         """Сначала снять лишнее, потом по плану от самого выгодного. Снятое ради новой цены поставит следующий проход."""
-        flips = {flip.item.name: flip for flip in plan}
-        orders = {order.name: order for order in standing}
-        room = float('inf') if self.limit is None else self.limit - sum(order.price for order in standing)
-        for name, order in orders.items():
-            if not order.order_id or name in paused:
+        flips = {flip.item.key: flip for flip in plan}
+        orders = {order.key: order for order in standing}
+        for key, order in orders.items():
+            if not order.order_id or key in paused:
                 continue
-            flip = flips.get(name)
-            # Переставляем, только если новую точно поставим: снять легко, а взамен Steam может не принять
-            is_replaceable = can_move and flip is not None and flip.cost - order.price <= room
-            if flip is None or is_replaceable and should_move(order.price, flip.cost, flip.item.buy_order):
-                yield name, partial(self._cancel, order)
+            flip = flips.get(key)
+            is_bad = flip is None or is_too_expensive(order.price, flip)
+            if is_bad or can_move and should_move(order.price, flip.cost, flip.item.buy_order):
+                yield key, partial(self._cancel, order)
 
-        for name, flip in flips.items():
-            if name in paused:
+        for key, flip in flips.items():
+            if key in paused:
                 continue
-            is_standing = name in orders
-            lifetime = LIFETIME if is_standing and not flip.is_first else FIRST_LIFETIME
+            is_standing = key in orders
+            lifetime = LIFETIME if is_standing else FRESH
             # Цену мог недавно узнать и продавец, но без продаж она ничего не говорит о том, сколько предмет стоит на самом деле
             if min(flip.item.checked_at, flip.item.sold_checked_at) < datetime.now(UTC) - lifetime:
-                yield name, partial(self._refresh, name, orders.get(name))
+                yield key, partial(self._refresh, key, orders.get(key))
             elif not is_standing:
-                yield name, partial(self._place, flip)
+                yield key, partial(self._place, flip)
 
-        for name in self.items.get_old(APP_ID, datetime.now(UTC) - FORGOTTEN, STEP) if plan else ():
-            if name not in paused:
-                yield name, partial(self._refresh, name)
+        for app_id in {flip.item.app_id for flip in plan}:
+            for name in self.items.get_old(app_id, datetime.now(UTC) - FORGOTTEN, STEP):
+                if (key := ItemKey(app_id, name)) not in paused:
+                    yield key, partial(self._refresh, key)
 
-    def _refresh(self, name: str, order: OrderRead | None = None) -> bool:
-        book, history = self.steam.market.get_item(APP_ID, name)
+    def _refresh(self, key: ItemKey, order: OrderRead | None = None) -> bool:
+        book, history = self.steam.market.get_item(*key)
         if order and order.price == book.buy_order:  # иначе заявка только дорожала бы: за своей же ценой не видно, что чужие ушли
             book = book.without_my_order(order.price)
-        self.prices.save(APP_ID, name, book)
-        self.items.save_history(APP_ID, name, history, book)
+        self.prices.save(*key, book)
+        self.items.save_history(*key, history, book)
         return True
 
     # Сверка со Steam
@@ -159,12 +165,9 @@ class BuyerBot(BaseBot):
     def _sync(self) -> None:
         """Заявку могли исполнить или снять без нас. Заодно проверяем, что Steam понимает наши цены так же, как мы."""
         now = datetime.now(UTC)
-        wallet = self.steam.get_wallet_info()
-        if wallet is None:
-            raise InvalidCredentials('Вход больше не действует')
+        before, self.balance = self.balance, self._load_balance()
         if self.limit is not None:  # предел меняется вместе с балансом
-            self.limit = self.limit * wallet.balance // self.balance if self.balance else None
-        self.balance = wallet.balance
+            self.limit = self.limit * self.balance // before if before else None
         found = {order.order_id: order for order in self.steam.market.get_my_orders()}
         gone, unseen = self.orders.match(list(found.values()))
         # Покупка появится в сделках не сразу, до этого второй раз не заказываем
@@ -183,11 +186,20 @@ class BuyerBot(BaseBot):
                 self._cancel(order)
         elif mine:
             self.is_proven = True
-        elif not self.is_proven and self.trial in gone:  # до самого дешёвого лота ей было далеко, значит, Steam мог понять цену иначе
+        elif not self.is_proven and self.trial[0] in gone:  # до самого дешёвого лота ей было далеко, значит, Steam мог понять цену иначе
             self._switch_off()
             self.log.error(
-                '%s: первая заявка пропала раньше, чем я увидел её в Steam. Выключаю закупку. Посмотри в «Сделках», не купил ли её Steam дороже', self.trial,
+                '%s: первая заявка пропала раньше, чем я увидел её в Steam. Выключаю закупку. Посмотри в «Сделках», не купил ли её Steam дороже',
+                self.trial[0].name,
             )
+            with suppress(ApiException):  # вдруг она стоит, а список её не показал
+                self.steam.market.cancel_order(self.trial[1])
+
+    def _load_balance(self) -> int:
+        wallet = self.steam.get_wallet_info()
+        if wallet is None:
+            raise InvalidCredentials('Вход больше не действует')
+        return wallet.balance
 
     def _switch_off(self) -> None:
         settings = self.settings.get_trade()
@@ -195,29 +207,36 @@ class BuyerBot(BaseBot):
         self.settings.save_trade(settings)
 
     def _prove(self) -> None:
-        """Самую первую заявку перечитываем: ошибись мы в цене, остальные обошлись бы дорого."""
+        """На самой первой заявке убеждаемся, что Steam понял цену так же, как мы, и что заявку можно снять. Потом ставим её снова."""
         self._sync()
         if not self.is_proven:
             raise ApiException('Проверить первую заявку в Steam не вышло, остальные пока не ставлю')
-        self.log.info('Первая заявка стоит в Steam с правильной ценой, ставлю остальные', extra=IMPORTANT)
+        for order in self.orders.get_standing():
+            try:
+                self._cancel(order)
+            except ApiException:
+                self._switch_off()
+                self.log.error('%s: первая заявка стоит, но снять её не вышло. Выключаю закупку, сними заявку на сайте', order.name)
+                raise
+        self.log.info('Первая заявка встала с правильной ценой и снялась, ставлю остальные', extra=IMPORTANT)
 
     # Заявки
 
     def _place(self, flip: Flip) -> bool:
         name, price = flip.item.name, flip.cost
         id_ = self.orders.start(flip)
-        result = self._request(name, price)
+        result = self._request(flip.item.key, price)
         if result.code == BuyOrderResult.OK and result.order_id:
             self.orders.accept(id_, result.order_id)
             self.placed += 1
             if not self.is_proven:
-                self.trial = name
+                self.trial = flip.item.key, result.order_id
             return True
 
         if result.code == BuyOrderResult.LIMIT_EXCEEDED and result.limit is not None:
             self.orders.forget(id_)
             foreign = max(0, result.outstanding - self._get_total())  # заявки, которые поставил сам владелец
-            known, self.limit = self.limit, result.limit - foreign
+            known, self.limit, self.balance = self.limit, result.limit - foreign, self._load_balance()
             return self.limit != known  # план теперь другой, и место для этой заявки может найтись
         if result.code in BuyOrderResult.ALREADY_ORDERED:
             self.orders.forget(id_)
@@ -231,14 +250,14 @@ class BuyerBot(BaseBot):
         self.log.info(reason)
         raise ApiException(reason)
 
-    def _request(self, name: str, price: int) -> BuyOrderResult:
+    def _request(self, key: ItemKey, price: int) -> BuyOrderResult:
         """Steam может попросить подтвердить заявку в Steam Guard и повторить запрос."""
-        result = self.steam.market.create_order(APP_ID, name, price)
+        result = self.steam.market.create_order(*key, price)
         for _ in range(CONFIRM_ATTEMPTS):
             if result.code != BuyOrderResult.NEEDS_CONFIRMATION or not result.confirmation_id:
                 break
             self.steam.confirmations.confirm_purchase(result.confirmation_id)
-            result = self.steam.market.create_order(APP_ID, name, price, result.confirmation_id)
+            result = self.steam.market.create_order(*key, price, result.confirmation_id)
         return result
 
     def _cancel(self, order: OrderRead) -> bool:

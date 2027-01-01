@@ -19,6 +19,7 @@ class SellerSettings(BaseModel):
 
 class BuyerSettings(BaseModel):
     is_on: bool = False  # тратить деньги бот начинает, только когда владелец сам это включит
+    games: list[str] = [GameOptions.TF2.app_id]
     max_price: PositiveInt = 50_000
     max_unsold: PositiveInt = 250_000  # столько денег может лежать в купленном, но ещё не проданном
 

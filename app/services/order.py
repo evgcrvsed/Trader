@@ -11,6 +11,7 @@ from repositories.inventory import InventoryRepository
 from repositories.lot import LotRepository
 from repositories.market_item import MarketItemRepository
 from repositories.order import OrderRepository
+from schemas.market_item import ItemKey
 from schemas.order import OrderRead
 from schemas.settings import BuyerSettings
 from services.deal import DealService
@@ -18,12 +19,13 @@ from services.market_item import MarketItemService
 from steam.models import GameOptions
 from steam.schemas import BuyOrder
 
-APP_ID = GameOptions.TF2.app_id  # в остальных играх проверка на прошлом заработка не показала
+GAMES = (GameOptions.TF2, GameOptions.DOTA2, GameOptions.CS, GameOptions.RUST, GameOptions.DST)  # где бот умеет закупать
+APP_IDS = [game.app_id for game in GAMES]
 GRACE = timedelta(minutes=10)  # только что поставленной заявки в списке Steam может ещё не быть
 
 
 class OrderService:
-    """Заявки на скины TF2: какие стоят, какие стоит поставить и что по ним уже купили."""
+    """Заявки на покупку: какие стоят, какие стоит поставить и что по ним уже купили."""
 
     def __init__(self, account_id: int) -> None:
         self.account_id = account_id
@@ -43,7 +45,7 @@ class OrderService:
         """Записываем до запроса к Steam: если ответ потеряется, заявка найдётся при сверке."""
         item = flip.item
         with get_db() as session:
-            order = Order(account_id=self.account_id, app_id=APP_ID, name=item.name, price=flip.cost, best_order=item.buy_order)
+            order = Order(account_id=self.account_id, app_id=item.app_id, name=item.name, price=flip.cost, best_order=item.buy_order)
             OrderRepository(session).add(order)
             session.flush()
             return order.id
@@ -62,67 +64,68 @@ class OrderService:
             repo = OrderRepository(session)
             repo.delete(repo.get_by_id(id_))
 
-    def match(self, found: list[BuyOrder]) -> tuple[set[str], set[str]]:
+    def match(self, found: list[BuyOrder]) -> tuple[set[ItemKey], set[ItemKey]]:
         """Приводит записи к тому, что стоит в Steam. Возвращает предметы, с которых заявки пропали и с которых их ещё не видно."""
         ids = {order.order_id for order in found}
-        by_price = {(order.name, order.price): order.order_id for order in found if order.app_id == APP_ID}
+        by_price = {(order.app_id, order.name, order.price): order.order_id for order in found}
         now = datetime.now(UTC)
         gone, unseen = set(), set()
         with get_db() as session:
             repo = OrderRepository(session)
             standing = repo.get_standing(self.account_id)
-            names = {order.name for order in standing}
+            keys = {(order.app_id, order.name) for order in standing}
             for order in repo.get_closed(self.account_id, ids):
-                if order.closed_at < now - GRACE and order.name not in names:
+                if order.closed_at < now - GRACE and (order.app_id, order.name) not in keys:
                     order.closed_at = None  # считали снятой, а Steam её показывает
             for order in standing:
                 if order.order_id is None:
-                    order.order_id = by_price.get((order.name, order.price))
+                    order.order_id = by_price.get((order.app_id, order.name, order.price))
                 if order.order_id in ids:
                     continue
                 if order.placed_at > now - GRACE:
-                    unseen.add(order.name)
+                    unseen.add(ItemKey(order.app_id, order.name))
                 else:
                     order.closed_at = now
-                    gone.add(order.name)
+                    gone.add(ItemKey(order.app_id, order.name))
         return gone, unseen
 
     # Что заказать и что купили
 
-    def get_plan(self, settings: BuyerSettings, balance: int | None, limit: int | None = None, paused: Iterable[str] = ()) -> list[Flip]:
+    def get_plan(self, settings: BuyerSettings, balance: int | None, limit: int | None = None, paused: Iterable[ItemKey] = ()) -> list[Flip]:
         """Что сейчас стоит заказать, сначала самое выгодное. Пока такой предмет у нас есть, второй не берём.
 
         balance — дороже него Steam заявку не примет, limit — на какую сумму он разрешает их все вместе,
         paused — что сейчас поставить не выйдет: места под это не держим.
         """
-        items = {item.name: item for item in MarketItemService().get_priced(APP_ID)}
-        prices = {order.name: order.price for order in self.get_standing()}
-        for name in prices.keys() & items.keys():
-            if items[name].buy_order == prices[name]:
-                items[name].buy_order -= 1  # лучшая заявка — наша, сами себя не перебиваем
-        for name in self._get_owned() | (set(paused) - prices.keys()):
-            items.pop(name, None)
+        items = {item.key: item for app_id in settings.games for item in MarketItemService().get_priced(app_id)}
+        prices = {order.key: order.price for order in self.get_standing()}
+        for key in prices.keys() & items.keys():
+            if items[key].buy_order == prices[key]:
+                items[key].buy_order -= 1  # лучшая заявка — наша, сами себя не перебиваем
+        for key in self._get_owned() | (set(paused) - prices.keys()):
+            items.pop(key, None)
 
         wallet = MarketItemService().get_wallet()
         max_price = settings.max_price if balance is None else min(settings.max_price, balance)
         plan = choose((estimate(item, wallet) for item in items.values()), max_price)
         if self.get_unsold_money() >= settings.max_unsold:  # новых не ставим, а стоящие не снимаем: иначе дёргали бы их после каждой сделки
-            plan = [flip for flip in plan if flip.item.name in prices]
+            plan = [flip for flip in plan if flip.item.key in prices]
         return plan if limit is None else fit(plan, limit, prices)
 
     def get_purchases(self) -> list[Trade]:
         """Что купили по заявкам: тогда на предмете стояла наша и была не дешевле покупки."""
-        orders: dict[str, list[OrderRead]] = defaultdict(list)
+        orders: dict[ItemKey, list[OrderRead]] = defaultdict(list)
         with get_db() as session:
-            for order in OrderRepository(session).get_of(self.account_id):
-                orders[order.name].append(OrderRead.model_validate(order))
+            for row in OrderRepository(session).get_of(self.account_id):
+                order = OrderRead.model_validate(row)
+                orders[order.key].append(order)
 
         def is_ours(trade: Trade) -> bool:
             bought = trade.purchase
             return any(
                 order.placed_at <= bought.made_at and (order.closed_at is None or bought.made_at <= order.closed_at)
                 and bought.money <= order.price
-                for order in orders[bought.name]
+                for order in orders[bought.key]
             )
 
         return [trade for trade in self._get_trades() if trade.purchase and is_ours(trade)]
@@ -131,16 +134,17 @@ class OrderService:
         """Сколько денег лежит в купленном по заявкам, но ещё не проданном."""
         return sum(trade.purchase.money for trade in self.get_purchases() if trade.sale is None)
 
-    def _get_owned(self) -> set[str]:
+    def _get_owned(self) -> set[ItemKey]:
         """Что купили и не продали, что стоит на маркете и что просто лежит в инвентаре."""
-        unsold = {trade.purchase.name for trade in self._get_trades() if trade.sale is None}
+        unsold = {trade.purchase.key for trade in self._get_trades() if trade.sale is None}
         with get_db() as session:
-            on_sale = {lot.name for lot in LotRepository(session).get_all() if (lot.account_id, lot.app_id) == (self.account_id, APP_ID)}
-            inventory = InventoryRepository(session, self.account_id).get_last(APP_ID)
-            return unsold | on_sale | {item['name'] for item in inventory.values()}
+            on_sale = {ItemKey(lot.app_id, lot.name) for lot in LotRepository(session).get_all() if lot.account_id == self.account_id}
+            inventories = InventoryRepository(session, self.account_id)
+            in_inventory = {ItemKey(app_id, item['name']) for app_id in APP_IDS for item in inventories.get_last(app_id).values()}
+            return unsold | on_sale | in_inventory
 
     def _get_trades(self) -> list[Trade]:
-        return [trade for trade in DealService().get_trades(APP_ID) if trade.last.account_id == self.account_id]
+        return [trade for trade in DealService().get_trades(APP_IDS) if trade.last.account_id == self.account_id]
 
     def get_highest_price(self, app_id: str, name: str, is_alone: bool) -> int | None:
         """Дороже этого купленное по заявке не выставляем. None — этот предмет бот не покупал, и правило не для него.
@@ -148,9 +152,10 @@ class OrderService:
         Обычную цену за месяц могла уронить наша же дешёвая покупка, поэтому из двух берём большую: лишнее поправят чужие лоты.
         is_alone — чужих лотов нет, поправить некому, и тогда берём меньшую.
         """
-        if app_id != APP_ID or not any(trade.purchase.name == name and trade.sale is None for trade in self.get_purchases()):
+        key = ItemKey(app_id, name)
+        if app_id not in APP_IDS or not any(trade.purchase.key == key and trade.sale is None for trade in self.get_purchases()):
             return None
         with get_db() as session:
-            item = MarketItemRepository(session).get_by_id((app_id, name))
+            item = MarketItemRepository(session).get_by_id(key)
             prices = list(filter(None, (item.usual_price, item.year_price))) if item else []
             return int((min if is_alone else max)(prices) * MARKUP) if prices else None

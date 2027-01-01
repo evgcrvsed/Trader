@@ -49,6 +49,7 @@ def explain(flip: Flip) -> str:
         f'Продадим за {format_rub(flip.sale_price)}, после комиссии придёт {format_rub(flip.income)}.',
         f'Чистыми: {format_rub(flip.income)} − {format_rub(flip.cost)} = {format_rub(flip.profit)}.',
         past,
+        *(['Купленное можно продать только через неделю.'] if GameOptions.get_hold_days(item.app_id) else []),
     ))
 
 

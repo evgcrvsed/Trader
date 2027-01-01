@@ -1,13 +1,13 @@
 from collections import defaultdict
 from collections.abc import Iterable
 from datetime import timedelta
-from typing import NamedTuple
 
 from requests.exceptions import RequestException
 
 from bots.base import STEAM_ERRORS, BaseBot, Patience
 from core.telegram import IMPORTANT
 from domain.pricing import format_rub, get_buyer_price, get_junk_price, get_seller_price
+from schemas.market_item import ItemKey
 from schemas.settings import SellerSettings
 from services.ignored_item import IgnoredItemService
 from services.inventory import InventoryService
@@ -21,11 +21,6 @@ from steam.schemas import NO_SELLERS, InventoryItem, Lot, WalletInfo
 
 FRESH = timedelta(minutes=5)  # по цене старше этого не выставляем
 PROGRESS_STEP = 20
-
-
-class ItemKey(NamedTuple):
-    app_id: str
-    name: str
 
 
 class SellerBot(BaseBot):

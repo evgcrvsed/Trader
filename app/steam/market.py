@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Any
 from urllib.parse import quote
 
 from steam.exceptions import ApiException, InvalidCredentials, TooManyRequests
-from steam.models import SteamUrl
+from steam.models import GameOptions, SteamUrl
 from steam.schemas import (
     BuyOrder,
     BuyOrderResult,
@@ -72,6 +72,10 @@ class SteamMarket:
     @login_required
     def get_item(self, app_id: str, name: str) -> tuple[OrderBook, PriceHistory]:
         """Стакан и продажи со страницы предмета: один запрос вместо двух."""
+        if app_id == GameOptions.CS.app_id:  # там страница общая на все степени износа, а стакан на ней только один
+            if (book := self.get_order_book(app_id, name)) is None:
+                raise ApiException('Steam не знает такой предмет')
+            return book, self.get_price_history(app_id, name)
         page = self._load_page(f'{MARKET_PAGE}listings/{app_id}/{quote(name, safe="")}')
         book = OrderBook.model_validate(self._find_query(page, 'market', 'orderbook', int(app_id), name))
         history = PriceHistory.model_validate(self._find_query(page, 'market', 'pricehistory', int(app_id), name))

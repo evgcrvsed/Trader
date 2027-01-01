@@ -7,6 +7,7 @@ from datetime import datetime
 from typing import NamedTuple
 
 from schemas.lot import LotRead
+from schemas.market_item import ItemKey
 
 
 class Event(NamedTuple):
@@ -19,6 +20,10 @@ class Event(NamedTuple):
     is_sale: bool
     money: int
     made_at: datetime
+
+    @property
+    def key(self) -> ItemKey:
+        return ItemKey(self.app_id, self.name)
 
 
 @dataclass

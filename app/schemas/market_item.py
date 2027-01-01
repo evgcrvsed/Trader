@@ -1,6 +1,14 @@
 from datetime import datetime
+from typing import NamedTuple
 
 from pydantic import BaseModel, ConfigDict
+
+
+class ItemKey(NamedTuple):
+    """Одинаковые названия бывают в разных играх."""
+
+    app_id: str
+    name: str
 
 
 class ParsedGameRead(BaseModel):
@@ -38,3 +46,7 @@ class MarketItemRead(BaseModel):
     sellers_count: int = 0
     checked_at: datetime | None = None  # когда узнали цену
     sold_checked_at: datetime | None = None  # когда узнали продажи
+
+    @property
+    def key(self) -> ItemKey:
+        return ItemKey(self.app_id, self.name)

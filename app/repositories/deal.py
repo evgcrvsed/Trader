@@ -1,3 +1,5 @@
+from collections.abc import Collection
+
 from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
@@ -22,11 +24,11 @@ class DealRepository(BaseRepository[Deal]):
         query = select(Deal.listing_id, Deal.is_sale, Deal.made_at).where(Deal.account_id == account_id, Deal.listing_id.in_(listing_ids))
         return {tuple(row) for row in self.session.execute(query)}
 
-    def get_events(self, app_id: str | None = None) -> list[Event]:
+    def get_events(self, app_ids: Collection[str] | None = None) -> list[Event]:
         columns = (Deal.id, Deal.account_id, Deal.app_id, Deal.name, Deal.is_sale, Deal.money, Deal.made_at)
         query = select(*columns).order_by(Deal.made_at, Deal.id)
-        if app_id:
-            query = query.where(Deal.app_id == app_id)
+        if app_ids is not None:
+            query = query.where(Deal.app_id.in_(app_ids))
         return [Event(*row) for row in self.session.execute(query)]
 
     def get_by_ids(self, ids: list[int]) -> list[Deal]:

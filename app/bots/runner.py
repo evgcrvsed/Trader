@@ -60,7 +60,8 @@ def trade(account: AccountRead, settings: TradeSettings, stopper: Stopper, is_re
     # Между кругами продажи работают помощники. Курьеры заняты редко и недолго, поэтому они вне очереди, остальные чередуются
     couriers = [CourierBot(steam, prices, MarketItemService(), CourierService(), settings.parser)] if settings.parser.couriers else []
     # Выключенной закупке тоже есть дело: снять заявки, которые она поставила
-    helpers: list[BuyerBot | ParserBot] = [BuyerBot(steam, prices, MarketItemService(), OrderService(account.id), SettingsService())]
+    buyer = BuyerBot(steam, prices, MarketItemService(), OrderService(account.id), SettingsService())
+    helpers: list[BaseBot] = [buyer]
     if settings.parser.is_on:
         helpers.append(ParserBot(steam, wallet, prices, MarketItemService(), settings.parser))
     bots: list[BaseBot] = [HistoryBot(account.id, steam, DealService(), AccountService())]
@@ -83,7 +84,7 @@ def trade(account: AccountRead, settings: TradeSettings, stopper: Stopper, is_re
             next_round = time.monotonic() + (settings.sell_every * 60 if is_finished else LOOP_PAUSE)
         # Запросы к Steam у всех общие, поэтому между кругами продажи всё время достаётся помощникам
         helper = next((bot for bot in (*couriers, *helpers) if bot.has_work()), None)
-        if helper in helpers:
+        if helper in helpers and not (helper is buyer and buyer.is_stopping):  # пока закупка снимает заявки, она первая
             helpers.append(helpers.pop(helpers.index(helper)))  # в следующий раз первым пойдёт другой
         if not (helper and run(helper, steam)):
             stopper.pause(LOOP_PAUSE)

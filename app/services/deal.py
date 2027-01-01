@@ -1,3 +1,5 @@
+from collections.abc import Collection
+
 from db.session import get_db
 from domain.deals import Trade, match
 from repositories.deal import DealRepository
@@ -37,10 +39,10 @@ class DealService:
             added = DealRepository(session).save_new(rows)
         return [deal for deal in deals if (deal.listing_id, deal.is_sale, deal.made_at) in added]
 
-    def get_trades(self, app_id: str | None = None) -> list[Trade]:
-        """Сделки целиком, сначала свежие. Без app_id — по всем играм."""
+    def get_trades(self, app_ids: Collection[str] | None = None) -> list[Trade]:
+        """Сделки целиком, сначала свежие. Без app_ids — по всем играм."""
         with get_db() as session:
-            events = DealRepository(session).get_events(app_id)
+            events = DealRepository(session).get_events(app_ids)
         return sorted(match(events), key=lambda trade: trade.last.made_at, reverse=True)
 
     def get_items(self, trades: list[Trade]) -> dict[int, DealRead]:
