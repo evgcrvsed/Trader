@@ -53,6 +53,7 @@ class GamePurchaseRead(BaseModel):
     bought_at: datetime
     is_auto: bool
     is_paid: bool
+    is_empty: bool = False  # давно куплена, а карточек в ней Steam так и не показал
 
 
 class SaleState(BaseModel):

@@ -281,6 +281,10 @@ ENGLISH: dict[str, str] = {
         'There is a gift, a bundle or a private game in the Steam cart. Pay for it or remove it first',
     'Не вышло вернуть в корзину Steam то, что в ней лежало. Игр было: %d': 'Could not put back what was in the Steam cart. Games: %d',
     'Покупаю %s за %s': 'Buying %s for %s',
+    'Из %s карточки не выпадают, поэтому игры больше не покупаю. Верни за неё деньги и убери её на вкладке «Куплено»':
+        'No cards drop in %s, so I am not buying games any more. Get a refund for it and remove it on the “Bought” tab',
+    'Steam не сказал, прошла ли оплата за %s. Пока не ясно, игры не покупаю':
+        'Steam did not say whether the payment for %s went through. Until it is clear, I am not buying games',
     'Купил %s за %s, карточек придёт примерно на %s': 'Bought %s for %s, the cards should bring about %s',
     'Куплено по твоей просьбе: %s за %s': 'Bought at your request: %s for %s',
     'Цена уже другая, обнови страницу': 'The price is different now, refresh the page',

@@ -15,9 +15,9 @@ class DatabaseSettings(BaseSettings):
 
     host: str = 'localhost'
     port: int = 5433
-    user: str = 'trader'
-    password: str = 'trader'
-    db: str = 'trader'
+    user: str = 'asfextended'
+    password: str = 'asfextended'
+    db: str = 'asfextended'
 
     @property
     def url(self) -> URL:

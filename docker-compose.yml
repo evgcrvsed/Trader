@@ -1,19 +1,19 @@
-name: trader
+name: asfextended
 
 services:
   db:
     image: postgres:17-alpine
     restart: unless-stopped
     environment:
-      POSTGRES_USER: trader
-      POSTGRES_PASSWORD: trader
-      POSTGRES_DB: trader
+      POSTGRES_USER: asfextended
+      POSTGRES_PASSWORD: asfextended
+      POSTGRES_DB: asfextended
     volumes:
       - db_data:/var/lib/postgresql/data
     ports:
       - "127.0.0.1:5433:5432"
     healthcheck:
-      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "trader"]
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "asfextended"]
       interval: 2s
       timeout: 3s
       retries: 30

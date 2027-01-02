@@ -353,6 +353,7 @@ export interface BoughtGame {
   bought_at: string
   is_auto: boolean // бот купил сам, а не по кнопке
   is_paid: boolean // false — Steam не сказал, прошла ли оплата
+  is_empty: boolean // карточек в ней Steam так и не показал
   dropped: number
   drops_left: number | null // null — до этой игры бот ещё не дошёл
   sold: number // сколько карточек продали

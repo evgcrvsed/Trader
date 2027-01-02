@@ -24,8 +24,8 @@ if errorlevel 1 (
 )
 
 if not exist docker-compose.yml (
-    if not exist Trader git clone https://github.com/evgcrvsed/Trader.git Trader
-    cd Trader
+    if not exist ASFExtended git clone https://github.com/evgcrvsed/ASFExtended.git ASFExtended
+    cd ASFExtended
 )
 if not exist docker-compose.yml (
     echo Не удалось скачать проект с GitHub, причина выше.
@@ -47,7 +47,7 @@ rem Обновление может заменить и сам этот файл
 
     echo.
     echo Готово. Кабинет: http://localhost:8321
-    echo Он работает в фоне, это окно можно закрыть. Остановить: docker compose -p trader stop
+    echo Он работает в фоне, это окно можно закрыть. Остановить: docker compose -p asfextended stop
     timeout /t 3 >nul
     start http://localhost:8321
     exit /b

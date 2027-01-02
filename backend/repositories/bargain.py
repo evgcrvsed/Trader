@@ -92,6 +92,9 @@ class OwnedGameRepository(BaseRepository[OwnedGame]):
     def add_ids(self, app_ids: Collection[str]) -> None:
         self.add_missing([{'account_id': self.account_id, 'app_id': app_id} for app_id in app_ids])
 
+    def delete_ids(self, app_ids: Collection[str]) -> None:
+        self.session.execute(delete(OwnedGame).where(OwnedGame.account_id == self.account_id, OwnedGame.app_id.in_(app_ids)))
+
     def get_ids(self) -> set[str]:
         return set(self.session.scalars(select(OwnedGame.app_id).where(OwnedGame.account_id == self.account_id)).all())
 

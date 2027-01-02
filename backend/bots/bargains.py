@@ -57,6 +57,7 @@ class BargainBot(BaseBot):
         self.lifetime = timedelta(hours=settings.every)
         self.resume_at = 0.0
         self.refused: set[str] = set()  # эти игры Steam не продал, второй раз не пробуем
+        self.is_warned = False  # уже сказали, почему сами не покупаем
 
     def has_work(self) -> bool:
         return time.monotonic() >= self.resume_at and self._get_step() is not None
@@ -78,8 +79,12 @@ class BargainBot(BaseBot):
 
     def _get_buying_step(self) -> Callable[[], bool | None] | None:
         """Сначала игры, где рубль принесёт больше, и пока хватает денег на неделю."""
-        if self.purchases.has_doubts():
+        if reason := self.purchases.get_doubt():
+            if not self.is_warned:
+                self.log.warning(*reason)
+            self.is_warned = True
             return None
+        self.is_warned = False
         money = self.purchases.get_allowance(self.settings.week_limit)
         good = [bargain for bargain in self.bargains.get_recommended(self.settings) if bargain.offer.id not in self.refused]
         bargain = next(iter(choose_to_buy(good, money)), None)
@@ -124,14 +129,26 @@ class BargainBot(BaseBot):
         self.log.info('Игр и наборов со скидкой не дороже %s: %d', format_rub(self.settings.max_price), len(offers))
 
     def _add_details(self, offers: list[Offer]) -> list[Offer]:
-        """Добавляет, до какого времени скидка и как положить игру в корзину. Не узнали — не страшно, покажем и так."""
+        """Добавляет, до какого времени скидка и как положить игру в корзину. Не узнали — не страшно, покажем и так.
+
+        Убирает игры, внутри которых что-то продают. Многие из них Steam считает бесплатными, хоть они и стоят денег: карточки
+        там дают за траты в самой игре, а за покупку не выпадет ни одной.
+        """
         details: dict[str, dict[str, Any]] = {}
-        parts = [[offer.id for offer in offers[start:start + DETAILS_AT_ONCE]] for start in range(0, len(offers), DETAILS_AT_ONCE)]
+        ids = list(dict.fromkeys([offer.id for offer in offers] + [f'app/{app_id}' for offer in offers for app_id in offer.app_ids]))
+        parts = [ids[start:start + DETAILS_AT_ONCE] for start in range(0, len(ids), DETAILS_AT_ONCE)]
         with suppress(ApiException, TooManyRequests):
             for _, answer in self.reader.read(lambda reader, part: reader.store.get_details(part), parts):
                 if not isinstance(answer, Exception):
                     details |= answer
-        return [offer.model_copy(update=details.get(offer.id, {})) for offer in offers]
+        if not details:
+            return offers
+        fitting = {offer_id for offer_id, known in details.items() if not known.pop('has_purchases')}
+        full = [
+            offer.model_copy(update=details.get(offer.id, {}) | {'app_ids': [app_id for app_id in offer.app_ids if f'app/{app_id}' in fitting]})
+            for offer in offers
+        ]
+        return [offer for offer in full if offer.app_ids]
 
     def _load_averages(self) -> None:
         """По примерным ценам сразу видно, каких игр на маркете проверять не стоит. Не узнали их — проверим все."""

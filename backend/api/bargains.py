@@ -123,6 +123,7 @@ class PurchaseView(BaseModel):
     bought_at: datetime
     is_auto: bool
     is_paid: bool
+    is_empty: bool  # карточек в ней Steam так и не показал
     dropped: int  # сколько карточек уже выпало
     drops_left: int | None  # сколько ещё выпадет. None — до этой игры бот ещё не дошёл
     sold: int  # сколько карточек продали
@@ -206,6 +207,14 @@ def get_bought():
             sold=len(sold), income=sum(sold),
         ))
     return {'rows': rows, 'spent': sum(row.price for row in rows if row.is_paid), 'income': sum(row.income for row in rows)}
+
+
+@router.delete('/bought/{purchase_id}')
+def forget_purchase(purchase_id: int):
+    """Владелец вернул игру, и деньги за неё пришли обратно."""
+    if account := pick_account():
+        PurchaseService(account.id).forget(purchase_id)
+    return {'ok': True}
 
 
 @router.post('/restart')

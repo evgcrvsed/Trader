@@ -14,6 +14,7 @@ if TYPE_CHECKING:
     from steam.session import SteamSession
 
 WITH_CARDS = 29  # так в магазине отмечены игры с коллекционными карточками
+WITH_PURCHASES = 35  # а так — игры, внутри которых что-то продают
 GAMES = 998
 KINDS = ('app', 'sub', 'bundle')  # игра, пакет и набор пакетов: так они стоят в адресе магазина, место — номер вида
 KIND_FIELDS = {'app': 'appid', 'sub': 'packageid', 'bundle': 'bundleid'}
@@ -40,14 +41,14 @@ class SteamStore:
         return OffersPage(total=page['total_count'], offers=get_offers(page['results_html']))
 
     def get_details(self, offer_ids: Iterable[str]) -> dict[str, dict[str, Any]]:
-        """До какого времени скидка и как положить игру в корзину. За раз не больше сотни, больше в адрес не помещается.
+        """До какого времени скидка, как положить игру в корзину и продают ли что-то внутри неё. За раз не больше сотни, больше в адрес не помещается.
 
         offer_ids — как в адресе магазина: app/357070 или sub/66335.
         """
         query = {
             'ids': [{KIND_FIELDS[kind]: int(number)} for kind, number in (offer_id.split('/') for offer_id in offer_ids) if kind in KINDS],
             'context': {'language': 'russian', 'country_code': COUNTRY, 'steam_realm': 1},
-            'data_request': {'include_basic_info': False},
+            'data_request': {'include_basic_info': True},
         }
         response = self.session.http.get(f'{SteamUrl.API_URL}/IStoreBrowseService/GetItems/v1/', params={'input_json': json.dumps(query)})
         if not response.ok:
@@ -58,6 +59,7 @@ class SteamStore:
             ends = [discount['discount_end_date'] for discount in option.get('active_discounts') or [] if discount.get('discount_end_date')]
             details[f'{KINDS[item.get("item_type", 0)]}/{item["id"]}'] = {
                 'ends_at': datetime.fromtimestamp(min(ends), UTC) if ends else None, 'package_id': option.get('packageid'),
+                'has_purchases': WITH_PURCHASES in item.get('categories', {}).get('feature_categoryids', []),
             }
         return details
 

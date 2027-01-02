@@ -11,8 +11,8 @@ import { Button, Note, PasswordField } from '@/ui'
 
 import css from './LoginPage.module.css'
 
-const SERVER_COMMAND = 'bash trader.sh password'
-const HOME_COMMAND = 'docker compose -p trader exec bot python main.py set-password'
+const SERVER_COMMAND = 'bash asfextended.sh password'
+const HOME_COMMAND = 'docker compose -p asfextended exec bot python main.py set-password'
 
 const useTexts = defineTexts(
   {

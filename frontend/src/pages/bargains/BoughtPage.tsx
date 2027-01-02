@@ -1,14 +1,17 @@
-import { ExternalLink, WalletCards } from 'lucide-react'
+import { useQueryClient } from '@tanstack/react-query'
+import { ExternalLink, Undo2, WalletCards } from 'lucide-react'
 
-import { useBoughtGames } from '@/api/queries'
+import { request } from '@/api/client'
+import { useAction, useBoughtGames } from '@/api/queries'
 import type { BoughtGame } from '@/api/types'
 import { defineTexts, en, ru, useFormat } from '@/i18n'
-import { Badge, Empty, LinkButton, Note, QueryState, Small, Stat, Stats, Table, type Column } from '@/ui'
+import { Badge, Button, Empty, LinkButton, Note, QueryState, Small, Stat, Stats, Table, useToast, type Column } from '@/ui'
 
 import { BargainsFrame } from './BargainsFrame'
 import { GameCell } from './GameCell'
 
 const HISTORY = 'https://store.steampowered.com/account/history/'
+const SUPPORT = 'https://help.steampowered.com/'
 
 const useTexts = defineTexts(
   {
@@ -26,6 +29,12 @@ const useTexts = defineTexts(
     unclearTitle: 'Steam не сказал, прошла ли оплата',
     unclearText: 'Загляни в историю покупок. Если игры там нет, деньги не списаны и её можно купить снова',
     history: 'История покупок',
+    emptyCards: 'не выпадут',
+    emptyTitle: 'Из некоторых игр карточки не выпадают',
+    emptyText: 'Верни за них деньги: Steam отдаёт их, пока прошло меньше 14 дней, а в игре меньше двух часов. Бот такие игры не запускает. Когда деньги придут, убери игру из списка',
+    support: 'Вернуть деньги',
+    remove: 'Убрать',
+    removed: 'Игра убрана из списка',
     price: 'Цена',
     cards: 'Карточки',
     waiting: 'в очереди',
@@ -54,6 +63,12 @@ const useTexts = defineTexts(
     unclearTitle: 'Steam did not say whether the payment went through',
     unclearText: 'Look at your purchase history. If the game is not there, no money was taken and you can buy it again',
     history: 'Purchase history',
+    emptyCards: 'none will drop',
+    emptyTitle: 'Some of the games give no cards',
+    emptyText: 'Get a refund: Steam gives it within 14 days and under two hours of play. The bot does not run such games. When the money arrives, remove the game from the list',
+    support: 'Get a refund',
+    remove: 'Remove',
+    removed: 'The game is off the list',
     price: 'Price',
     cards: 'Cards',
     waiting: 'queued',
@@ -69,12 +84,20 @@ const useTexts = defineTexts(
   },
 )
 
-const isFinished = (game: BoughtGame) => game.drops_left === 0 && game.sold >= game.dropped
+const isFinished = (game: BoughtGame) => game.is_empty || (game.drops_left === 0 && game.sold >= game.dropped)
 
 /** Игры, купленные ради карточек, и сколько карточки из них уже принесли. */
 export function BoughtPage() {
   const t = useTexts()
   const format = useFormat()
+  const toast = useToast()
+  const client = useQueryClient()
+  const forget = useAction((id: number) => request('DELETE', `/bargains/bought/${id}`), {
+    onSuccess: () => {
+      toast.show(t.removed)
+      return client.invalidateQueries({ queryKey: ['bargains'] })
+    },
+  })
   const columns: Column<BoughtGame>[] = [
     {
       key: 'game',
@@ -97,7 +120,11 @@ export function BoughtPage() {
       title: t.cards,
       isNumber: true,
       render: (game) =>
-        game.drops_left === null ? (
+        !game.is_paid ? (
+          '—'
+        ) : game.is_empty ? (
+          <Badge tone="warn">{t.emptyCards}</Badge>
+        ) : game.drops_left === null ? (
           t.waiting
         ) : (
           <>
@@ -131,6 +158,17 @@ export function BoughtPage() {
           '—'
         ),
     },
+    {
+      key: 'remove',
+      title: '',
+      isAction: true,
+      render: (game) =>
+        (game.is_empty || !game.is_paid) && (
+          <Button size="small" icon={Undo2} isBusy={forget.isPending && forget.variables === game.id} onClick={() => forget.mutate(game.id)}>
+            {t.remove}
+          </Button>
+        ),
+    },
   ]
 
   return (
@@ -155,6 +193,19 @@ export function BoughtPage() {
                   }
                 >
                   {t.unclearText}
+                </Note>
+              )}
+              {data.rows.some((game) => game.is_paid && game.is_empty) && (
+                <Note
+                  tone="warn"
+                  title={t.emptyTitle}
+                  action={
+                    <LinkButton to={SUPPORT} target="_blank" rel="noreferrer" size="small" icon={ExternalLink}>
+                      {t.support}
+                    </LinkButton>
+                  }
+                >
+                  {t.emptyText}
                 </Note>
               )}
               <Table columns={columns} rows={data.rows} getKey={(game) => game.id} />

@@ -7,5 +7,5 @@ export default defineConfig({
   resolve: { alias: { '@': '/src' } },
   build: { outDir: '../backend/static', emptyOutDir: true, assetsInlineLimit: 0 },
   // Адрес страницы сохраняем: изменения с чужих адресов бэкенд не принимает
-  server: { proxy: { '/api': { target: process.env.TRADER_API ?? 'http://localhost:8321', changeOrigin: false } } },
+  server: { proxy: { '/api': { target: process.env.CABINET_API ?? 'http://localhost:8321', changeOrigin: false } } },
 })

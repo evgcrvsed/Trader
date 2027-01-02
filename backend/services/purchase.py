@@ -11,7 +11,8 @@ from requests.exceptions import RequestException
 
 from db.session import get_db
 from models import GamePurchase
-from repositories.bargain import GamePurchaseRepository
+from repositories.bargain import GamePurchaseRepository, OwnedGameRepository
+from repositories.card_game import CardGameRepository
 from schemas.bargain import GamePurchaseRead, OfferRead
 from services.account import AccountService
 from services.bargain import BargainService
@@ -21,6 +22,7 @@ from steam.schemas import CartLine
 
 WEEK = timedelta(days=7)
 DOUBT_TIME = timedelta(days=1)  # за это время оплата либо проходит, либо Steam её отменяет
+CARDS_TIME = timedelta(hours=2)  # за это время карточки купленной игры точно появятся на странице значков
 OWNED_TRIES, OWNED_PAUSE = 3, 5  # игра появляется на аккаунте не сразу
 CART_ERRORS = (ApiException, RequestException, TooManyRequests)
 
@@ -41,7 +43,23 @@ class PurchaseService:
         owned = self.bargains.get_owned()
         with get_db() as session:
             bought = [GamePurchaseRead.model_validate(row) for row in GamePurchaseRepository(session, self.account_id).get_own()]
-        return [row.model_copy(update={'is_paid': row.is_paid or not owned.isdisjoint(row.app_ids)}) for row in bought]
+            with_cards = {game.app_id for game in CardGameRepository(session, self.account_id).get_own()}
+        since = datetime.now(UTC) - CARDS_TIME
+        return [
+            row.model_copy(update={
+                'is_paid': row.is_paid or not owned.isdisjoint(row.app_ids),
+                'is_empty': row.bought_at < since and with_cards.isdisjoint(row.app_ids),
+            }) for row in bought
+        ]
+
+    def forget(self, purchase_id: int) -> None:
+        """Деньги за игру вернулись: её на аккаунте больше нет."""
+        with get_db() as session:
+            repo = GamePurchaseRepository(session, self.account_id)
+            purchase = repo.get_by_id(purchase_id)
+            if purchase and purchase.account_id == self.account_id:
+                OwnedGameRepository(session, self.account_id).delete_ids(purchase.app_ids)
+                repo.delete(purchase)
 
     def get_auto_spent(self) -> int:
         """Сколько бот потратил сам за последнюю неделю."""
@@ -53,9 +71,14 @@ class PurchaseService:
         balance, left = AccountService().get(self.account_id).balance, week_limit - self.get_auto_spent()
         return left if balance is None else min(left, balance)
 
-    def has_doubts(self) -> bool:
-        """Есть свежая оплата, о которой Steam ничего не сказал. Пока не ясно, прошла ли она, сами больше не покупаем."""
-        return any(not row.is_paid and row.bought_at > datetime.now(UTC) - DOUBT_TIME for row in self.get_all())
+    def get_doubt(self) -> tuple[str, str] | None:
+        """Почему сами сейчас не покупаем: фраза и название игры. None — препятствий нет."""
+        for row in self.get_all():
+            if row.is_empty and row.is_paid:
+                return 'Из %s карточки не выпадают, поэтому игры больше не покупаю. Верни за неё деньги и убери её на вкладке «Куплено»', row.name
+            if not row.is_paid and row.bought_at > datetime.now(UTC) - DOUBT_TIME:
+                return 'Steam не сказал, прошла ли оплата за %s. Пока не ясно, игры не покупаю', row.name
+        return None
 
     def buy(self, steam: SteamClient, offer: OfferRead, is_auto: bool) -> None:
         """Платит за одну игру или набор с баланса. PurchaseRefused — деньги на месте, PurchaseUnclear — не известно."""
@@ -85,7 +108,7 @@ class PurchaseService:
             if not self._is_received(steam, news):
                 raise
         except Exception:  # до списания денег дело не дошло
-            self._forget(purchase_id)
+            self._cancel(purchase_id)
             raise
         with get_db() as session:
             GamePurchaseRepository(session, self.account_id).get_by_id(purchase_id).is_paid = True
@@ -111,7 +134,7 @@ class PurchaseService:
             session.flush()
             return purchase.id
 
-    def _forget(self, purchase_id: int) -> None:
+    def _cancel(self, purchase_id: int) -> None:
         with get_db() as session:
             repo = GamePurchaseRepository(session, self.account_id)
             repo.delete(repo.get_by_id(purchase_id))
