@@ -1,0 +1,64 @@
+.stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: var(--s3);
+}
+
+.stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--s3) var(--s4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+
+.stat dt {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 24px;
+  color: var(--muted);
+  font-size: var(--small);
+  line-height: 1.35;
+}
+
+.stat dd {
+  font-size: 21px;
+  font-weight: 650;
+  line-height: 1.25;
+}
+
+.stat p {
+  color: var(--muted);
+  font-size: var(--small);
+}
+
+.good {
+  color: var(--good);
+}
+
+.bad {
+  color: var(--bad);
+}
+
+@media (max-width: 760px) {
+  .stats {
+    grid-template-columns: 1fr 1fr;
+    gap: var(--s2);
+  }
+
+  .stat {
+    padding: var(--s3);
+  }
+
+  /* непарная последняя растягивается, чтобы рядом не было дыры */
+  .stat:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+
+  .stat dd {
+    font-size: 18px;
+  }
+}

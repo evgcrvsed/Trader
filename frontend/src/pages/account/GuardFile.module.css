@@ -1,0 +1,65 @@
+.zone {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--s4);
+  padding: var(--s5);
+  border: 1.5px dashed var(--faint);
+  border-radius: var(--radius);
+  background: var(--bg);
+  cursor: pointer;
+  transition:
+    border-color 0.15s,
+    background 0.15s;
+}
+
+.zone input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: inherit;
+}
+
+.zone:hover,
+.zone:has(:focus-visible) {
+  border-color: var(--text);
+}
+
+.zone > svg {
+  color: var(--muted);
+}
+
+.zone strong,
+.zone small {
+  display: block;
+}
+
+.zone small {
+  color: var(--muted);
+  font-size: var(--small);
+}
+
+.over {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.done {
+  border-style: solid;
+  border-color: rgb(70 207 139 / 0.45);
+  background: var(--good-soft);
+}
+
+.done > svg {
+  color: var(--good);
+}
+
+.wrong {
+  border-color: var(--bad);
+}
+
+.error {
+  margin-top: 6px;
+  color: var(--bad);
+  font-size: var(--small);
+}

@@ -1,0 +1,4 @@
+.speed {
+  display: grid;
+  gap: var(--s3);
+}

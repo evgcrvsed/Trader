@@ -1,0 +1,82 @@
+.form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s5);
+}
+
+.steps {
+  counter-reset: step;
+  display: grid;
+}
+
+.steps li {
+  counter-increment: step;
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  gap: var(--s2);
+  padding: 2px 0 var(--s6) 44px;
+}
+
+.steps li:last-child {
+  padding-bottom: 0;
+}
+
+.steps li::before {
+  content: counter(step);
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--hover);
+  font-size: 14px;
+  font-weight: 650;
+}
+
+/* Линия от шага к шагу */
+.steps li:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  top: 34px;
+  bottom: 6px;
+  left: 14px;
+  width: 1px;
+  background: var(--line);
+}
+
+.steps li > p {
+  color: var(--muted);
+}
+
+.steps li > div {
+  width: 100%;
+  margin-top: var(--s2);
+}
+
+.submit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2) var(--s3);
+}
+
+.submit p {
+  flex: 1 1 100%;
+  color: var(--muted);
+  font-size: var(--small);
+}
+
+@media (max-width: 760px) {
+  .steps li {
+    padding-left: 40px;
+  }
+
+  .submit > button {
+    flex: 1 1 auto;
+  }
+}

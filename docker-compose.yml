@@ -36,7 +36,7 @@ services:
     ports:
       - "127.0.0.1:8321:8321"
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8321/login', timeout=4)"]
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8321/api/session', timeout=4)"]
       interval: 15s
       timeout: 5s
       retries: 4

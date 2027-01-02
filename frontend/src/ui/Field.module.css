@@ -1,0 +1,112 @@
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  align-items: start;
+  gap: var(--s4) var(--s5);
+}
+
+.field {
+  display: grid;
+  gap: 6px;
+  align-content: start;
+}
+
+.field label {
+  font-size: 14px;
+  font-weight: 550;
+}
+
+.control {
+  position: relative;
+}
+
+.control input,
+.control select,
+.control textarea {
+  width: 100%;
+  min-height: var(--control);
+  padding: 0 var(--s3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  background: var(--bg);
+  transition: border-color 0.15s;
+}
+
+.control input:hover,
+.control select:hover,
+.control textarea:hover {
+  border-color: var(--faint);
+}
+
+.control textarea {
+  min-height: 240px;
+  padding: 10px var(--s3);
+  font: 13px/1.7 var(--mono);
+  resize: vertical;
+}
+
+.control input::placeholder,
+.control textarea::placeholder {
+  color: var(--faint);
+}
+
+.control input:has(+ .unit),
+.control input:has(+ .eye) {
+  padding-right: 48px;
+}
+
+.control select {
+  padding-right: 36px;
+  appearance: none;
+  text-overflow: ellipsis;
+}
+
+.control option {
+  background: var(--panel);
+}
+
+.arrow,
+.unit {
+  position: absolute;
+  top: 50%;
+  right: var(--s3);
+  transform: translateY(-50%);
+  color: var(--muted);
+  pointer-events: none;
+}
+
+.eye {
+  position: absolute;
+  inset: 0 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  border: 0;
+  border-radius: var(--radius-s);
+  background: none;
+  color: var(--muted);
+}
+
+.eye:hover {
+  color: var(--text);
+}
+
+.wrong input,
+.wrong select,
+.wrong textarea {
+  border-color: var(--bad);
+}
+
+.hint,
+.error {
+  font-size: var(--small);
+  line-height: 1.45;
+}
+
+.hint {
+  color: var(--muted);
+}
+
+.error {
+  color: var(--bad);
+}

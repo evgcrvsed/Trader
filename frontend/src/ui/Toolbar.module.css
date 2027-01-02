@@ -1,0 +1,50 @@
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2) var(--s3);
+}
+
+.picker {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control);
+  padding-left: var(--s3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  background: var(--panel);
+}
+
+.picker:focus-within {
+  border-color: var(--faint);
+}
+
+.picker span {
+  color: var(--muted);
+  font-size: var(--small);
+  white-space: nowrap;
+}
+
+.picker select {
+  align-self: stretch;
+  padding: 0 var(--s2);
+  border: 0;
+  border-radius: var(--radius-s);
+  background: none;
+  font-weight: 550;
+}
+
+.picker option {
+  background: var(--panel);
+}
+
+@media (max-width: 760px) {
+  .picker {
+    flex: 1 1 auto;
+  }
+
+  .picker select {
+    flex: 1;
+    min-width: 0;
+  }
+}

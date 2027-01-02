@@ -1,0 +1,22 @@
+.quiet {
+  color: var(--muted);
+}
+
+.quiet strong {
+  font-weight: 500;
+}
+
+.good strong {
+  color: var(--good);
+}
+
+.bad strong {
+  color: var(--bad);
+}
+
+/* Когда тесно, «на продаже за…» переносится, чтобы место осталось названию */
+@media (max-width: 1100px) {
+  .quiet {
+    white-space: normal;
+  }
+}

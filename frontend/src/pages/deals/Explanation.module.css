@@ -1,0 +1,13 @@
+.explanation {
+  display: grid;
+  gap: var(--s1);
+  max-width: 780px;
+  color: var(--muted);
+  font-size: 14px;
+  white-space: normal;
+}
+
+.sum {
+  color: var(--text);
+  font-weight: 600;
+}

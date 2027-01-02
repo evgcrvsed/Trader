@@ -1,0 +1,56 @@
+.note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2) var(--s3);
+  padding: var(--s3) var(--s4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+
+.icon {
+  align-self: flex-start;
+  margin-top: 2px;
+  color: var(--accent-strong);
+}
+
+.text {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.body {
+  color: var(--muted);
+}
+
+.text strong + .body {
+  font-size: 14px;
+}
+
+.good .icon {
+  color: var(--good);
+}
+
+.warn {
+  border-color: rgb(242 184 75 / 0.35);
+  background: var(--warn-soft);
+}
+
+.warn .icon {
+  color: var(--warn);
+}
+
+.bad {
+  border-color: rgb(255 130 113 / 0.35);
+  background: var(--bad-soft);
+}
+
+.bad .icon {
+  color: var(--bad);
+}
+
+.warn .body,
+.bad .body {
+  color: var(--text);
+}

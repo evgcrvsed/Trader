@@ -1,0 +1,32 @@
+.day {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+
+.day h2 {
+  position: sticky;
+  z-index: 2;
+  top: 0;
+  padding: 10px var(--s4);
+  border-bottom: 1px solid var(--line);
+  border-radius: var(--radius) var(--radius) 0 0;
+  background: var(--panel);
+  font-size: 15px;
+}
+
+.day li:last-child {
+  border-radius: 0 0 var(--radius) var(--radius);
+}
+
+@media (max-width: 900px) {
+  .day h2 {
+    top: 54px; /* под шапкой */
+  }
+}
+
+@media (max-width: 760px) {
+  .day h2 {
+    padding-inline: var(--s3);
+  }
+}

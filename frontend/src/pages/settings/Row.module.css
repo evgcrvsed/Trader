@@ -1,0 +1,70 @@
+.rows li {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--s3) var(--s4);
+  padding: var(--s4) 0;
+  border-top: 1px solid var(--line);
+}
+
+.rows li:last-child {
+  padding-bottom: 0;
+}
+
+.icon {
+  display: grid;
+  align-self: start;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-s);
+  background: var(--raised);
+  color: var(--muted);
+}
+
+.good {
+  background: var(--good-soft);
+  color: var(--good);
+}
+
+.bad {
+  background: var(--bad-soft);
+  color: var(--bad);
+}
+
+.text h3 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px var(--s2);
+  overflow-wrap: anywhere;
+}
+
+.text p {
+  color: var(--muted);
+  white-space: pre-line;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}
+
+@media (max-width: 760px) {
+  .rows li {
+    grid-template-columns: 40px minmax(0, 1fr);
+  }
+
+  .actions {
+    grid-column: 1 / -1;
+  }
+
+  .actions:has(> :only-child) {
+    grid-column: 2;
+  }
+
+  .actions > :not(:only-child) {
+    flex: 1;
+  }
+}

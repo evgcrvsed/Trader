@@ -1,0 +1,20 @@
+.proxies {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr));
+  gap: 0 var(--s5);
+}
+
+.proxies li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px var(--s2);
+  padding: 9px 0;
+  border-bottom: 1px solid var(--line);
+  font-variant-numeric: tabular-nums;
+}
+
+.proxies small {
+  margin-left: auto;
+  color: var(--muted);
+}

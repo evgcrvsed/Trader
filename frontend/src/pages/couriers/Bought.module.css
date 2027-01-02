@@ -1,0 +1,36 @@
+.couriers {
+  display: grid;
+  gap: var(--s4);
+}
+
+.couriers li {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--s3) var(--s5);
+}
+
+.couriers li + li {
+  padding-top: var(--s4);
+  border-top: 1px solid var(--line);
+}
+
+.gems {
+  display: grid;
+  line-height: 1.45;
+}
+
+.gems span {
+  color: var(--muted);
+  font-size: var(--small);
+}
+
+.gems strong {
+  font-weight: 550;
+}
+
+@media (max-width: 760px) {
+  .couriers li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

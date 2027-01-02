@@ -1,0 +1,31 @@
+/* Этих денег ещё нет, поэтому не зелёным */
+.expected {
+  color: var(--muted);
+}
+
+/* Пометка выше обычной второй строки: прячем разницу, чтобы цены в ряду стояли ровно */
+.demand {
+  display: block;
+  margin-bottom: -5px;
+}
+
+/* Рядом с меню колонкам тесно: подписи переносятся */
+@media (max-width: 1100px) {
+  .table :is(th, td) span {
+    white-space: normal;
+  }
+}
+
+/* Пятой колонке места уже нет, но то же число есть в подробностях */
+@media (min-width: 761px) and (max-width: 1000px) {
+  .withYear :is(th, td):nth-child(5) {
+    display: none;
+  }
+}
+
+/* На телефоне четыре числа ровнее встают два на два */
+@media (max-width: 760px) {
+  .withYear table tbody > tr:first-child {
+    grid-template-columns: 1fr 1fr;
+  }
+}

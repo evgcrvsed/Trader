@@ -1,0 +1,18 @@
+.gems {
+  display: grid;
+  gap: 6px;
+}
+
+.gems a {
+  text-decoration: none;
+}
+
+.gems a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* Этих денег ещё нет, поэтому не зелёным */
+.expected {
+  color: var(--muted);
+}

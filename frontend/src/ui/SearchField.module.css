@@ -1,0 +1,50 @@
+.search {
+  position: relative;
+  flex: 1 1 220px;
+  max-width: 420px;
+}
+
+.search > svg {
+  position: absolute;
+  top: 50%;
+  left: var(--s3);
+  transform: translateY(-50%);
+  color: var(--faint);
+  pointer-events: none;
+}
+
+.search input {
+  width: 100%;
+  min-height: var(--control);
+  padding: 0 40px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  background: var(--panel);
+  appearance: none;
+}
+
+.search input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.search input::placeholder {
+  color: var(--faint);
+}
+
+.search button {
+  position: absolute;
+  inset: 0 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+}
+
+@media (max-width: 760px) {
+  .search {
+    flex-basis: 100%;
+    max-width: none;
+  }
+}

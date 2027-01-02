@@ -1,0 +1,30 @@
+.code {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: var(--s3);
+  padding: var(--s3) var(--s4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg);
+}
+
+.code:hover {
+  border-color: var(--faint);
+}
+
+.code strong {
+  grid-column: 2;
+  font: 700 32px/1.1 var(--mono);
+  letter-spacing: 0.14em;
+  margin-right: -0.14em;
+}
+
+.code svg {
+  justify-self: end;
+  color: var(--faint);
+}
+
+.bar {
+  grid-column: 1 / -1;
+}

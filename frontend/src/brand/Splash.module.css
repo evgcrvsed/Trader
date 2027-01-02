@@ -1,0 +1,30 @@
+.splash {
+  position: fixed;
+  z-index: 100;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: var(--s4);
+  background:
+    url('/dust.svg') 0 0 / 900px,
+    radial-gradient(60vmax 44vmax at 100% 0, rgb(112 16 10 / 0.42), transparent 70%),
+    radial-gradient(60vmax 44vmax at 0 100%, rgb(112 16 10 / 0.4), transparent 70%),
+    radial-gradient(50vmax 50vmax at 50% 50%, #1a1517, transparent 70%),
+    var(--bg);
+  overflow: hidden;
+  transition: opacity 0.32s ease;
+}
+
+.splash svg {
+  width: min(300px, 62vw, 50vh);
+  transition: transform 0.32s ease-in;
+}
+
+.leaving {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.leaving svg {
+  transform: scale(1.12);
+}

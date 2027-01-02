@@ -1,0 +1,30 @@
+.filters {
+  display: grid;
+  gap: var(--s2);
+  margin-top: var(--s2);
+  scroll-margin-top: 72px; /* на телефоне сверху висит шапка */
+}
+
+.filters p {
+  max-width: 780px;
+  color: var(--muted);
+}
+
+.wide {
+  min-width: 0;
+}
+
+.narrow {
+  display: none;
+}
+
+@media (max-width: 760px) {
+  .wide {
+    display: none;
+  }
+
+  .narrow {
+    display: grid;
+    flex: 1 1 100%;
+  }
+}

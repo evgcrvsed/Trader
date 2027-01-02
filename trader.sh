@@ -164,7 +164,7 @@ has_news() {                                                                # в
 check_https() {                                                             # первый сертификат на свой домен получают около минуты
   local url i; url="$(address)"
   for i in $(seq 40); do
-    curl -fsS -o /dev/null --max-time 5 --connect-to "::127.0.0.1:" "$url/login" 2>"$log" && return 0
+    curl -fsS -o /dev/null --max-time 5 --connect-to "::127.0.0.1:" "$url/api/session" 2>"$log" && return 0
     sleep 3
   done; return 1
 }

@@ -1,0 +1,53 @@
+from datetime import datetime
+
+from sqlalchemy import DateTime, ForeignKey, String, Text
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
+from sqlalchemy.orm import Mapped, mapped_column
+
+from models.base import Base
+
+
+class CardOffer(Base):
+    """Игры и наборы с карточками, которые сейчас продают со скидкой."""
+
+    __tablename__ = 'card_offers'
+
+    id: Mapped[str] = mapped_column(Text, primary_key=True)  # как в адресе магазина: app/357070 или sub/66335
+    name: Mapped[str] = mapped_column(Text)
+    image: Mapped[str] = mapped_column(Text, server_default='')
+    price: Mapped[int]
+    discount: Mapped[int]
+    app_ids: Mapped[list[str]] = mapped_column(ARRAY(Text))  # в наборе игр несколько
+    seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))  # когда видели его на распродаже
+
+
+class CardSet(Base):
+    """Карточки одной игры и почём их продают. Пусто — на маркете таких нет."""
+
+    __tablename__ = 'card_sets'
+
+    app_id: Mapped[str] = mapped_column(String(10), primary_key=True)
+    cards: Mapped[list[dict]] = mapped_column(JSONB, deferred=True)
+    size: Mapped[int]  # сколько карточек в наборе
+    income: Mapped[int]  # сколько придёт за те, что выпадут, если продать по цене самых дешёвых лотов
+    checked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class CardAverage(Base):
+    """Примерно то же самое, но сразу для всех игр распродажи: с сайта steam.tools."""
+
+    __tablename__ = 'card_averages'
+
+    app_id: Mapped[str] = mapped_column(String(10), primary_key=True)
+    name: Mapped[str] = mapped_column(Text)
+    size: Mapped[int]
+    income: Mapped[int]
+
+
+class OwnedGame(Base):
+    """Игры, которые на аккаунте уже есть: второй раз их не купить."""
+
+    __tablename__ = 'owned_games'
+
+    account_id: Mapped[int] = mapped_column(ForeignKey('accounts.id', ondelete='CASCADE'), primary_key=True)
+    app_id: Mapped[str] = mapped_column(String(10), primary_key=True)

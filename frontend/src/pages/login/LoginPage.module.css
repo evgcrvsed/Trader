@@ -1,0 +1,33 @@
+.page {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: var(--s5);
+  min-height: 100dvh;
+  padding: var(--s5) var(--s4);
+}
+
+.page > svg {
+  width: min(230px, 56vw, 34vh);
+}
+
+.form {
+  display: grid;
+  gap: var(--s4);
+  width: min(360px, calc(100vw - 2 * var(--s4)));
+  padding: var(--s5);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-l);
+  background: rgb(20 17 19 / 0.86);
+  box-shadow: var(--pop);
+}
+
+.form code {
+  display: block;
+  margin-top: var(--s2);
+  padding: var(--s2) var(--s3);
+  border-radius: var(--radius-s);
+  background: var(--bg);
+  font: 13px/1.5 var(--mono);
+  user-select: all;
+}

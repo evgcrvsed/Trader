@@ -1,0 +1,350 @@
+.scheme {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(250px, 1.15fr) minmax(230px, 1fr) minmax(190px, 0.8fr);
+  align-items: center;
+  gap: clamp(28px, 5vw, 72px);
+}
+
+.lines {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.lines path {
+  fill: none;
+  stroke: var(--line);
+  stroke-width: 1.5;
+}
+
+/* По линии того, кто сейчас работает, всё время бежит пунктир */
+.lines .lit {
+  stroke: var(--accent);
+  stroke-width: 2;
+  stroke-dasharray: 5 7;
+  filter: drop-shadow(0 0 5px rgb(221 42 31 / 0.8));
+  animation: flow 0.9s linear infinite;
+}
+
+@keyframes flow {
+  to {
+    stroke-dashoffset: -24;
+  }
+}
+
+.pulse,
+.failed {
+  fill: #fff;
+  filter: drop-shadow(0 0 6px rgb(255 255 255 / 0.9));
+  opacity: 0;
+  animation: travel 0.9s cubic-bezier(0.45, 0.1, 0.4, 1);
+}
+
+.failed {
+  fill: var(--warn);
+  filter: drop-shadow(0 0 6px var(--warn));
+}
+
+@keyframes travel {
+  from {
+    offset-distance: 0%;
+    opacity: 1;
+  }
+
+  85% {
+    opacity: 1;
+  }
+
+  to {
+    offset-distance: 100%;
+    opacity: 0;
+  }
+}
+
+.column {
+  position: relative;
+  display: grid;
+  gap: 10px;
+}
+
+.column h3 {
+  color: var(--muted);
+  font-size: var(--small);
+  font-weight: 500;
+}
+
+.node {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  min-height: 60px;
+  padding: 9px var(--s3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+  text-decoration: none;
+  transition:
+    border-color 0.25s,
+    box-shadow 0.25s,
+    background 0.25s;
+}
+
+a.node:hover {
+  border-color: var(--faint);
+  background: var(--raised);
+}
+
+.icon {
+  color: var(--muted);
+  transition: color 0.25s;
+}
+
+.label {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.3;
+}
+
+.label strong {
+  display: block;
+  font-weight: 600;
+}
+
+.label small {
+  display: block;
+  color: var(--muted);
+  font-size: var(--small);
+}
+
+.when {
+  color: var(--muted);
+  font-size: var(--small);
+  white-space: nowrap;
+}
+
+.now {
+  border-color: var(--accent);
+  background: linear-gradient(90deg, var(--accent-soft), var(--panel) 80%);
+  box-shadow: var(--glow);
+}
+
+.now .icon {
+  color: var(--accent-strong);
+}
+
+.now .when {
+  color: var(--accent-strong);
+  font-weight: 650;
+}
+
+.next .when {
+  color: var(--text);
+}
+
+.off {
+  border-style: dashed;
+  background: none;
+}
+
+.off strong,
+.off .icon {
+  color: var(--faint);
+}
+
+.turnOn {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: var(--small);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.place {
+  min-height: 52px;
+  padding: 6px var(--s3);
+  background: none;
+}
+
+.fresh {
+  border-color: rgb(244 241 239 / 0.55);
+  background: var(--raised);
+}
+
+.fresh .icon {
+  color: var(--text);
+}
+
+.center {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: var(--s3);
+  text-align: center;
+}
+
+.hub {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 148px;
+  height: 148px;
+  border: 2px solid var(--line);
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--raised), var(--bg) 72%);
+}
+
+.hub > * {
+  border-radius: 50%;
+  animation: arrive 0.3s ease-out;
+}
+
+@keyframes arrive {
+  from {
+    transform: scale(0.8);
+    opacity: 0;
+  }
+}
+
+.working {
+  border-color: transparent;
+}
+
+/* Бегущее по кругу кольцо */
+.working::before {
+  content: '';
+  position: absolute;
+  inset: -3px;
+  border-radius: 50%;
+  background: conic-gradient(from 0turn, transparent 35%, var(--accent));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 3px));
+  animation: turn 1.6s linear infinite;
+}
+
+@keyframes turn {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+.step {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  width: 100%;
+  min-height: 132px; /* чтобы схема не прыгала, когда у шага нет предмета */
+  line-height: 1.35;
+}
+
+.step > strong {
+  font-size: 17px;
+}
+
+.step a {
+  max-width: 100%;
+  margin-top: 4px;
+  text-decoration: none;
+}
+
+.step a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.step small {
+  color: var(--muted);
+  font-size: var(--small);
+}
+
+.engine {
+  margin-bottom: 2px;
+  color: var(--accent-strong);
+  font-size: var(--small);
+  font-weight: 650;
+}
+
+.progress {
+  display: grid;
+  gap: 3px;
+  width: min(220px, 100%);
+  margin-top: 10px;
+}
+
+@media (max-width: 1100px) {
+  .scheme {
+    grid-template-columns: minmax(240px, 1.1fr) minmax(200px, 1fr) minmax(170px, 0.8fr);
+    gap: 28px;
+  }
+}
+
+/* На узком экране: сверху то, что происходит, под ним куда идут запросы, дальше дела */
+@media (max-width: 860px) {
+  .scheme {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--s4);
+  }
+
+  .lines {
+    display: none;
+  }
+
+  .center {
+    order: -2;
+    grid-template-columns: auto minmax(0, 1fr);
+    justify-items: start;
+    align-items: center;
+    gap: var(--s4);
+    text-align: left;
+  }
+
+  .hub {
+    width: 104px;
+    height: 104px;
+  }
+
+  .hub > * {
+    scale: 0.7;
+  }
+
+  .step {
+    justify-items: start;
+    min-height: 118px;
+    align-content: center;
+  }
+
+  .places {
+    order: -1;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .places h3 {
+    grid-column: 1 / -1;
+  }
+
+  .place {
+    flex-direction: column;
+    gap: 4px;
+    min-height: 0;
+    padding: 8px 4px;
+    text-align: center;
+  }
+
+  .place strong {
+    font-size: 12px;
+    font-weight: 550;
+  }
+
+  .place small {
+    display: none;
+  }
+
+  .place:first-of-type small {
+    display: block;
+    font-size: 11px;
+  }
+}

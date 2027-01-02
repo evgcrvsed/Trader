@@ -1,0 +1,11 @@
+.checked {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+@media (max-width: 760px) {
+  .checked {
+    flex-basis: 100%;
+  }
+}

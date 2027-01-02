@@ -1,0 +1,31 @@
+.group {
+  display: inline-flex;
+  max-width: 100%;
+  min-height: var(--control);
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  background: var(--bg);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.group button {
+  padding: 0 var(--s3);
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--muted);
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+.group button:hover {
+  color: var(--text);
+}
+
+.group button[aria-checked='true'] {
+  background: var(--raised);
+  color: var(--text);
+  font-weight: 600;
+}

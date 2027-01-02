@@ -1,0 +1,33 @@
+/* Нажимать можно и чуть выше, и чуть ниже строки: так удобнее пальцем */
+.fold summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s3);
+  margin: -10px 0;
+  padding: 10px 0;
+  color: var(--muted);
+  font-weight: 600;
+  list-style: none;
+  cursor: pointer;
+}
+
+.fold summary::-webkit-details-marker {
+  display: none;
+}
+
+.fold summary:hover {
+  color: var(--text);
+}
+
+.fold svg {
+  transition: transform 0.2s;
+}
+
+.fold[open] > summary svg {
+  transform: rotate(180deg);
+}
+
+.fold > div {
+  padding-top: var(--s4);
+}

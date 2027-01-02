@@ -1,0 +1,49 @@
+/* Цвета, отступы и размеры. Компоненты берут их только отсюда */
+:root {
+  color-scheme: dark;
+
+  --bg: #0a090a;
+  --panel: #141113;
+  --raised: #1e1a1c;
+  --hover: #292326;
+  --line: #2f282b;
+
+  --text: #f4f1ef;
+  --muted: #a9a09f;
+  --faint: #7d7473;
+
+  /* Красный — цвет бота: что выбрано и что происходит прямо сейчас. Главная кнопка белая, чтобы её не путали с опасной */
+  --accent: #dd2a1f;
+  --accent-strong: #ff5547;
+  --accent-soft: rgb(221 42 31 / 0.15);
+
+  --good: #46cf8b;
+  --good-soft: rgb(70 207 139 / 0.13);
+  --warn: #f2b84b;
+  --warn-soft: rgb(242 184 75 / 0.12);
+  --bad: #ff8271;
+  --bad-soft: rgb(255 130 113 / 0.12);
+
+  --s1: 4px;
+  --s2: 8px;
+  --s3: 12px;
+  --s4: 16px;
+  --s5: 20px;
+  --s6: 28px;
+
+  --radius-s: 8px;
+  --radius: 12px;
+  --radius-l: 18px;
+
+  --small: 13px;
+  --control: 40px; /* высота кнопок и полей */
+  --pop: 0 16px 40px rgb(0 0 0 / 0.6);
+  --glow: 0 0 24px rgb(221 42 31 / 0.35);
+  --mono: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+}
+
+@media (max-width: 760px) {
+  :root {
+    --control: 44px; /* под палец */
+  }
+}

@@ -1,0 +1,33 @@
+.deals {
+  display: grid;
+  gap: var(--s3);
+}
+
+.deals li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s3);
+}
+
+.money {
+  flex: none;
+  font-weight: 600;
+  line-height: 1.3;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.money small {
+  display: block;
+  font-size: var(--small);
+  font-weight: 400;
+}
+
+.good {
+  color: var(--good);
+}
+
+.bad {
+  color: var(--bad);
+}

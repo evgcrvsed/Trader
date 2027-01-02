@@ -1,0 +1,73 @@
+.list {
+  position: fixed;
+  z-index: 60;
+  right: var(--s5);
+  bottom: var(--s5);
+  display: grid;
+  gap: var(--s2);
+  width: min(400px, calc(100vw - 2 * var(--s4)));
+  pointer-events: none;
+}
+
+.toast {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  padding: var(--s2) var(--s2) var(--s2) var(--s4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--raised);
+  box-shadow: var(--pop);
+  pointer-events: auto;
+  animation: rise 0.22s ease-out;
+}
+
+/* Не закрываем панель с кнопкой «Сохранить» */
+:global(body:has([data-save-bar])) .list {
+  bottom: calc(var(--s5) + 72px);
+}
+
+.toast > svg {
+  color: var(--good);
+}
+
+.toast span {
+  flex: 1;
+  min-width: 0;
+}
+
+.error {
+  border-color: rgb(255 130 113 / 0.5);
+}
+
+.error > svg {
+  color: var(--bad);
+}
+
+@keyframes rise {
+  from {
+    transform: translateY(16px);
+    opacity: 0;
+  }
+}
+
+/* Внизу у телефона меню и кнопка «Сохранить», поэтому сообщения сверху */
+@media (max-width: 760px) {
+  .list,
+  :global(body:has([data-save-bar])) .list {
+    top: calc(var(--s3) + env(safe-area-inset-top));
+    right: var(--s4);
+    bottom: auto;
+  }
+
+  .toast {
+    animation-name: drop;
+  }
+}
+
+@keyframes drop {
+  from {
+    transform: translateY(-16px);
+    opacity: 0;
+  }
+}

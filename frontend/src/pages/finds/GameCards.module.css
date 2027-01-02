@@ -1,0 +1,67 @@
+.games {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr));
+  gap: var(--s3);
+}
+
+.game {
+  display: grid;
+  grid-template: 1fr auto / auto minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 100%;
+  padding: var(--s3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+  text-align: left;
+  transition:
+    border-color 0.15s,
+    background 0.15s;
+}
+
+.game:hover {
+  border-color: var(--faint);
+}
+
+.game[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.title {
+  min-width: 0;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.game small {
+  display: block;
+  color: var(--muted);
+  font-size: var(--small);
+  font-weight: 400;
+}
+
+.state {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 6px;
+}
+
+/* На телефоне карточки листаются вбок, иначе таблица уехала бы далеко вниз */
+@media (max-width: 760px) {
+  .games {
+    display: flex;
+    gap: var(--s2);
+    margin: 0 calc(-1 * var(--s4));
+    padding: 0 var(--s4);
+    overflow-x: auto;
+    scrollbar-width: none;
+    scroll-padding: var(--s4);
+  }
+
+  .games li {
+    flex: 0 0 210px;
+  }
+}

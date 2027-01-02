@@ -1,0 +1,23 @@
+/* что нашлось, когда показано не всё */
+.found {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--s1);
+  color: var(--muted);
+  font-size: 14px;
+}
+
+/* на компьютере четыре-пять в ряд, на телефоне два */
+.lots {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: var(--s3);
+}
+
+@media (max-width: 760px) {
+  .lots {
+    grid-template-columns: 1fr 1fr;
+    gap: var(--s2);
+  }
+}

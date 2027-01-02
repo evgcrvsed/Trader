@@ -1,0 +1,16 @@
+.track {
+  position: relative;
+  height: 6px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--color) 22%, var(--panel));
+  overflow: hidden;
+}
+
+.fill {
+  height: 100%;
+  border-radius: 3px;
+  background: var(--color);
+  transform: scaleX(var(--share));
+  transform-origin: left;
+  transition: transform 0.6s ease;
+}

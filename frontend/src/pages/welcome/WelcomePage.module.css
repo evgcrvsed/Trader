@@ -1,0 +1,98 @@
+.page {
+  display: grid;
+  grid-template-columns: minmax(0, 680px);
+  justify-content: center;
+  align-content: start;
+  gap: var(--s5);
+  min-height: 100dvh;
+  padding: var(--s5) var(--s4) 48px;
+}
+
+.page > header {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+}
+
+.page > header > :first-child {
+  margin-right: auto;
+}
+
+.form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s6);
+  padding: clamp(var(--s4), 4vw, 32px);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-l);
+  background: rgb(20 17 19 / 0.88);
+}
+
+.form h1 + p {
+  color: var(--muted);
+}
+
+.form > button {
+  min-height: 48px;
+  font-size: 16px;
+}
+
+.success {
+  display: grid;
+  justify-items: center;
+  gap: var(--s2);
+  padding: 48px var(--s5);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-l);
+  background: radial-gradient(420px 260px at 50% 0, rgb(70 207 139 / 0.12), transparent), rgb(20 17 19 / 0.88);
+  text-align: center;
+  animation: arrive 0.35s ease-out;
+}
+
+.success > img {
+  width: 112px;
+  height: 112px;
+  border: 2px solid var(--good);
+  border-radius: var(--radius-l);
+  box-shadow: 0 0 32px rgb(70 207 139 / 0.3);
+}
+
+.success > svg,
+.mark {
+  color: var(--good);
+}
+
+.mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: var(--s2);
+  font-weight: 600;
+}
+
+.success h1 {
+  font-size: 28px;
+}
+
+.success .balance {
+  color: var(--text);
+  font-size: 17px;
+}
+
+.success p {
+  max-width: 440px;
+  color: var(--muted);
+}
+
+.success button {
+  margin-top: var(--s4);
+  min-height: 48px;
+  padding: 0 var(--s5);
+}
+
+@keyframes arrive {
+  from {
+    transform: scale(0.96);
+    opacity: 0;
+  }
+}

@@ -1,0 +1,34 @@
+.lot {
+  display: grid;
+  gap: var(--s4);
+  font-size: 14px;
+}
+
+.lot a {
+  color: var(--text);
+}
+
+.lot h3 {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  margin-bottom: var(--s1);
+  color: var(--text);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: var(--s4);
+}
+
+.head > div {
+  display: grid;
+  justify-items: start;
+  gap: 2px;
+  min-width: 0;
+}
+
+.head a {
+  margin-top: var(--s1);
+}

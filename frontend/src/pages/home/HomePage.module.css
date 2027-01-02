@@ -1,0 +1,22 @@
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+  align-items: start;
+  gap: var(--s4);
+}
+
+.columns > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s4);
+}
+
+@media (max-width: 1020px) {
+  .columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .columns .side {
+    order: -1; /* код нужен чаще, чем список сделок */
+  }
+}

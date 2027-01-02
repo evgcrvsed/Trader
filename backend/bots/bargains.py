@@ -1,0 +1,154 @@
+import time
+from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
+from functools import partial
+from itertools import count
+from typing import Any
+
+from bots.base import BaseBot
+from core.steam_tools import SteamToolsError, get_card_averages
+from core.telegram import IMPORTANT
+from domain.bargains import STEAM, Precision
+from domain.pricing import format_rub
+from schemas.market_item import ItemKey
+from schemas.settings import BargainSettings
+from services.bargain import BargainService
+from services.market_item import MarketItemService
+from services.price import PriceService
+from steam.client import SteamClient
+from steam.market import EXPENSIVE_FIRST
+from steam.models import Currency
+from steam.readers import AccountReader, Reader, unwrap
+from steam.schemas import FoundItem, ItemPage, Offer, SearchPage
+from steam.store import SteamStore
+
+STORE_PAUSE = 3  # секунд между страницами магазина
+GAMES_AT_ONCE = 100  # карточки стольких игр маркет показывает одним списком, это около двадцати запросов
+CARDS_AT_ONCE = 30  # столько карточек на странице маркета
+SALES_LIFETIME = timedelta(days=3)
+RETRY_PAUSE = 30 * 60
+# Обычные карточки: без значков, фонов и блестящих карточек
+CARDS = {'item_class': ['item_class_2'], 'cardborder': ['cardborder_0']}
+
+
+class BargainBot(BaseBot):
+    """Ищет на распродаже Steam игры, карточки из которых стоят дороже самой игры. Покупает их владелец сам."""
+
+    name = 'Распродажа'
+
+    def __init__(
+        self, steam: SteamClient, reader: Reader, items: MarketItemService, bargains: BargainService, settings: BargainSettings,
+        pause: Callable[[float], None],
+    ) -> None:
+        super().__init__(steam)
+        self.reader = reader
+        self.items = items
+        self.bargains = bargains
+        self.settings = settings
+        self.pause = pause
+        self.lifetime = timedelta(hours=settings.every)
+        self.resume_at = 0.0
+        self.is_fresh = False  # список собрали при этом запуске, и об итогах ещё не писали
+
+    def has_work(self) -> bool:
+        return time.monotonic() >= self.resume_at and self._get_step() is not None
+
+    def process(self) -> None:
+        """Один шаг: список скидок, цены карточек или продажи карточек самых многообещающих игр."""
+        self.resume_at = time.monotonic() + RETRY_PAUSE  # если шаг сорвётся, пусть пока поработают другие
+        self._get_step()()
+        self.resume_at = 0.0
+        if self.is_fresh and self._get_step() is None:
+            self.is_fresh = False
+            self._announce()
+
+    def _get_step(self) -> Callable[[], None] | None:
+        now = datetime.now(UTC)
+        if self.bargains.is_list_old(now - self.lifetime):
+            return self._load_offers
+        if games := self.bargains.get_unknown_games(now - self.lifetime, GAMES_AT_ONCE * (self.reader.pages // 4 or 1)):
+            return partial(self._load_cards, games)
+        if cards := self.bargains.get_unchecked_cards(self.settings.min_profit, now - SALES_LIFETIME, CARDS_AT_ONCE * self.reader.pages):
+            return partial(self._check_cards, cards)
+        return None
+
+    def _load_offers(self) -> None:
+        self.show('Смотрю, какие игры у тебя уже есть')
+        self.bargains.save_owned(self.steam.store.get_owned_games())
+        offers: list[Offer] = []
+        size = SteamStore.PAGE_SIZE
+        start, total = 0, size
+        while start < total:
+            if start and isinstance(self.reader, AccountReader):
+                self.pause(STORE_PAUSE)
+            self.show('Читаю, на какие игры скидка', number=start, total=total if start else 0)
+            starts = range(start, min(total, start + size * self.reader.pages), size)
+            pages = [unwrap(page) for _, page in self.reader.read(lambda reader, start: reader.store.get_discounts(start), starts)]
+            offers += [offer for page in pages for offer in page.offers if 0 < offer.price <= self.settings.max_price]
+            start, total = starts[-1] + size, pages[0].total
+            # Список идёт от дешёвых к дорогим, но отдельные строки Steam ставит не на место
+            if all(offer.price > self.settings.max_price for page in pages for offer in page.offers):
+                break
+        self.bargains.save_offers(offers)
+        self._load_averages()
+        self.is_fresh = True
+        self.log.info('Игр и наборов со скидкой не дороже %s: %d', format_rub(self.settings.max_price), len(offers))
+
+    def _load_averages(self) -> None:
+        """По примерным ценам сразу видно, каких игр на маркете проверять не стоит. Не узнали их — проверим все."""
+        self.show('Беру примерные цены карточек на steam.tools')
+        try:
+            self.bargains.save_averages(get_card_averages(Currency.RUB.name))
+        except SteamToolsError:
+            self.log.info('steam.tools не ответил, узнаю цены карточек у самого маркета')
+
+    def _load_cards(self, games: list[str]) -> None:
+        """Цены лотов. Маркет показывает карточки ста игр одним списком, по тридцать на странице."""
+        groups = [games[start:start + GAMES_AT_ONCE] for start in range(0, len(games), GAMES_AT_ONCE)]
+        found: list[FoundItem] = []
+        rest: list[tuple[int, int]] = []  # какие страницы каких списков ещё не прочитали
+
+        def load(reader: Any, page: tuple[int, int]) -> SearchPage:
+            group, start = page
+            self.show('Узнаю цены карточек', number=len(found), total=len(found) + len(rest) * CARDS_AT_ONCE)
+            filters = CARDS | {'Game': [f'app_{app_id}' for app_id in groups[group]]}
+            return reader.market.search(STEAM, start, filters, EXPENSIVE_FIRST)
+
+        for (group, _), answer in self.reader.read(load, [(group, 0) for group in range(len(groups))]):
+            page = unwrap(answer)
+            found += page.items
+            rest += [(group, start) for start in range(CARDS_AT_ONCE, page.total, CARDS_AT_ONCE)]
+        for _, answer in self.reader.read(load, rest):
+            found += unwrap(answer).items
+        self.bargains.save_cards(games, found, Currency.RUB)
+        known, every = self.bargains.get_counts()
+        self.log.info('Понятно, окупятся ли карточками, по играм: %d из %d', known, every)
+
+    def _check_cards(self, names: list[str]) -> None:
+        """Просить за карточку могут сколько угодно, поэтому смотрим, почём её на самом деле покупают."""
+        number = count(1)
+
+        def load(reader: Any, name: str) -> ItemPage:
+            self.show('Смотрю, как покупают карточку', item=ItemKey(STEAM, name), number=next(number), total=len(names))
+            return reader.market.get_item(STEAM, name)
+
+        for name, answer in self.reader.read(load, names):
+            self.items.mark_checked(STEAM, name)
+            with self.patience.attempt(name):
+                page = unwrap(answer)
+                PriceService.save(STEAM, name, page.book)
+                self.items.save_history(STEAM, name, page.history, page.book)
+
+    def _announce(self) -> None:
+        good = [
+            bargain for bargain in self.bargains.get_bargains()
+            if bargain.precision is Precision.SALES and bargain.profit >= self.settings.min_profit
+        ]
+        if not good:
+            self.log.info('Распродажу просмотрел, игр, которые окупятся карточками, не нашёл')
+            return
+        best = good[0]
+        self.log.info(
+            'Карточками окупятся игр: %d. Лучшая: %s за %s, карточек примерно на %s',
+            len(good), best.offer.name, format_rub(best.offer.price), format_rub(best.income), extra=IMPORTANT,
+        )

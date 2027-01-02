@@ -1,0 +1,143 @@
+.chart {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--s2);
+  padding: var(--s2) 0 var(--s6); /* сверху место под верхнюю отметку, снизу под даты */
+}
+
+/* Подписи нулевой высоты, поэтому каждая встаёт ровно напротив своей линии */
+.scale {
+  display: flex;
+  flex-direction: column-reverse;
+  justify-content: space-between;
+  color: var(--faint);
+  font-size: 12px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.scale span {
+  height: 0;
+  line-height: 0;
+}
+
+.days {
+  display: flex;
+  height: 150px;
+  border-bottom: 1px solid var(--faint);
+  background: linear-gradient(var(--line) 1px, transparent 1px) 0 0 / 100% calc(100% / var(--marks));
+}
+
+.days li {
+  position: relative;
+  flex: 1;
+}
+
+/* Нажимается вся полоса дня, а не только столбик */
+.days button {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.bar {
+  width: min(24px, 68%);
+  height: calc(var(--share) * 100%);
+  min-height: 3px; /* маленькая сумма тоже видна */
+  border-radius: 4px 4px 0 0;
+  background: var(--faint);
+  transform-origin: bottom;
+  transition: background 0.15s;
+  animation: grow 0.5s ease-out;
+}
+
+@keyframes grow {
+  from {
+    transform: scaleY(0);
+  }
+}
+
+.chosen button {
+  background: var(--hover);
+}
+
+.chosen .bar {
+  background: var(--text);
+}
+
+.today .bar {
+  background: var(--accent);
+}
+
+.today.chosen .bar {
+  background: var(--accent-strong);
+}
+
+.days small {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  color: var(--faint);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.days .today small {
+  color: var(--text);
+  font-weight: 600;
+}
+
+/* Над графиком, а не над столбиком: так она не закрывает соседние дни */
+.tip {
+  position: absolute;
+  z-index: 5;
+  bottom: calc(100% + 4px);
+  left: 50%;
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 0 var(--s3);
+  padding: var(--s2) var(--s3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  background: var(--raised);
+  box-shadow: var(--pop);
+  color: var(--muted);
+  font-size: var(--small);
+  white-space: nowrap;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.tip strong {
+  grid-column: 1 / -1;
+  color: var(--text);
+}
+
+.tip b {
+  color: var(--text);
+  font-weight: 600;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* У краёв подсказка не вылезает за график */
+.days li:nth-child(-n + 4) .tip {
+  left: 0;
+  transform: none;
+}
+
+.days li:nth-last-child(-n + 4) .tip {
+  right: 0;
+  left: auto;
+  transform: none;
+}
+
+.empty {
+  color: var(--muted);
+}

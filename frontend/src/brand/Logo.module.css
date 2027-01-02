@@ -1,0 +1,121 @@
+.logo {
+  max-width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.ear {
+  fill: #f6f3f1;
+  filter: drop-shadow(0 0 9px rgb(255 255 255 / 0.42));
+}
+
+.shaded {
+  fill: #958d8c;
+}
+
+.specks {
+  fill: #453e3d;
+}
+
+.part,
+.letter,
+.stem {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.word {
+  fill: var(--accent);
+}
+
+/* Сборка: вырастает стебель, зёрна слетаются снизу вверх, сверху садится последнее, вспышка, и впечатывается надпись */
+.assembling .stem {
+  transform-origin: bottom;
+  animation: grow 0.45s cubic-bezier(0.2, 0.8, 0.3, 1) backwards;
+}
+
+@keyframes grow {
+  from {
+    transform: scaleY(0);
+  }
+}
+
+.assembling .part {
+  animation: fly 0.62s cubic-bezier(0.2, 0.9, 0.28, 1.14) calc(0.12s + var(--order) * 65ms) backwards;
+}
+
+@keyframes fly {
+  from {
+    transform: translate(var(--x), var(--y)) rotate(var(--turn)) scale(0.55);
+    opacity: 0;
+  }
+
+  40% {
+    opacity: 1;
+  }
+}
+
+.assembling .ear {
+  animation: flash 0.7s ease-out 1.02s backwards;
+}
+
+@keyframes flash {
+  from {
+    filter: drop-shadow(0 0 2px rgb(255 255 255 / 0.1));
+  }
+
+  30% {
+    filter: brightness(1.25) drop-shadow(0 0 34px rgb(255 255 255 / 0.95));
+  }
+}
+
+.assembling .specks {
+  animation: appear 0.5s ease-out 1.15s backwards;
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
+.sparks {
+  transform: translate(100px, 190px);
+  stroke: var(--accent-strong);
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+
+.sparks line {
+  opacity: 0;
+  animation: spark 0.6s ease-out 1.04s;
+}
+
+@keyframes spark {
+  from {
+    transform: rotate(var(--angle)) translateY(0);
+    opacity: 1;
+  }
+
+  to {
+    transform: rotate(var(--angle)) translateY(var(--far));
+    opacity: 0;
+  }
+}
+
+.assembling .letter {
+  animation: stamp 0.3s cubic-bezier(0.3, 1.5, 0.5, 1) calc(1.06s + var(--order) * 45ms) backwards;
+}
+
+@keyframes stamp {
+  from {
+    transform: scale(2.1);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sparks {
+    display: none;
+  }
+}

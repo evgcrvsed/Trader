@@ -1,0 +1,17 @@
+.about {
+  max-width: 820px;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+/* Значок дышит, пока Steam не ответил */
+.asking svg {
+  animation: breathe 0.9s ease-in-out infinite alternate;
+}
+
+@keyframes breathe {
+  to {
+    transform: scale(1.18);
+    color: var(--text);
+  }
+}

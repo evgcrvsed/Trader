@@ -1,0 +1,29 @@
+.sums {
+  display: grid;
+  gap: 6px;
+  padding: var(--s3) var(--s4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg);
+}
+
+.sums div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s4);
+}
+
+.sums dd {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
+/* главное в окне: столько окажется на балансе */
+.total {
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+  color: var(--text);
+  font-size: 16px;
+  font-weight: 650;
+}

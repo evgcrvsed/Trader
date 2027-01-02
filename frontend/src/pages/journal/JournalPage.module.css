@@ -1,0 +1,26 @@
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1) var(--s5);
+  color: var(--muted);
+}
+
+.legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.warning {
+  color: var(--warn);
+}
+
+.error {
+  color: var(--bad);
+}
+
+.end {
+  color: var(--muted);
+  font-size: var(--small);
+  text-align: center;
+}

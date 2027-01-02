@@ -1,0 +1,25 @@
+.skeleton {
+  display: grid;
+  gap: var(--s3);
+}
+
+.skeleton span {
+  height: 20px;
+  border-radius: 6px;
+  background: var(--raised);
+  animation: breathe 1.4s ease-in-out infinite alternate;
+}
+
+.skeleton span:nth-child(3n) {
+  width: 62%;
+}
+
+.skeleton span:nth-child(3n + 2) {
+  width: 84%;
+}
+
+@keyframes breathe {
+  to {
+    opacity: 0.45;
+  }
+}

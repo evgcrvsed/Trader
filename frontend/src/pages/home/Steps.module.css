@@ -1,0 +1,59 @@
+.steps {
+  display: grid;
+  gap: var(--s2);
+}
+
+.steps li {
+  display: grid;
+  grid-template-columns: 62px 34px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  min-height: 38px;
+  animation: drop 0.35s ease-out;
+}
+
+.steps li:first-child {
+  color: var(--text);
+}
+
+@keyframes drop {
+  from {
+    transform: translateY(-10px);
+    opacity: 0;
+  }
+}
+
+.steps time {
+  color: var(--faint);
+  font-size: var(--small);
+  font-variant-numeric: tabular-nums;
+}
+
+.icon {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: var(--radius-s);
+  background: var(--raised);
+  color: var(--muted);
+}
+
+.text {
+  min-width: 0;
+  font-size: 14px;
+  line-height: 1.35;
+}
+
+.text small {
+  display: block;
+  color: var(--muted);
+  font-size: var(--small);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.empty {
+  color: var(--muted);
+}

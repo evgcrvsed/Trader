@@ -1,0 +1,125 @@
+.entry {
+  display: grid;
+  grid-template-columns: 62px 168px minmax(0, 1fr);
+  gap: 2px var(--s3);
+  padding: 9px var(--s4);
+  /* то, что за экраном, браузер не рисует: записей бывают сотни */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 42px;
+}
+
+.entry + .entry {
+  border-top: 1px solid var(--line);
+}
+
+.entry time {
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 23px;
+  font-variant-numeric: tabular-nums;
+}
+
+.part {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  height: 23px;
+  color: var(--muted);
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+.text {
+  display: flex;
+  gap: var(--s2);
+  min-width: 0;
+}
+
+.text > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.text p {
+  overflow-wrap: anywhere;
+}
+
+.mark {
+  margin-top: 2px;
+}
+
+.warning {
+  background: var(--warn-soft);
+}
+
+.warning .mark {
+  color: var(--warn);
+}
+
+.error {
+  background: var(--bad-soft);
+}
+
+.error .mark {
+  color: var(--bad);
+}
+
+.text summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.text summary:hover {
+  color: var(--text);
+}
+
+.text summary svg {
+  transition: transform 0.15s;
+}
+
+.text details[open] summary svg {
+  transform: rotate(90deg);
+}
+
+.text pre {
+  max-height: 340px;
+  margin: var(--s2) 0 var(--s1);
+  padding: var(--s3);
+  border-radius: var(--radius-s);
+  background: var(--bg);
+  font: 12.5px/1.55 var(--mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  overflow-y: auto;
+}
+
+/* На телефоне сверху часть бота и время, текст под ними во всю ширину */
+@media (max-width: 760px) {
+  .entry {
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding: 9px var(--s3);
+    contain-intrinsic-size: auto 72px;
+  }
+
+  .entry time {
+    grid-area: 1 / 2;
+    font-size: var(--small);
+  }
+
+  .part {
+    font-size: var(--small);
+  }
+
+  .text {
+    grid-column: 1 / -1;
+  }
+
+  .text summary {
+    min-height: 36px;
+  }
+}

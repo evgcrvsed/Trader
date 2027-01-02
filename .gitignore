@@ -1,7 +1,7 @@
 *.log
 /.venv
 /.idea
-/__pycache__
+__pycache__
 *.py[cod]
 *$py.class
 *.pyc
@@ -12,7 +12,11 @@
 *.json
 .env
 /ASF
-/app/data/*
-!/app/data/.gitkeep
+/backend/data/*
+!/backend/data/.gitkeep
+/backend/static
+
+/frontend/node_modules
+!/frontend/*.json
 
 /backups

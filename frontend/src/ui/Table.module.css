@@ -1,0 +1,215 @@
+.frame {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+  transition: opacity 0.15s;
+}
+
+.stale {
+  opacity: 0.55;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.table th {
+  padding: 10px var(--s3);
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  font-size: var(--small);
+  font-weight: 500;
+  text-align: left;
+}
+
+.table th span {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.table td {
+  padding: 10px var(--s3);
+  vertical-align: middle;
+}
+
+.table :is(th, td):first-child {
+  padding-left: var(--s4);
+}
+
+.table :is(th, td):last-child {
+  padding-right: var(--s4);
+}
+
+.table tbody + tbody tr:first-child td {
+  border-top: 1px solid var(--line);
+}
+
+.table .number {
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.table .action {
+  width: 1%;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.clickable {
+  cursor: pointer;
+}
+
+.clickable:hover,
+.open .clickable {
+  background: rgb(255 255 255 / 0.025);
+}
+
+.toggle {
+  width: 1%;
+}
+
+.toggle button {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--faint);
+  transition: transform 0.2s;
+}
+
+.toggle button:hover {
+  color: var(--text);
+}
+
+.open .toggle button {
+  transform: rotate(180deg);
+  color: var(--text);
+}
+
+.details td {
+  padding: 0 var(--s4) var(--s4);
+  background: rgb(255 255 255 / 0.025);
+}
+
+.small {
+  display: block;
+  color: var(--muted);
+  font-size: var(--small);
+  line-height: 1.4;
+}
+
+.good {
+  color: var(--good);
+}
+
+.bad {
+  color: var(--bad);
+}
+
+.warn {
+  color: var(--warn);
+}
+
+/* На телефоне каждая строка — карточка: сверху предмет, под ним цифры с подписями */
+@media (max-width: 760px) {
+  .frame {
+    border: 0;
+    background: none;
+  }
+
+  .table,
+  .table tbody,
+  .details,
+  .details td {
+    display: block;
+  }
+
+  .table thead {
+    display: none;
+  }
+
+  .table tbody {
+    margin-bottom: var(--s2);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--panel);
+  }
+
+  .table tbody + tbody tr:first-child td {
+    border-top: 0;
+  }
+
+  .table tbody > tr:first-child {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(92px, 1fr));
+    gap: var(--s3);
+    padding: var(--s3);
+  }
+
+  .table td,
+  .table :is(th, td):first-child,
+  .table :is(th, td):last-child {
+    padding: 0;
+  }
+
+  .table td:first-child {
+    grid-column: 1 / -1;
+    padding-right: 32px;
+  }
+
+  .table td[data-title]:not(:first-child)::before {
+    content: attr(data-title);
+    display: block;
+    margin-bottom: 1px;
+    color: var(--muted);
+    font-size: 12px;
+    white-space: normal;
+  }
+
+  .table .number {
+    text-align: left;
+  }
+
+  .table .wide {
+    display: none;
+  }
+
+  /* колонки тут узкие, поэтому вторая строка переносится */
+  .small {
+    white-space: normal;
+  }
+
+  .table .action {
+    grid-column: 1 / -1;
+    width: auto;
+    text-align: left;
+  }
+
+  .table .long {
+    grid-column: 1 / -1;
+    order: 1;
+  }
+
+  .table tbody > tr:first-child {
+    position: relative;
+  }
+
+  .toggle {
+    position: absolute;
+    top: 14px;
+    right: 8px;
+    width: auto;
+  }
+
+  .table .details td {
+    padding: 0 var(--s3) var(--s3);
+    border-radius: 0 0 var(--radius) var(--radius);
+  }
+}

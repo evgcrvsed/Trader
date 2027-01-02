@@ -1,0 +1,75 @@
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s3) var(--s4);
+}
+
+.head > :first-child {
+  flex: none;
+  width: 72px;
+  height: 72px;
+  border-radius: var(--radius);
+}
+
+.letter {
+  display: grid;
+  place-items: center;
+  background: var(--raised);
+  font-size: 30px;
+  text-transform: uppercase;
+}
+
+.who {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.who h2 {
+  font-size: 20px;
+}
+
+.who p {
+  margin-bottom: 6px;
+  color: var(--muted);
+}
+
+.who small {
+  margin-left: var(--s2);
+  color: var(--muted);
+  font-size: var(--small);
+}
+
+.facts {
+  display: grid;
+  gap: var(--s2);
+}
+
+.facts li {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.facts svg {
+  margin-top: 2px;
+  color: var(--faint);
+}
+
+.true svg {
+  color: var(--good);
+}
+
+.edit {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s5);
+  padding-top: var(--s5);
+  border-top: 1px solid var(--line);
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}

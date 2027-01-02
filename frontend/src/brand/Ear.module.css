@@ -1,0 +1,32 @@
+.ear {
+  fill: var(--text);
+  overflow: visible;
+}
+
+/* Навели мышку на логотип — зёрна разлетаются и снова собираются */
+:is(a, button):hover > .ear g {
+  animation: rejoin 0.55s cubic-bezier(0.2, 0.9, 0.3, 1.2) calc(var(--order) * 25ms) backwards;
+}
+
+@keyframes rejoin {
+  from {
+    transform: translate(var(--x), var(--y));
+    opacity: 0.2;
+  }
+}
+
+.loading g {
+  animation: glow 1.3s ease-in-out calc(var(--order) * 90ms) infinite;
+}
+
+@keyframes glow {
+  0%,
+  60%,
+  100% {
+    opacity: 0.22;
+  }
+
+  25% {
+    opacity: 1;
+  }
+}

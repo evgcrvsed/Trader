@@ -1,0 +1,27 @@
+.empty {
+  display: grid;
+  justify-items: center;
+  gap: var(--s2);
+  padding: 48px var(--s4);
+  text-align: center;
+}
+
+.icon {
+  display: grid;
+  place-items: center;
+  width: 60px;
+  height: 60px;
+  margin-bottom: var(--s1);
+  border-radius: 50%;
+  background: var(--raised);
+  color: var(--muted);
+}
+
+.empty p {
+  max-width: 420px;
+  color: var(--muted);
+}
+
+.empty > :is(a, button) {
+  margin-top: var(--s2);
+}

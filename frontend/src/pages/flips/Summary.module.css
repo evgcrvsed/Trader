@@ -1,0 +1,19 @@
+.summary {
+  margin-left: auto;
+  padding-right: 24px; /* место для знака вопроса */
+  color: var(--muted);
+  font-size: 14px;
+}
+
+/* В строке знак места не занимает, поэтому не уезжает на следующую один */
+.help {
+  display: inline-flex;
+  margin-right: -24px;
+  vertical-align: middle;
+}
+
+@media (max-width: 760px) {
+  .summary {
+    flex-basis: 100%;
+  }
+}
