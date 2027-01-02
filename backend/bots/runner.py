@@ -88,7 +88,10 @@ def trade(
 
     prices = PriceService(steam, timedelta(minutes=settings.price_lifetime))
     guests_stopper = Stopper()
-    guests = GuestPool(ProxyService().get_working, wallet.currency, guests_stopper, note_guest)
+    proxies = ProxyService()
+    guests = GuestPool(
+        proxies.get_working, proxies.save_refusal, wallet.currency, guests_stopper, note_guest, settings.proxy_requests_per_minute,
+    )
 
     def make_researchers(reader: Reader) -> list[BaseBot]:
         """Те, кто только читает маркет: им всё равно, кто это делает, аккаунт или гости через прокси. Сначала самые важные."""
@@ -128,8 +131,8 @@ def trade(
         SettingsService().save_trade(saved)
 
     def get_busy() -> list[BaseBot]:
-        """У кого есть дело. Читать маркет, пока живы прокси, аккаунту незачем."""
-        return [bot for bot in (*couriers, *helpers) if not (bot in researchers and guests.is_ready) and bot.has_work()]
+        """У кого есть дело. Читать маркет, пока есть прокси, аккаунту незачем, даже если они сейчас отдыхают."""
+        return [bot for bot in (*couriers, *helpers) if not (bot in researchers and guests.has_proxies) and bot.has_work()]
 
     guests.refresh()
     threading.Thread(target=research, args=(make_researchers(guests), guests, guests_stopper), name='guests', daemon=True).start()
@@ -172,7 +175,7 @@ def research(bots: list[BaseBot], guests: GuestPool, stopper: Stopper) -> None:
     while not stopper.is_stopped:
         try:
             guests.refresh()
-            busy = [bot for bot in bots if bot.has_work()] if guests.is_ready else []
+            busy = [bot for bot in bots if guests.is_ready(bot.desk) and bot.has_work()]
             live.aside.queue = [bot.name for bot in busy[1:]]
             if not (busy and run(busy[0])):
                 live.aside.stop()

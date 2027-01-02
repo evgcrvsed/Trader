@@ -18,8 +18,6 @@ const useTexts = defineTexts(
     full: 'Новых заявок бот пока не ставит',
     fullText: (sum: string, limit: string) => `В непроданном уже ${sum}, а предел ${limit}. Продолжит, когда что-нибудь продаст`,
     limit: 'Изменить предел',
-    notSold: (games: string) => `Купленное в ${games} само не продаётся`,
-    notSoldText: 'Этих игр нет в настройках продажи, поэтому предметы останутся лежать в инвентаре',
     nothingSold: 'Купленное само не продаётся',
     nothingSoldText: 'Продажа выключена, поэтому предметы останутся лежать в инвентаре',
   },
@@ -32,8 +30,6 @@ const useTexts = defineTexts(
     full: 'The bot places no new orders for now',
     fullText: (sum: string, limit: string) => `${sum} is already in unsold goods, and the limit is ${limit}. It will continue when something is sold`,
     limit: 'Change the limit',
-    notSold: (games: string) => `Purchases in ${games} are not sold automatically`,
-    notSoldText: 'These games are not in the selling settings, so the items will stay in the inventory',
     nothingSold: 'Purchases are not sold automatically',
     nothingSoldText: 'Selling is off, so the items will stay in the inventory',
   },
@@ -82,13 +78,9 @@ export function Warnings({ orders }: { orders: Orders }) {
           {t.fullText(format.bigMoney(orders.unsold), format.bigMoney(limit))}
         </Note>
       )}
-      {(isOn || orders.unsold > 0) && orders.not_sold.length > 0 && (
-        <Note
-          tone="warn"
-          title={settings.switches.selling ? t.notSold(orders.not_sold.join(', ')) : t.nothingSold}
-          action={<SellButton games={settings.buying.games.filter((game) => !settings.selling.games.includes(game))} />}
-        >
-          {settings.switches.selling ? t.notSoldText : t.nothingSoldText}
+      {(isOn || orders.unsold > 0) && !orders.is_sold && (
+        <Note tone="warn" title={t.nothingSold} action={<SellButton />}>
+          {t.nothingSoldText}
         </Note>
       )}
     </>

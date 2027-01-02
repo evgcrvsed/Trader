@@ -38,6 +38,7 @@ def get_proxies():
             {
                 'id': proxy.id, 'label': proxy.label, 'is_working': proxy.is_working, 'latency': proxy.latency,
                 'error': proxy.error and tr(proxy.error), 'checked_at': proxy.checked_at, 'owners': owners.get(proxy.id, []),
+                'is_refused': proxy.refused_until is not None,
             }
             for proxy in proxies
         ],

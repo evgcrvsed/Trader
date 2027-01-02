@@ -3,7 +3,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Query
 from pydantic import BaseModel
 
-from api.common import PAGE_SIZE, get_game_title, get_page
+from api.common import PAGE_SIZE, get_page
 from api.flips import SORTS, FlipView, find
 from domain.orders import fit
 from schemas.account import AccountRead
@@ -34,7 +34,7 @@ class OrdersView(BaseModel):
     sold: int = 0
     profit: int = 0
     unsold: int = 0
-    not_sold: list[str] = []  # игры, купленное в которых продавец не продаёт
+    is_sold: bool  # продаёт ли купленное продавец
 
 
 def pick_buyer() -> AccountRead | None:
@@ -49,11 +49,9 @@ def get_orders(
 ) -> OrdersView:
     trade = SettingsService().get_trade()
     settings = trade.buyer
-    sold = trade.seller.games if trade.seller.is_on else []
-    not_sold = [get_game_title(app_id) for app_id in settings.games if app_id not in sold]
     account = pick_buyer()
     if account is None:
-        return OrdersView(is_on=settings.is_on, not_sold=not_sold)
+        return OrdersView(is_on=settings.is_on, is_sold=trade.seller.is_on)
 
     service = OrderService(account.id)
     suitable = service.get_plan(settings, account.balance)
@@ -75,5 +73,5 @@ def get_orders(
         is_on=settings.is_on, standing=len(standing), standing_total=sum(order.price for order in standing.values()),
         waiting=len(waiting), extra=len(suitable) - len(plan), allowed=allowed,
         bought=len(bought), sold=sum(trade.sale is not None for trade in bought), profit=sum(trade.profit or 0 for trade in bought),
-        unsold=service.get_unsold_money(), not_sold=not_sold,
+        unsold=service.get_unsold_money(), is_sold=trade.seller.is_on,
     )

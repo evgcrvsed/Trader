@@ -4,7 +4,7 @@ from typing import Annotated
 from fastapi import APIRouter, Query
 from pydantic import BaseModel
 
-from api.common import PAGE_SIZE, ItemView, get_game_title, get_page
+from api.common import GAME_TITLES, PAGE_SIZE, ItemView, get_game_title, get_page
 from api.flips import SORTS, FlipView, find
 from bots.parser import get_note
 from domain.couriers import HAMMER, CourierDeal
@@ -13,7 +13,7 @@ from domain.flips import MIN_MARGIN, estimate
 from domain.links import make_url
 from domain.pricing import get_junk_price
 from domain.sales import YEAR
-from schemas.market_item import MarketGameRead
+from schemas.market_item import MarketGameRead, ParsedGameRead
 from services.courier import APP_ID, CourierService
 from services.market_item import MarketItemService
 from services.settings import SettingsService
@@ -35,6 +35,7 @@ class GameView(BaseModel):
     parsed_at: datetime | None
     is_queued: bool
     is_current: bool  # с ней парсер работает сейчас или возьмётся за неё первой
+    is_archived: bool  # собрана, но ничего стоящего в ней нет
 
 
 class GemView(BaseModel):
@@ -69,15 +70,17 @@ def get_games() -> list[GameView]:
     service = MarketItemService()
     saved = {game.app_id: game for game in service.get_games()}
     settings = SettingsService().get_trade().parser
-    queue, current, good = settings.games, service.get_next_game(settings.games, settings.portion), service.count_good()
+    queue = service.get_games_to_scan(settings)
+    current, good = service.get_next_game(queue, settings.portion), service.count_good()
+    titles = {game.app_id: game.title for game in (*service.get_market_games(), *saved.values()) if game.title} | GAME_TITLES
     return [
         GameView(
-            app_id=app_id, title=get_game_title(app_id), note=get_note(app_id), done=game.next_start, total=game.total,
+            app_id=app_id, title=titles.get(app_id) or get_game_title(app_id), note=get_note(app_id), done=game.next_start, total=game.total,
             good=good.get(app_id, 0), parsed_at=game.parsed_at, is_queued=app_id in queue,
-            is_current=current is not None and app_id == current.app_id,
+            is_current=current is not None and app_id == current.app_id, is_archived=game.parsed_at is not None and not good.get(app_id),
         )
         for app_id in dict.fromkeys([*queue, *saved])
-        if (game := saved.get(app_id) or service.get_game(app_id))
+        if (game := saved.get(app_id) or ParsedGameRead(app_id=app_id))
     ]
 
 

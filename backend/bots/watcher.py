@@ -14,7 +14,7 @@ from services.market_item import MarketItemService
 from services.order import GRACE, OrderService
 from services.settings import SettingsService
 from steam.client import SteamClient
-from steam.readers import Reader
+from steam.readers import Desk, Errand, Reader
 from steam.schemas import OrderBook
 
 EVERY = timedelta(hours=1)
@@ -35,6 +35,7 @@ class WatcherBot(BaseBot):
     """
 
     name = BuyerBot.name  # для владельца это часть закупки
+    desk = Desk.BOOKS  # без чего ему не работать
 
     def __init__(
         self, steam: SteamClient, reader: Reader, items: MarketItemService, orders: OrderService, settings: SettingsService,
@@ -67,13 +68,15 @@ class WatcherBot(BaseBot):
         items, wallet, min_profit = self._get_items(orders), self.items.get_wallet(), self.settings.get_trade().buyer.min_profit
         number = count(1)
 
-        def load(reader: Any, order: OrderRead) -> OrderBook | None:
+        def load(reader: Any, order: OrderRead) -> OrderBook | Errand | None:
             self.show('Смотрю, не изменились ли цены у заявок', item=order.key, number=next(number), total=len(orders))
             book = reader.market.get_order_book(*order.key)
-            return reader.market.make_lot_exact(*order.key, book) if book and not is_precise(book, order.price) else book
+            if book is None or is_precise(book, order.price):
+                return book
+            return Errand(Desk.PRICES, lambda reader, order: reader.market.make_lot_exact(*order.key, book), fallback=book)
 
         changed = 0
-        for order, book in self.reader.read(load, orders):
+        for order, book in self.reader.read(load, orders, Desk.BOOKS):
             self.asked[order.key] = datetime.now(UTC)
             item = items.get(order.key)
             if not isinstance(book, OrderBook) or item is None:
@@ -89,7 +92,7 @@ class WatcherBot(BaseBot):
         """Где первое место стоило слишком дорого, чужую заявку могли уже исполнить или снять."""
         wallet, settings = self.items.get_wallet(), self.settings.get_trade().buyer
         standing = {order.key for order in self.orders.get_standing()}
-        items = [item for app_id in settings.games for item in self.items.get_priced(app_id) if item.key not in standing]
+        items = [item for item in self.items.get_candidates(None if settings.everywhere else settings.games) if item.key not in standing]
         reserve = [item for item in items if not (flip := estimate(item, wallet)).is_first and flip.cost <= settings.max_price]
         # Место дешевле не станет, если вещь не окупается и при самой низкой заявке
         reserve = [item for item in reserve if is_good(estimate(item.model_copy(update={'buy_order': 0}), wallet))]
@@ -99,7 +102,7 @@ class WatcherBot(BaseBot):
             self.show('Смотрю, не освободилось ли первое место', item=item.key, number=next(number), total=len(reserve))
             return reader.market.get_order_book(*item.key)
 
-        for item, book in self.reader.read(load, reserve):
+        for item, book in self.reader.read(load, reserve, Desk.BOOKS):
             if not isinstance(book, OrderBook):
                 continue
             best = book.buy_order + book.order_error // 2  # пересчитанная заявка всегда чуть ниже настоящей

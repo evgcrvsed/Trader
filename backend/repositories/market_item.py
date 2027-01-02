@@ -1,14 +1,14 @@
 from collections.abc import Collection
 from datetime import datetime
 
-from sqlalchemy import and_, func, select, tuple_, update
+from sqlalchemy import and_, func, or_, select, tuple_, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from models import MarketItem, ParsedGame, Price
 from repositories.base import BaseRepository
 from schemas.market_item import ItemKey
-
+from steam.models import GameOptions
 
 SAME_ITEM = and_(Price.app_id == MarketItem.app_id, Price.name == MarketItem.name)
 
@@ -37,10 +37,6 @@ class MarketItemRepository(BaseRepository[MarketItem]):
         query = select(MarketItem.app_id, MarketItem.name, MarketItem.title, MarketItem.icon).where(key.in_(keys))
         return {ItemKey(app_id, name): (title, icon) for app_id, name, title, icon in self.session.execute(query)}
 
-    def count_profitable(self, app_id: str) -> int:
-        query = select(func.count()).select_from(MarketItem).where(MarketItem.app_id == app_id, MarketItem.trades_profit > 0)
-        return self.session.scalar(query)
-
     def get_with_sales(self, app_id: str, since: datetime) -> set[str]:
         query = select(MarketItem.name).where(MarketItem.app_id == app_id, MarketItem.sold_checked_at >= since)
         return set(self.session.scalars(query).all())
@@ -62,6 +58,15 @@ class MarketItemRepository(BaseRepository[MarketItem]):
             query = query.where(MarketItem.trades_profit > 0)
         if min_sold:
             query = query.where(MarketItem.sold >= min_sold)
+        return [tuple(row) for row in self.session.execute(query)]
+
+    def get_candidates(self, app_ids: Collection[str] | None, min_year: int, min_sold: int) -> list[tuple[MarketItem, Price]]:
+        """Что могла бы взять закупка. В TF2 купленное сразу продают, поэтому там довольно и редких продаж."""
+        is_tf2 = and_(MarketItem.app_id == GameOptions.TF2.app_id, MarketItem.sold > 0)
+        is_proven = and_(MarketItem.trades_profit > 0, MarketItem.sold >= min_sold)
+        query = select(MarketItem, Price).join(Price, SAME_ITEM).where(MarketItem.sold_year >= min_year, or_(is_tf2, is_proven))
+        if app_ids is not None:
+            query = query.where(MarketItem.app_id.in_(app_ids))
         return [tuple(row) for row in self.session.execute(query)]
 
     def count_priced(self, app_id: str | None) -> int:

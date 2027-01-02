@@ -38,7 +38,7 @@ const useTexts = defineTexts(
     rest: (time: string) => `Отдыхает до ${time}`,
     of: (number: string, total: string) => `${number} из ${total}`,
     speed: (made: number, most: number) => `${made} из ${most} в минуту`,
-    proxySpeed: (made: string, alive: number) => `${made} в минуту, прокси: ${alive}`,
+    proxySpeed: (made: string, alive: number) => `${made} в секунду, прокси: ${alive}`,
     names: { market: 'Маркет Steam', proxies: 'Маркет через прокси', store: 'Магазин Steam', inventory: 'Инвентарь', guard: 'Steam Guard', account: 'Вход и профиль', games: 'Игры', telegram: 'Telegram' } as Record<Place, string>,
     hints: {
       market: 'Цены, лоты и заявки',
@@ -60,7 +60,7 @@ const useTexts = defineTexts(
     rest: (time: string) => `Resting until ${time}`,
     of: (number: string, total: string) => `${number} of ${total}`,
     speed: (made: number, most: number) => `${made} of ${most} a minute`,
-    proxySpeed: (made: string, alive: number) => `${made} a minute, ${alive} proxies`,
+    proxySpeed: (made: string, alive: number) => `${made} a second, ${alive} proxies`,
     names: { market: 'Steam market', proxies: 'Market via proxies', store: 'Steam store', inventory: 'Inventory', guard: 'Steam Guard', account: 'Sign-in and profile', games: 'Games', telegram: 'Telegram' } as Record<Place, string>,
     hints: {
       market: 'Prices, listings and orders',
@@ -194,7 +194,7 @@ export function Scheme() {
   const isFresh = (place: Place) => (place === 'games' ? isPlaying : live?.requests.some((request) => request.target === place && now - new Date(request.at).getTime() < 4000))
   const getHint = (place: Place) => {
     if (place === 'market' && live?.is_on) return t.speed(live.speeds.market ?? 0, live.max_speed)
-    if (place === 'proxies' && live?.speeds.proxies) return t.proxySpeed(format.number(live.speeds.proxies), live.proxies)
+    if (place === 'proxies' && live?.speeds.proxies) return t.proxySpeed(format.number(live.speeds.proxies / 60), live.proxies)
     return place === 'games' && games.length ? games.map((game) => game.name).join(', ') : t.hints[place]
   }
   const games = cards?.games.filter((game) => game.state === 'playing') ?? []

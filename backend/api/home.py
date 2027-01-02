@@ -75,7 +75,8 @@ def get_home(farm: Farm):
 
 def get_current_game(settings: ParserSettings) -> dict | None:
     """Какую игру парсер собирает сейчас. None — собраны все."""
-    game = MarketItemService().get_next_game(settings.games, settings.portion)
+    service = MarketItemService()
+    game = service.get_next_game(service.get_games_to_scan(settings), settings.portion)
     return {'title': get_game_title(game.app_id), 'done': game.next_start, 'total': game.total} if game else None
 
 

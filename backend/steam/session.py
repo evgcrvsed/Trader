@@ -14,6 +14,7 @@ from steam.limiter import RateLimiter
 from steam.models import SteamUrl
 
 DEFAULT_PER_MINUTE = 12  # по запросу раз в 5 секунд, чаще Steam начинает блокировать
+QUICK_PER_MINUTE = 120  # ставить и снимать заявки владельцу Steam разрешал и раз в полсекунды
 # Программам с общим именем python-requests Steam на маркете отвечает 429 с первого запроса, поэтому представляемся своим
 USER_AGENT = 'market-client/1.0'
 
@@ -64,10 +65,15 @@ class HttpSession(requests.Session):
         self.headers['User-Agent'] = USER_AGENT
         self.mount('https://', ProxyAdapter())
         self.limiter = limiter or RateLimiter(DEFAULT_PER_MINUTE)
+        self.quick_limiter = RateLimiter(QUICK_PER_MINUTE, self.limiter.pause, address=f'{self.limiter.address} quick')
 
-    def request(self, method: str, url: str, *args, **kwargs) -> requests.Response:
+    def request(self, method: str, url: str, *args, is_quick: bool = False, **kwargs) -> requests.Response:
+        """is_quick — такие запросы Steam разрешает слать чаще остальных."""
         kwargs.setdefault('timeout', self.TIMEOUT)
-        if url.startswith(self.MARKET_URL):
+        if is_quick:
+            self.limiter.sit_out()
+            self.quick_limiter.wait()
+        elif url.startswith(self.MARKET_URL):
             self.limiter.wait()
         response = super().request(method, url, *args, **kwargs)
         if response.status_code == HTTPStatus.TOO_MANY_REQUESTS:

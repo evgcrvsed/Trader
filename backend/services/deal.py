@@ -1,5 +1,7 @@
 from collections.abc import Collection
+from dataclasses import replace
 from datetime import datetime
+from typing import ClassVar
 
 from db.session import get_db
 from domain.deals import Trade, match
@@ -10,6 +12,8 @@ from steam.schemas import Deal
 
 class DealService:
     """История покупок и продаж."""
+
+    _trades: ClassVar[dict[frozenset[str] | None, tuple[int, list[Trade]]]] = {}  # сводить всю историю небыстро, а меняется она редко
 
     def has_any(self, account_id: int) -> bool:
         with get_db() as session:
@@ -31,6 +35,7 @@ class DealService:
                 'made_at': deal.made_at,
                 'money': deal.money,
                 'app_id': deal.app_id,
+                'context_id': deal.context_id,
                 'name': deal.name,
                 **deal.look.model_dump(exclude={'details'}),
             }
@@ -42,9 +47,19 @@ class DealService:
 
     def get_trades(self, app_ids: Collection[str] | None = None) -> list[Trade]:
         """Сделки целиком, сначала свежие. Без app_ids — по всем играм."""
+        games = None if app_ids is None else frozenset(app_ids)
         with get_db() as session:
-            events = DealRepository(session).get_events(app_ids)
-        return sorted(match(events), key=lambda trade: trade.last.made_at, reverse=True)
+            repo = DealRepository(session)
+            last_id, known = repo.get_last_id(), self._trades.get(games)
+            if known is None or known[0] != last_id:
+                trades = sorted(match(repo.get_events(app_ids)), key=lambda trade: trade.last.made_at, reverse=True)
+                known = self._trades[games] = last_id, trades
+        return [replace(trade) for trade in known[1]]  # каждому свои: лоты к сделкам приписывает тот, кто их показывает
+
+    def get_contexts(self, app_ids: Collection[str]) -> dict[str, str]:
+        """В каком инвентаре лежит купленное: номер игры -> номер инвентаря."""
+        with get_db() as session:
+            return DealRepository(session).get_contexts(app_ids)
 
     def get_card_sales(self, account_id: int, game_ids: Collection[str]) -> list[tuple[str, datetime, int]]:
         """Продажи карточек этих игр: игра, когда и сколько получили."""

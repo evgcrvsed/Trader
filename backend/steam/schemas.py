@@ -176,6 +176,7 @@ class Deal(SteamSchema):
     event: int = Field(validation_alias='event_type')
     app_id: str = Field(validation_alias=AliasPath('description', 'appid'))
     name: str = Field(validation_alias=AliasPath('description', 'market_hash_name'))
+    context_id: str = Field('', validation_alias=AliasPath('listing', 'asset', 'contextid'))
     look: ItemLook = Field(validation_alias='description')
     received: int = Field(0, validation_alias=AliasPath('purchase', 'received_amount'))
     paid: int = Field(0, validation_alias=AliasPath('purchase', 'paid_amount'))
@@ -393,7 +394,7 @@ class Variant(SteamSchema):
 
     name: str
     look: ItemLook
-    history: PriceHistory
+    history: PriceHistory | None = None  # None — не узнавали: судя по стакану, на предмете не заработать
     book: OrderBook | None = None
 
 

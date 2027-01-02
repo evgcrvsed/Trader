@@ -7,7 +7,7 @@ from domain.pricing import get_seller_price
 from domain.sales import get_fair_price
 from schemas.market_item import MarketItemRead
 from steam.models import GameOptions
-from steam.schemas import WalletInfo
+from steam.schemas import OrderBook, WalletInfo
 
 MIN_MARGIN = 30  # %, при меньшем наваре любая просадка цены съедает весь заработок
 GOOD_MARGIN = 50  # %, ради большего заявку не опускаем: так дёшево почти не отдают, и за год выходит меньше
@@ -49,6 +49,11 @@ def estimate(item: MarketItemRead, wallet: WalletInfo) -> Flip:
         sale_price = min(sale_price, fair_price)
     cost = get_order_price(item.app_id, item.buy_order, sale_price, wallet)
     return Flip(item, cost, sale_price, get_seller_price(sale_price, wallet))
+
+
+def is_gap_wide(book: OrderBook, wallet: WalletInfo) -> bool:
+    """Окупится ли перепродажа, если купить первым в очереди, а продать по самому дешёвому лоту. Если и так нет, продажи можно не узнавать."""
+    return max(book.buy_order + 1, wallet.lowest_price) <= get_highest_order(book.sell_order + book.lot_error, wallet)
 
 
 def get_order_price(app_id: str, best_order: int, sale_price: int, wallet: WalletInfo) -> int:

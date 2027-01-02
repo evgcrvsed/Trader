@@ -5,15 +5,22 @@ from db.session import get_db
 from domain.demand import BUSY_SALES, WARM_SALES
 from domain.flips import get_highest_order, get_order_price
 from domain.links import get_title
+from domain.orders import MIN_YEAR_SALES
 from domain.replay import Replay, replay
 from domain.sales import YEAR, get_fair_price, summarize
+from models import MarketItem, Price
 from repositories.market_game import MarketGameRepository
 from repositories.market_item import MarketItemRepository, ParsedGameRepository
 from repositories.price import PriceRepository
 from schemas.market_item import ItemKey, MarketGameRead, MarketItemRead, ParsedGameRead
+from schemas.settings import ParserSettings
 from services.price import CHEAPEST_ITEM
 from steam.models import Currency, GameOptions
 from steam.schemas import NO_SELLERS, FoundItem, OrderBook, PriceHistory, Variant, WalletInfo
+
+
+RESCAN_EVERY = timedelta(days=1)  # цены на маркете меняются, поэтому собранное обновляем
+ARCHIVE_EVERY = timedelta(days=30)  # а игры, где ничего стоящего не нашлось, лежат в архиве и ждут дольше
 
 
 class MarketItemService:
@@ -46,18 +53,33 @@ class MarketItemService:
         with get_db() as session:
             MarketGameRepository(session).replace_all([game.model_dump() | {'seen_at': now} for game in games if game.items != 0])
 
+    def get_games_to_scan(self, settings: ParserSettings) -> list[str]:
+        """Какие игры собирает парсер."""
+        if not settings.everywhere:
+            return settings.games
+        return list(dict.fromkeys([*settings.games, *(game.app_id for game in self.get_market_games())]))
+
     def get_next_game(self, app_ids: Iterable[str], portion: int, stuck: str = '') -> ParsedGameRead | None:
-        """Какую игру собирать дальше: сначала каждую понемногу, потом ту, где выгодное попадается чаще.
+        """Какую игру собирать дальше: сначала каждую понемногу, потом ту, где выгодное попадается чаще, потом те, что пора обновить.
 
         stuck — игра, на которой споткнулись: она пропускает остальных вперёд.
         """
-        def get_place(game: ParsedGameRead) -> tuple[bool, bool, float]:
-            is_tried = game.next_start >= portion
-            success = self.count_profitable(game.app_id) / game.next_start if is_tried else 0
-            return game.app_id == stuck, is_tried, -success
+        saved, good, now = {game.app_id: game for game in self.get_games()}, self.count_good(), datetime.now(UTC)
 
-        games = [self.get_game(app_id) for app_id in app_ids]
-        return min((game for game in games if not game.parsed_at), key=get_place, default=None)
+        def get_place(game: ParsedGameRead) -> tuple[bool, bool, bool, float]:
+            is_tried = game.next_start >= portion
+            success = good.get(game.app_id, 0) / max(game.next_start, 1)
+            return game.app_id == stuck, game.parsed_at is not None, is_tried, -success
+
+        games = [saved.get(app_id) or ParsedGameRead(app_id=app_id) for app_id in app_ids]
+        waiting = [
+            game for game in games
+            if game.parsed_at is None or game.parsed_at < now - (RESCAN_EVERY if good.get(game.app_id) else ARCHIVE_EVERY)
+        ]
+        found = min(waiting, key=get_place, default=None)
+        if found and found.parsed_at:  # собираем заново
+            return found.model_copy(update={'next_start': 0, 'parsed_at': None})
+        return found
 
     def save_game(self, game: ParsedGameRead) -> None:
         with get_db() as session:
@@ -138,11 +160,6 @@ class MarketItemService:
         with get_db() as session:
             return MarketItemRepository(session).get_old(app_id, before, limit)
 
-    def count_profitable(self, app_id: str) -> int:
-        """Сколько предметов игры принесли бы за прошлый год прибыль."""
-        with get_db() as session:
-            return MarketItemRepository(session).count_profitable(app_id)
-
     def get_market_minimum(self) -> int:
         """Минимум маркета, каким его последний раз видел бот."""
         with get_db() as session:
@@ -163,15 +180,22 @@ class MarketItemService:
         with get_db() as session:
             return MarketItemRepository(session).count_good(WARM_SALES)
 
+    def get_candidates(self, app_ids: Collection[str] | None) -> list[MarketItemRead]:
+        """Предметы, которые закупке подходят по продажам, остальное решает цена. Без app_ids — во всех играх."""
+        with get_db() as session:
+            return [read(*row) for row in MarketItemRepository(session).get_candidates(app_ids, MIN_YEAR_SALES, WARM_SALES)]
+
     def get_priced(
         self, app_id: str | None, names: Collection[str] | None = None, is_tested: bool = False, min_sold: int = 0,
     ) -> list[MarketItemRead]:
         """Предметы игры, у которых уже известна цена. С names — только эти, без app_id — во всех играх."""
         with get_db() as session:
-            found = []
-            for item, price in MarketItemRepository(session).get_priced(app_id, names, is_tested, min_sold):
-                shown = MarketItemRead.model_validate(item)
-                for field in ('buy_order', 'sell_order', 'orders_count', 'sellers_count', 'checked_at', 'is_rough'):
-                    setattr(shown, field, getattr(price, field))
-                found.append(shown)
-            return found
+            return [read(*row) for row in MarketItemRepository(session).get_priced(app_id, names, is_tested, min_sold)]
+
+
+def read(item: MarketItem, price: Price) -> MarketItemRead:
+    """Предмет вместе с ценой."""
+    shown = MarketItemRead.model_validate(item)
+    for field in ('buy_order', 'sell_order', 'orders_count', 'sellers_count', 'checked_at', 'is_rough'):
+        setattr(shown, field, getattr(price, field))
+    return shown

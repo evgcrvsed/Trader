@@ -116,7 +116,8 @@ ENGLISH: dict[str, str] = {
     'Листаю предметы: %s': 'Browsing items: %s',
     'Изучаю цену и продажи': 'Studying the price and sales',
     '%s: проверено предметов: %d из %d': '%s: items checked: %d of %d',
-    '%s: собрал, результат на странице «Парсер цен»': '%s: done, the results are on the Price scanner page',
+    '%s: собрал, выгодных предметов %d': '%s: done, %d good items',
+    '%s: собрал, ничего стоящего, убрал в архив': '%s: done, nothing worth buying, moved to the archive',
 
     # Курьеры Dota 2: bots/couriers.py, services/courier.py
     'Ищу необычных курьеров': 'Looking for unusual couriers',
@@ -302,7 +303,7 @@ ENGLISH: dict[str, str] = {
     'Узнаю, какие игры есть на маркете': 'Finding out which games are on the market',
     'На маркете есть предметы %d игр, выбрать нужные можно в настройках парсера':
         'The market has items of %d games, choose the ones you need in the scanner settings',
-    'Собрал все выбранные игры: %d': 'Collected all the chosen games: %d',
+    'Собрал все игры, через день начну обновлять цены': 'Collected all the games, will start updating the prices in a day',
     'Steam не прислал список игр маркета': 'Steam did not send the list of market games',
     'Steam не пустил в корзину: HTTP %s, код %s': 'Steam did not let into the cart: HTTP %s, code %s',
     'Прокси больше не отвечают': 'The proxies do not answer any more',

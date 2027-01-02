@@ -1,9 +1,7 @@
-import { useMarketGames } from '@/api/queries'
-import type { Settings } from '@/api/types'
-import { STEAM } from '@/app/engines'
+import { GameChoice } from '@/app/GameChoice'
 import { SettingsForm } from '@/app/SettingsForm'
-import { defineTexts, en, ru } from '@/i18n'
-import { Card, FieldGrid, GamePicker, MoneyField, Note, NumberField, Skeleton } from '@/ui'
+import { defineTexts } from '@/i18n'
+import { Card, FieldGrid, MoneyField, Note, NumberField } from '@/ui'
 
 import { FindsFrame } from './FindsFrame'
 import { useScanTime } from './useScanTime'
@@ -11,11 +9,9 @@ import { useScanTime } from './useScanTime'
 const useTexts = defineTexts(
   {
     games: 'Какие игры собирать',
-    gamesHint:
-      'Тут все игры, у которых есть предметы на маркете. Бот узнаёт, почём их покупают и продают. Через прокси весь маркет собирается за несколько часов, без них это недели',
-    pick: 'Отметь игры',
-    steam: 'карточки, фоны, смайлы',
-    itemsCount: (count: number) => ru.count(count, 'предмет', 'предмета', 'предметов'),
+    gamesHint: 'Бот узнаёт, почём предметы покупают и продают, и обновляет цены раз в день. Игры, где нет ничего стоящего, уходят в архив, туда он заглядывает раз в месяц',
+    everywhere: 'Все игры маркета',
+    everywhereHint: 'И те, что появятся потом. Через прокси весь маркет собирается за несколько часов, без них это недели',
     noGames: 'Не отмечено ни одной игры, собирать нечего',
     items: 'Какие предметы смотреть',
     minPrice: 'Предметы от',
@@ -28,11 +24,9 @@ const useTexts = defineTexts(
   },
   {
     games: 'Which games to scan',
-    gamesHint:
-      'These are all the games with items on the market. The bot finds out at what price they are bought and sold. Through proxies the whole market takes a few hours, without them it is weeks',
-    pick: 'Tick the games',
-    steam: 'cards, backgrounds, emoticons',
-    itemsCount: (count: number) => en.count(count, 'item', 'items'),
+    gamesHint: 'The bot finds out at what price items are bought and sold, and updates the prices once a day. Games with nothing worth buying go to the archive, it looks there once a month',
+    everywhere: 'All games on the market',
+    everywhereHint: 'Including the ones that appear later. Through proxies the whole market takes a few hours, without them it is weeks',
     noGames: 'No game is ticked, there is nothing to scan',
     items: 'Which items to look at',
     minPrice: 'Items from',
@@ -49,28 +43,22 @@ const useTexts = defineTexts(
 export function FindsSettingsPage() {
   const t = useTexts()
   const { getTime } = useScanTime()
-  const market = useMarketGames()
-  const sizes = new Map(market.data?.map((game) => [game.app_id, game.items]))
-  /** Знакомые боту игры, а за ними все остальные с маркета. */
-  const getGames = (known: Settings['games']) => {
-    const others = (market.data ?? []).filter((game) => !known.some((other) => other.app_id === game.app_id))
-    return [...known, ...others].map(({ app_id, title }) => {
-      const size = sizes.get(app_id)
-      return { app_id, title, note: app_id === STEAM ? t.steam : size ? t.itemsCount(size) : undefined }
-    })
-  }
   return (
     <FindsFrame>
       <SettingsForm part="parser">
         {({ form, set, errors, settings }) => (
           <>
             <Card title={t.games} hint={t.gamesHint}>
-              {market.isPending ? (
-                <Skeleton lines={6} />
-              ) : (
-                <GamePicker label={t.pick} games={getGames(settings.games)} value={form.games} onChange={set('games')} canAdd />
-              )}
-              {form.games.length === 0 && <Note tone="warn">{t.noGames}</Note>}
+              <GameChoice
+                known={settings.games}
+                label={t.everywhere}
+                hint={t.everywhereHint}
+                isEverywhere={form.everywhere}
+                onEverywhere={set('everywhere')}
+                games={form.games}
+                onGames={set('games')}
+              />
+              {!form.everywhere && form.games.length === 0 && <Note tone="warn">{t.noGames}</Note>}
             </Card>
             <Card title={t.items}>
               <FieldGrid>

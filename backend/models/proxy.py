@@ -18,3 +18,4 @@ class Proxy(Base):
     latency: Mapped[int | None]
     error: Mapped[str | None] = mapped_column(Text)
     checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    refused_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # Steam не дал страницу. Пусто — даёт

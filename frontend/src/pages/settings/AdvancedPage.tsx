@@ -1,10 +1,11 @@
 import { Gauge, Languages, SlidersHorizontal } from 'lucide-react'
 
-import { useSaveSettings, useSettings } from '@/api/queries'
+import { useProxies, useSaveSettings, useSettings } from '@/api/queries'
 import type { GeneralSettings } from '@/api/types'
 import { LanguageSwitch } from '@/app/LanguageSwitch'
 import { SettingsForm } from '@/app/SettingsForm'
 import { defineTexts, en, ru } from '@/i18n'
+import { getProxySpeed } from '@/pages/finds/useScanTime'
 import { Card, FieldGrid, Note, NumberField, Switch, useConfirm, useToast } from '@/ui'
 
 import css from './AdvancedPage.module.css'
@@ -21,6 +22,11 @@ const useTexts = defineTexts(
     requests: 'Запросов к Steam в минуту',
     requestsHint: (speed: number | null) => (speed ? `Это запрос раз в ${ru.number(60 / speed)} сек. Можно от 1 до 20` : 'Можно от 1 до 20'),
     danger: 'Чаще 14 раз в минуту опасно: Steam перестаёт отвечать на полчаса и дольше, и всё это время бот стоит',
+    proxies: 'Запросов в минуту с каждого прокси',
+    proxiesHint: (speed: number) =>
+      speed
+        ? `Парсер проверит примерно ${ru.count(speed, 'предмет', 'предмета', 'предметов')} в секунду. Можно от 1 до 30`
+        : 'Пригодится, когда добавишь прокси. Можно от 1 до 30',
     price: 'Узнавать цену заново через',
     priceHint: 'Пока цена свежая, бот не тратит на неё запрос. Выставляет он всегда по цене не старше 5 минут',
     inventory: 'Искать новые предметы в инвентаре раз в',
@@ -45,6 +51,9 @@ const useTexts = defineTexts(
     requests: 'Requests to Steam per minute',
     requestsHint: (speed: number | null) => (speed ? `That is one request every ${en.number(60 / speed)} s. Anything from 1 to 20` : 'Anything from 1 to 20'),
     danger: 'More than 14 per minute is dangerous: Steam stops answering for half an hour or longer, and the bot stands still all that time',
+    proxies: 'Requests per minute from each proxy',
+    proxiesHint: (speed: number) =>
+      speed ? `The scanner will check about ${en.count(speed, 'item', 'items')} a second. Anything from 1 to 30` : 'You will need it once you add proxies. Anything from 1 to 30',
     price: 'Check a price again after',
     priceHint: 'While the price is fresh, the bot does not spend a request on it. It always lists at a price no older than 5 minutes',
     inventory: 'Look for new items in the inventory every',
@@ -66,6 +75,7 @@ const useTexts = defineTexts(
 /** Сколько запросов делать и как долго помнить ответы. */
 function Pace() {
   const t = useTexts()
+  const proxies = useProxies().data?.proxies ?? []
   return (
     <SettingsForm part="general">
       {({ form, set, errors }) => (
@@ -81,6 +91,13 @@ function Pace() {
               />
               {form.requests_per_minute > SAFE_SPEED && <Note tone="warn">{t.danger}</Note>}
             </div>
+            <NumberField
+              label={t.proxies}
+              hint={t.proxiesHint(Math.round(getProxySpeed(proxies, form.proxy_requests_per_minute ?? 0) / 60))}
+              error={errors.proxy_requests_per_minute}
+              value={form.proxy_requests_per_minute}
+              onChange={set('proxy_requests_per_minute')}
+            />
             <NumberField label={t.price} hint={t.priceHint} error={errors.price_lifetime} unit={t.minutes} value={form.price_lifetime} onChange={set('price_lifetime')} />
             <NumberField
               label={t.inventory}

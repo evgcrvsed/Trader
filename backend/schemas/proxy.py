@@ -48,6 +48,7 @@ class ProxyRead(BaseModel):
     latency: int | None
     error: str | None
     checked_at: datetime | None
+    refused_until: datetime | None = None  # Steam не дал страницу и просил подождать. Пусто — даёт
 
     @property
     def label(self) -> str:

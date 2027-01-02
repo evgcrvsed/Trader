@@ -168,7 +168,7 @@ export interface Orders extends Page<Flip> {
   sold: number
   profit: number
   unsold: number
-  not_sold: string[]
+  is_sold: boolean // продаёт ли купленное продавец
 }
 
 export interface ParsedGame {
@@ -181,6 +181,7 @@ export interface ParsedGame {
   parsed_at: string | null
   is_queued: boolean
   is_current: boolean // с ней парсер работает сейчас или возьмётся за неё первой
+  is_archived: boolean // собрана, но ничего стоящего в ней нет
 }
 
 /** Игра, у которой есть предметы на маркете. */
@@ -385,6 +386,7 @@ export interface SellingSettings {
 }
 
 export interface BuyingSettings {
+  everywhere: boolean // во всех играх, цены которых знает парсер, а не только в games
   games: string[]
   max_price: number
   min_profit: number
@@ -392,6 +394,7 @@ export interface BuyingSettings {
 }
 
 export interface ParserSettings {
+  everywhere: boolean // все игры маркета, а не только games
   games: string[]
   min_price: number
   max_price: number
@@ -418,6 +421,7 @@ export interface BargainsSettings {
 
 export interface GeneralSettings {
   requests_per_minute: number
+  proxy_requests_per_minute: number // с каждого прокси
   price_lifetime: number
   inventory_lifetime: number
   cancel_all_on_start: boolean
@@ -436,7 +440,7 @@ export interface SettingsParts {
 
 export interface Settings extends SettingsParts {
   switches: Record<Switchable, boolean>
-  games: { app_id: string; title: string; can_buy: boolean }[]
+  games: { app_id: string; title: string }[]
 }
 
 // Аккаунт, прокси, Telegram, журнал
@@ -482,6 +486,7 @@ export interface Proxy {
   checked_at: string | null
   error: string | null
   owners: string[]
+  is_refused: boolean // страниц предметов Steam ему не даёт, только цены
 }
 
 export interface Proxies {

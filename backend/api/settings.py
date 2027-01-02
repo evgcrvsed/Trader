@@ -13,7 +13,6 @@ from bots.seller import SellerBot
 from core.language import Language
 from core.logger import set_verbose
 from schemas.settings import TradeSettings
-from services.order import APP_IDS
 from services.settings import SettingsService
 from services.trading import TradingManager
 from steam.models import GameOptions
@@ -38,6 +37,7 @@ class Selling(BaseModel):
 
 
 class Buying(BaseModel):
+    everywhere: bool
     games: list[AppId]
     max_price: PositiveInt
     min_profit: PositiveInt
@@ -45,6 +45,7 @@ class Buying(BaseModel):
 
 
 class Parser(BaseModel):
+    everywhere: bool
     games: list[AppId]
     min_price: NonNegativeInt
     max_price: PositiveInt
@@ -71,6 +72,7 @@ class Bargains(BaseModel):
 
 class General(BaseModel):
     requests_per_minute: Annotated[int, Field(ge=1, le=20)]
+    proxy_requests_per_minute: Annotated[int, Field(ge=1, le=30)]
     price_lifetime: PositiveInt
     inventory_lifetime: PositiveInt
     cancel_all_on_start: bool
@@ -109,9 +111,7 @@ def show(trade: TradeSettings) -> dict[str, Any]:
         'cards': pick(Cards, trade.cards.model_dump()),
         'bargains': pick(Bargains, trade.bargains.model_dump()),
         'general': pick(General, trade.model_dump()),
-        'games': [
-            {'app_id': game.app_id, 'title': game.title, 'can_buy': game.app_id in APP_IDS} for game in GameOptions.all()
-        ],
+        'games': [{'app_id': game.app_id, 'title': game.title} for game in GameOptions.all()],
     }
 
 

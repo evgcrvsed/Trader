@@ -9,9 +9,13 @@ from schemas.market_item import ItemKey, MarketItemRead
 from steam.models import GameOptions
 from steam.schemas import OrderBook, WalletInfo
 
-# У скинов оружия в названии есть степень износа. Шапки и инструменты TF2 прибыли владельцу не приносили
-SKIN = re.compile(r'\((Factory New|Minimal Wear|Field-Tested|Well-Worn|Battle Scarred)\)$')
-STRICT_MARGIN = 40  # %, навар вне TF2: за неделю до продажи цена может просесть
+SKIN = re.compile(r'\((Factory New|Minimal Wear|Field-Tested|Well-Worn|Battle Scarred)\)$')  # у скинов оружия TF2 есть степень износа
+# Остальным вещам нужен навар побольше. Проверено на прошлом годе: от 40% в плюс выходят девять сделок из десяти
+STRICT_MARGIN = 40
+# В других играх купленное неделю нельзя продать, и цена может просесть. Поэтому, если предмет покупают реже, чем OFTEN раз в месяц,
+# запас ещё больше: так каждый рубль приносит вдвое больше, а весь заработок не падает
+OFTEN = 12
+RARE_MARGIN = 60
 LOWEST_MARGIN = 25  # %, при меньшем стоящую заявку снимаем в любом случае
 MIN_YEAR_SALES = 12  # если покупают реже, обычная цена держится на нескольких сделках, и верить ей нельзя
 TOLERANCE = 0.03  # из-за копеек заявку не трогаем: новая встаёт в очередь последней
@@ -32,29 +36,35 @@ def is_good(flip: Flip) -> bool:
         return False
     if not flip.is_first:
         return False
-    if item.app_id == GameOptions.TF2.app_id:
-        return flip.margin >= MIN_MARGIN and SKIN.search(item.name) is not None
-    # В остальных играх купленное неделю нельзя продать. Поэтому берём только то, что покупают каждую неделю
-    # и на чём в прошлом году вышло бы заработать
-    return flip.margin >= STRICT_MARGIN and flip.demand != Demand.COLD and (item.trades_profit or 0) > 0
+    is_tf2 = item.app_id == GameOptions.TF2.app_id
+    if is_tf2 and SKIN.search(item.name):
+        return flip.margin >= MIN_MARGIN
+    # Остальное берём, только если его покупают каждую неделю и в прошлом году на нём вышло бы заработать
+    enough = STRICT_MARGIN if is_tf2 or item.sold >= OFTEN else RARE_MARGIN
+    return flip.margin >= enough and flip.demand != Demand.COLD and (item.trades_profit or 0) > 0
 
 
 def fit(plan: list[Flip], limit: int, prices: dict[ItemKey, int]) -> list[Flip]:
     """Самое выгодное, что помещается в предел Steam для суммы всех заявок. prices — почём стоят те, что уже поставлены.
 
-    Когда деньги ушли в товар, предел падает вместе с балансом. Стоящие заявки Steam не трогает, но новых не примет,
-    пока не снимешь лишние. Тогда выбираем, что выгоднее: оставить всё как есть или снять лишние ради новых.
+    Лучшая находка вытесняет самое слабое. Но если все вместе новые принесут не больше, чем то, что стоит, оставляем как есть:
+    так бывает, когда деньги ушли в товар и предел упал вместе с балансом.
     """
-    fitting, room = [], limit
-    for flip in plan:
+    standing = [flip for flip in plan if flip.item.key in prices]
+    others = [flip for flip in plan if flip.item.key not in prices]
+    kept = standing + pick(others, limit - sum(prices.values()), prices)
+    return max(kept, pick(plan, limit, prices), key=get_value)
+
+
+def pick(flips: list[Flip], room: int, prices: dict[ItemKey, int]) -> list[Flip]:
+    """По порядку всё, на что хватает места."""
+    picked = []
+    for flip in flips:
         price = prices.get(flip.item.key, flip.cost)
         if price <= room:
             room -= price
-            fitting.append(flip)
-    if sum(prices.values()) > limit:
-        standing = [flip for flip in plan if flip.item.key in prices]
-        return max(standing, fitting, key=get_value)
-    return fitting
+            picked.append(flip)
+    return picked
 
 
 def get_value(flips: list[Flip]) -> float:
@@ -82,20 +92,22 @@ def is_worth_checking(price: int, item: MarketItemRead, book: OrderBook, wallet:
     item — предмет с последней точной ценой, book — стакан прямо сейчас. Пересчитанная цена неточная, поэтому решать по ней
     нельзя, а мелких перемен в ней не видно. Не изменилось ничего — значит, прежнее решение в силе.
     """
-    if book.buy_order < price and not book.is_order_at(price):  # не видно даже нашей: похоже, по ней уже купили
-        return True
-    if book.near_count > 1 and price - item.buy_order > book.near:
-        return True  # рядом с нашей никого не было, а теперь кто-то есть. Кто из них выше, отсюда не видно
     best, lot = item.buy_order, item.sell_order
     if not book.is_order_at(max(best, price)):  # лучшей могла быть и наша
         best = price - 1 if book.is_order_at(price) else book.buy_order
     if not book.is_lot_at(lot):
         lot = book.sell_order
+    flip = estimate(item.model_copy(update={'buy_order': best, 'sell_order': lot}), wallet)
+    can_pay_off = is_good(flip) and flip.profit >= min_profit
+    if not is_good(estimate(item, wallet)):  # заявку и так пора снять. Вопрос только в том, не стала ли она снова выгодной
+        return can_pay_off
+    if book.buy_order < price and not book.is_order_at(price):  # не видно даже нашей: похоже, по ней уже купили
+        return True
+    if book.near_count > 1 and price - item.buy_order > book.near:
+        return True  # рядом с нашей никого не было, а теперь кто-то есть. Кто из них выше, отсюда не видно
     if (best, lot) == (item.buy_order, item.sell_order):
         return False
-    flip = estimate(item.model_copy(update={'buy_order': best, 'sell_order': lot}), wallet)
-    is_bad = not is_good(flip) or flip.profit < min_profit or is_too_expensive(price, flip)
-    return is_bad or should_move(price, flip.cost, best)
+    return not can_pay_off or is_too_expensive(price, flip) or should_move(price, flip.cost, best)
 
 
 def should_move(price: int, wanted: int, best_order: int) -> bool:

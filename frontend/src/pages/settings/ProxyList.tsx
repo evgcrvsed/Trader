@@ -25,6 +25,10 @@ const useTexts = defineTexts(
     owner: (login: string) => `аккаунт ${login}`,
     latency: (latency: number) => `${ru.number(latency)}${ru.NBSP}мс`,
     unchecked: 'проверяю…',
+    refused: 'только цены',
+    refusedTitle: (count: number, total: number) => `Страницы предметов Steam отдаёт ${ru.number(total - count)} из ${ru.number(total)} прокси`,
+    refusedText:
+      'Остальным он с первого запроса отвечает «не частить»: скорее всего, этими адресами до нас уже кто-то пользовался. Цены бот узнаёт и через них, а продажи только через остальные. Если продавец прокси может такие заменить, парсер пойдёт быстрее',
   },
   {
     ways: {
@@ -41,6 +45,10 @@ const useTexts = defineTexts(
     owner: (login: string) => `account ${login}`,
     latency: (latency: number) => `${en.number(latency)}${en.NBSP}ms`,
     unchecked: 'checking…',
+    refused: 'prices only',
+    refusedTitle: (count: number, total: number) => `Steam gives item pages to ${en.number(total - count)} of ${en.number(total)} proxies`,
+    refusedText:
+      'It answers the others with “too many requests” from the very first one: most likely somebody used these addresses before us. The bot still learns prices through them, but it can read sales only through the rest. If the proxy seller can replace such addresses, the scanner will work faster',
   },
 )
 
@@ -72,6 +80,7 @@ function ProxyRow({ proxy }: { proxy: Proxy }) {
       {proxy.owners.map((login) => (
         <Badge key={login}>{t.owner(login)}</Badge>
       ))}
+      {proxy.is_refused && <Badge>{t.refused}</Badge>}
       <small>{proxy.is_working === null ? t.unchecked : proxy.is_working ? t.latency(proxy.latency ?? 0) : proxy.error}</small>
     </li>
   )
@@ -85,6 +94,7 @@ export function ProxyList({ proxies, onEdit }: { proxies: Proxy[]; onEdit: () =>
   const accounts = useAccounts().data
   const check = useAction(() => request<Proxies>('POST', '/proxies/check'), { onSuccess: (saved) => client.setQueryData(['proxies'], saved) })
   const alive = proxies.filter((proxy) => proxy.is_working).length
+  const refused = proxies.filter((proxy) => proxy.is_working && proxy.is_refused).length
   const checked = proxies.filter((proxy) => proxy.is_working !== null)
   const isChecking = checked.length < proxies.length
   const last = checked.map((proxy) => proxy.checked_at).filter((time) => time !== null).sort().at(-1)
@@ -108,6 +118,7 @@ export function ProxyList({ proxies, onEdit }: { proxies: Proxy[]; onEdit: () =>
           </>
         }
       >
+        {refused > 0 && <Note title={t.refusedTitle(refused, alive)}>{t.refusedText}</Note>}
         {isChecking && <Progress value={checked.length} total={proxies.length} label={t.checking(checked.length, proxies.length)} color="var(--accent)" />}
         <ul className={css.proxies}>
           {proxies.toSorted((one, other) => dead(one) - dead(other)).map((proxy) => (

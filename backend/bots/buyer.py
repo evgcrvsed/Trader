@@ -1,10 +1,11 @@
+import math
 import time
 from collections.abc import Callable, Iterator
 from contextlib import suppress
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from functools import partial
-from itertools import islice
+from itertools import chain, islice
 from typing import ClassVar
 
 from bots.base import STEAM_ERRORS, BaseBot
@@ -12,7 +13,7 @@ from core.control import StopRequested
 from core.language import tr
 from core.telegram import IMPORTANT
 from domain.flips import Flip
-from domain.orders import is_too_expensive, should_move
+from domain.orders import fit, is_too_expensive, should_move
 from domain.pricing import format_rub
 from schemas.market_item import ItemKey
 from schemas.order import OrderRead
@@ -26,6 +27,7 @@ from steam.exceptions import ApiException, InvalidCredentials, OrderRefused
 from steam.schemas import BuyOrderResult
 
 STEP = 30  # дел за проход: столько же, сколько у парсера, чтобы время делилось поровну
+EXTRA_STEP = 300  # столько лишних заявок снимаем за проход: каждая занимает полсекунды
 IDLE_PAUSE = 5 * 60
 RETRY_PAUSE = 30 * 60
 REFUSED_PAUSE = 3 * 60 * 60
@@ -39,6 +41,8 @@ WATCHED_PAUSE = timedelta(hours=3)  # не смотрели дольше — с�
 FORGOTTEN = timedelta(days=30)  # предметы вне плана перечитываем раз в месяц: вдруг их снова стали покупать
 CONFIRM_ATTEMPTS = 3
 BIG_NEWS = 50  # о мелких перестановках в Telegram не пишем
+
+Task = tuple[ItemKey, Callable[[], bool]]  # о каком предмете дело и само дело
 
 
 @dataclass
@@ -54,6 +58,12 @@ class Memory:
     limit: int | None = None  # на какую сумму можно поставить нам. Узнаём, когда Steam откажет
     seen: dict[ItemKey, datetime] = field(default_factory=dict)  # когда на предмет поглядывали через прокси
     doubts: set[ItemKey] = field(default_factory=set)  # где при этом что-то изменилось: там нужна точная цена
+
+
+def is_fresh(flip: Flip, lifetime: timedelta) -> bool:
+    """Цену мог недавно узнать и продавец, но без продаж она ничего не говорит о том, сколько предмет стоит на самом деле."""
+    item = flip.item
+    return not item.is_rough and min(item.checked_at, item.sold_checked_at) >= datetime.now(UTC) - lifetime
 
 
 class BuyerBot(BaseBot):
@@ -113,11 +123,11 @@ class BuyerBot(BaseBot):
 
         settings, limit = self._get_settings(), self.memory.limit
         paused = {key for key, until in self.memory.skipped.items() if until > datetime.now(UTC)}
-        plan = self.orders.get_plan(settings, self.memory.balance, limit, paused) if settings.is_on else []
+        plan = self.orders.get_plan(settings, self.memory.balance, paused) if settings.is_on else []
         done = 0
-        # Переставляем, только если новую примут: снять легко, а взамен Steam может ничего не разрешить
-        can_move = self.orders.get_unsold_money() < settings.max_unsold and (limit is None or self._get_total() <= limit)
-        for key, task in islice(self._get_tasks(plan, standing, paused, can_move), STEP):
+        can_buy = self.orders.get_unsold_money() < settings.max_unsold
+        extra = islice(self._get_extra(plan, standing, paused), EXTRA_STEP)
+        for key, task in chain(extra, self._get_best(plan, paused, can_buy)):
             done += 1
             self.memory.skipped[key] = datetime.now(UTC) + FAIL_PAUSE
             try:
@@ -140,49 +150,76 @@ class BuyerBot(BaseBot):
         self.is_stopping = not settings.is_on and bool(standing)
         self.resume_at = 0.0 if done else time.monotonic() + IDLE_PAUSE
 
+    def _get_best(self, plan: list[Flip], paused: set[ItemKey], can_buy: bool) -> Iterator[Task]:
+        """Дела по плану. Заявки перечитываем: лишние к этому времени уже сняли."""
+        yield from islice(self._get_tasks(plan, self.orders.get_standing(), paused, can_buy), STEP)
+
     def _get_settings(self) -> BuyerSettings:
         """Читаем каждый раз заново, чтобы выключатель в кабинете действовал сразу."""
         return self.settings.get_trade().buyer
 
-    def _get_tasks(
-        self, plan: list[Flip], standing: list[OrderRead], paused: set[ItemKey], can_move: bool,
-    ) -> Iterator[tuple[ItemKey, Callable[[], bool]]]:
-        """Сначала снять лишнее, потом по плану от самого выгодного. Снятое ради новой цены поставит следующий проход."""
-        flips = {flip.item.key: flip for flip in plan}
-        orders = {order.key: order for order in standing}
+    def _get_extra(self, plan: list[Flip], standing: list[OrderRead], paused: set[ItemKey]) -> Iterator[Task]:
+        """Заявки, которые больше не нужны. Если цену знаем только примерно, сначала узнаём точно."""
+        needed = {flip.item.key for flip in plan}
         rough = self.orders.get_rough(standing) if plan else set()  # закупку выключили — снимаем всё, и цены не нужны
-        for key, order in orders.items():
-            if not order.order_id or key in paused:
+        for order in standing:
+            if not order.order_id or order.key in paused:
                 continue
-            if key in rough:  # по примерной цене не судим, сначала узнаем точную
-                yield key, partial(self._refresh, key, order)
-                continue
-            flip = flips.get(key)
-            is_bad = flip is None or is_too_expensive(order.price, flip)
-            if is_bad or can_move and should_move(order.price, flip.cost, flip.item.buy_order):
-                yield key, partial(self._cancel, order)
+            if order.key in rough:
+                yield order.key, partial(self._refresh, order.key, order)
+            elif order.key not in needed:
+                yield order.key, partial(self._cancel, order)
 
-        doubts = self.memory.doubts.copy() - rough
-        for key in sorted(doubts - paused, key=lambda key: key not in orders):  # сначала те, что уже стоят
+    def _get_tasks(self, plan: list[Flip], standing: list[OrderRead], paused: set[ItemKey], can_buy: bool) -> Iterator[Task]:
+        """От самого выгодного к самому слабому: узнать точную цену, перебить чужую заявку или поставить новую.
+
+        Если Steam больше не разрешает, лучшая находка занимает место самой слабой заявки.
+        """
+        if not plan:
+            return
+        orders, limit = {order.key: order for order in standing}, self.memory.limit
+        doubts = self.memory.doubts - paused
+        for key in doubts - {flip.item.key for flip in plan}:  # первое место стоило слишком дорого, а теперь, похоже, нет
             yield key, partial(self._refresh, key, orders.get(key))
 
-        watched_since = datetime.now(UTC) - WATCHED_PAUSE
-        for key, flip in flips.items():
-            if key in paused or key in doubts or key in rough:
+        prices = {key: order.price for key, order in orders.items()}
+        wanted = {flip.item.key for flip in (plan if limit is None else fit(plan, limit, prices))}
+        weakest = [orders[flip.item.key] for flip in reversed(plan) if flip.item.key in orders and flip.item.key not in wanted]
+        room = math.inf if limit is None else limit - sum(prices.values())
+        for flip in plan:
+            key, order = flip.item.key, orders.get(flip.item.key)
+            if key in paused or order and not order.order_id or order is None and (key not in wanted or not can_buy):
                 continue
-            is_standing = key in orders
-            is_watched = key in self.memory.seen and self.memory.seen[key] > watched_since
-            lifetime = (WATCHED_LIFETIME if is_watched else LIFETIME) if is_standing else FRESH
-            # Цену мог недавно узнать и продавец, но без продаж она ничего не говорит о том, сколько предмет стоит на самом деле
-            if flip.item.is_rough or min(flip.item.checked_at, flip.item.sold_checked_at) < datetime.now(UTC) - lifetime:
-                yield key, partial(self._refresh, key, orders.get(key))
-            elif not is_standing:
-                yield key, partial(self._place, flip)
+            if key in doubts or not is_fresh(flip, self._get_lifetime(key) if order else FRESH):
+                yield key, partial(self._refresh, key, order)
+            elif order is None:
+                while room < flip.cost and weakest:
+                    weak = weakest.pop(0)
+                    yield weak.key, partial(self._cancel, weak)
+                    room += weak.price
+                if room >= flip.cost:
+                    yield key, partial(self._place, flip)
+                    room -= flip.cost
+            else:
+                can_move = can_buy and room + order.price >= flip.cost  # снять легко, а взамен Steam может ничего не разрешить
+                if not is_too_expensive(order.price, flip) and not (can_move and should_move(order.price, flip.cost, flip.item.buy_order)):
+                    continue
+                if not is_fresh(flip, FRESH):
+                    yield key, partial(self._refresh, key, order)
+                    continue
+                yield key, partial(self._cancel, order)
+                if can_move and key not in self.memory.skipped:  # снялась, и покупки по ней не было
+                    yield key, partial(self._place, flip)
 
         for app_id in {flip.item.app_id for flip in plan}:
             for name in self.items.get_old(app_id, datetime.now(UTC) - FORGOTTEN, STEP):
                 if (key := ItemKey(app_id, name)) not in paused:
                     yield key, partial(self._refresh, key)
+
+    def _get_lifetime(self, key: ItemKey) -> timedelta:
+        """Сколько верить точной цене стоящей заявки."""
+        seen_at = self.memory.seen.get(key)
+        return WATCHED_LIFETIME if seen_at and seen_at > datetime.now(UTC) - WATCHED_PAUSE else LIFETIME
 
     def _refresh(self, key: ItemKey, order: OrderRead | None = None) -> bool:
         self.show('Проверяю, выгодно ли ещё покупать' if order else 'Узнаю свежую цену', item=key)

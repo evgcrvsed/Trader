@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Iterator
+from contextlib import contextmanager
 from http import HTTPStatus
 from typing import TYPE_CHECKING, Any, TypeVar
 from urllib.parse import quote
@@ -60,6 +61,7 @@ class SteamMarket:
     def __init__(self, session: SteamSession) -> None:
         self.session = session
         self.currency: int | None = None  # валюта кошелька, известна после входа
+        self.can_hurry = True  # ставить и снимать заявки без долгих пауз, пока Steam не возразит
 
     # Цены
 
@@ -261,16 +263,27 @@ class SteamMarket:
         }
         if confirmation_id:
             order['confirmation_id'] = confirmation_id
-        result = BuyOrderResult.model_validate(self._change('CreateBuyOrder', order))
-        self._raise_for_code(result.code)
+        with self._hurry() as is_quick:
+            result = BuyOrderResult.model_validate(self._change('CreateBuyOrder', order, is_quick=is_quick))
+            self._raise_for_code(result.code)
         return result
 
     @login_required
     def cancel_order(self, order_id: str) -> None:
-        code = self._change('CancelBuyOrder', order_id)
-        self._raise_for_code(code)
+        with self._hurry() as is_quick:
+            code = self._change('CancelBuyOrder', order_id, is_quick=is_quick)
+            self._raise_for_code(code)
         if code != OK:
             raise ApiException('Steam не снял заявку %s, код %s', order_id, code)
+
+    @contextmanager
+    def _hurry(self) -> Iterator[bool]:
+        """Заявки Steam разрешает ставить и снимать намного чаще, чем спрашивать цены. Возразит хоть раз — дальше ждём, как со всем остальным."""
+        try:
+            yield self.can_hurry
+        except TooManyRequests:
+            self.can_hurry = False
+            raise
 
     # Общее
 
@@ -284,7 +297,7 @@ class SteamMarket:
             response = self.session.http.get(url, params=params, headers=headers, allow_redirects=False)
         return self._get_data(response)
 
-    def _change(self, action: str, *args: Any) -> Any:
+    def _change(self, action: str, *args: Any, is_quick: bool = False) -> Any:
         body = json.dumps({'m': action, 'mp': args}, ensure_ascii=False, separators=(',', ':')).encode()
         headers = {
             'x-valve-request-type': 'mutationAction',
@@ -293,7 +306,7 @@ class SteamMarket:
             'Referer': MARKET_PAGE,
         }
         url = f'{SteamUrl.COMMUNITY_URL}{ACTIONS}'
-        return self._get_data(self._post(url, data=body, headers=headers))
+        return self._get_data(self._post(url, data=body, headers=headers, is_quick=is_quick))
 
     def _post(self, url: str, **kwargs: Any) -> Response:
         response = self.session.http.post(url, allow_redirects=False, **kwargs)

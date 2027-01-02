@@ -20,6 +20,7 @@ class Deal(Base):
     money: Mapped[int]  # сколько получили за продажу или заплатили за покупку, комиссии учтены
 
     app_id: Mapped[str] = mapped_column(String(10))
+    context_id: Mapped[str] = mapped_column(String(20), server_default='')  # в каком инвентаре игры предмет. У старых сделок пусто
     name: Mapped[str] = mapped_column(Text)
     title: Mapped[str] = mapped_column(Text)
     kind: Mapped[str] = mapped_column(Text)

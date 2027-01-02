@@ -19,6 +19,7 @@ class SellerSettings(BaseModel):
 
 class BuyerSettings(BaseModel):
     is_on: bool = False  # тратить деньги бот начинает, только когда владелец сам это включит
+    everywhere: bool = False  # во всех играх, цены которых знает парсер, а не только в games
     games: list[str] = [GameOptions.TF2.app_id]
     max_price: PositiveInt = 50_000
     min_profit: PositiveInt = 200  # проверено на прошлом: весь навар меньше 2 ₽ — это пятая часть заявок и 2% заработка
@@ -27,6 +28,7 @@ class BuyerSettings(BaseModel):
 
 class ParserSettings(BaseModel):
     is_on: bool = False
+    everywhere: bool = False  # собирать все игры маркета, в том числе новые, а не только games
     games: list[str] = [
         game.app_id for game in (GameOptions.DST, GameOptions.TF2, GameOptions.RUST, GameOptions.CS, GameOptions.DOTA2)
     ]
@@ -60,6 +62,7 @@ class CardSettings(BaseModel):
 class TradeSettings(BaseModel):
     cancel_all_on_start: bool = False
     requests_per_minute: PositiveInt = 14
+    proxy_requests_per_minute: PositiveInt = 18  # с каждого прокси. После двадцати Steam просит не частить
     sell_every: PositiveInt = 30  # минут между кругами продажи, пока работает парсер
     price_lifetime: PositiveInt = 30  # минут
     inventory_lifetime: PositiveInt = 60  # минут

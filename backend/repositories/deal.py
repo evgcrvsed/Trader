@@ -33,6 +33,14 @@ class DealRepository(BaseRepository[Deal]):
             query = query.where(Deal.app_id.in_(app_ids))
         return [Event(*row) for row in self.session.execute(query)]
 
+    def get_last_id(self) -> int:
+        return self.session.scalar(select(func.max(Deal.id))) or 0
+
+    def get_contexts(self, app_ids: Collection[str]) -> dict[str, str]:
+        """В каком инвентаре лежат предметы игры."""
+        query = select(Deal.app_id, func.max(Deal.context_id)).where(Deal.app_id.in_(app_ids), Deal.context_id != '').group_by(Deal.app_id)
+        return dict(self.session.execute(query).tuples().all())
+
     def get_by_ids(self, ids: list[int]) -> list[Deal]:
         return list(self.session.scalars(select(Deal).where(Deal.id.in_(ids))).all())
 

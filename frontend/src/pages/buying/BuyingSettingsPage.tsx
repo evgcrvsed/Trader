@@ -1,7 +1,8 @@
-import { useOrders, useParsedGames } from '@/api/queries'
+import { useOrders } from '@/api/queries'
+import { GameChoice } from '@/app/GameChoice'
 import { SettingsForm } from '@/app/SettingsForm'
-import { defineTexts, useFormat } from '@/i18n'
-import { Card, FieldGrid, GamePicker, Hint, MoneyField, Note } from '@/ui'
+import { defineTexts } from '@/i18n'
+import { Card, FieldGrid, Hint, MoneyField, Note } from '@/ui'
 
 import { BuyingFrame } from './BuyingFrame'
 import { NoPrices } from './NoPrices'
@@ -12,10 +13,9 @@ const useTexts = defineTexts(
     where: 'Где покупать',
     whereHint: 'В TF2 купленное можно продать сразу, поэтому там бот покупает больше всего. В остальных играх Steam разрешает это только через неделю, и бот берёт лишь самое надёжное',
     rules:
-      'В TF2 бот берёт только скины оружия с заработком от 30%.\n\nВ остальных играх цена за неделю может упасть. Поэтому там он берёт то, на чём выходит от 40%, что покупают хотя бы раз в неделю и на чём получилось бы заработать в прошлом году.',
-    pick: 'Отметь игры',
-    part: (percent: string) => `цены собраны на ${percent}`,
-    unknown: 'цены ещё не собраны',
+      'Заявки бот ставит от самых выгодных. Когда Steam больше не разрешает, лучшая находка занимает место самой слабой заявки.\n\nВ TF2 скины оружия он берёт с заработком от 30%, остальные вещи от 40%.\n\nВ остальных играх цена за неделю может упасть. Поэтому там нужно от 40%, а если предмет покупают реже 12 раз в месяц, то от 60%. И ещё он должен был окупаться в прошлом году.\n\nПока купленное не продано, второй такой же предмет бот не берёт.',
+    everywhere: 'Во всех играх',
+    everywhereHint: 'Бот сам выберет самое выгодное из всего, что собрал парсер цен',
     noGames: 'Не отмечено ни одной игры, поэтому бот ничего не купит',
     money: 'Сколько тратить',
     maxPrice: 'Предмет не дороже',
@@ -29,10 +29,9 @@ const useTexts = defineTexts(
     where: 'Where to buy',
     whereHint: 'What is bought in TF2 can be sold at once, so the bot buys there most of all. In other games Steam allows it only after a week, and the bot takes only the safest items',
     rules:
-      'In TF2 the bot takes only weapon skins that bring 30% or more.\n\nIn other games the price may fall within the week, so there it takes what brings 40% or more, is bought at least once a week and would have paid off last year.',
-    pick: 'Tick the games',
-    part: (percent: string) => `${percent} of prices collected`,
-    unknown: 'prices not collected yet',
+      'The bot places orders starting from the best ones. When Steam allows no more, a better find takes the place of the weakest order.\n\nIn TF2 it takes weapon skins that bring 30% or more, and other items from 40%.\n\nIn other games the price may fall within the week, so there it needs 40% or more, and 60% if the item is bought less than 12 times a month. It also must have paid off last year.\n\nUntil a purchase is sold, the bot does not buy a second item of the same kind.',
+    everywhere: 'In all games',
+    everywhereHint: 'The bot picks the best of everything the price scanner has collected',
     noGames: 'No game is ticked, so the bot will not buy anything',
     money: 'How much to spend',
     maxPrice: 'One item, at most',
@@ -47,15 +46,7 @@ const useTexts = defineTexts(
 /** Правила закупки. */
 export function BuyingSettingsPage() {
   const t = useTexts()
-  const format = useFormat()
   const orders = useKnownOrders(useOrders({ show: 'standing', q: '', sort: '', page: 1 }).data)
-  const games = useParsedGames().data
-
-  const describe = (appId: string) => {
-    const game = games?.find((other) => other.app_id === appId)
-    return !games || game?.parsed_at ? undefined : game?.done ? t.part(format.percent((game.done / game.total) * 100)) : t.unknown
-  }
-
   return (
     <BuyingFrame orders={orders}>
       <SettingsForm part="buying">
@@ -69,14 +60,17 @@ export function BuyingSettingsPage() {
               }
               hint={t.whereHint}
             >
-              <GamePicker
-                label={t.pick}
-                games={settings.games.filter((game) => game.can_buy).map((game) => ({ ...game, note: describe(game.app_id) }))}
-                value={form.games}
-                onChange={set('games')}
+              <GameChoice
+                known={settings.games}
+                label={t.everywhere}
+                hint={t.everywhereHint}
+                isEverywhere={form.everywhere}
+                onEverywhere={set('everywhere')}
+                games={form.games}
+                onGames={set('games')}
               />
-              {form.games.length === 0 && <Note tone="warn">{t.noGames}</Note>}
-              <NoPrices games={form.games} />
+              {!form.everywhere && form.games.length === 0 && <Note tone="warn">{t.noGames}</Note>}
+              <NoPrices buying={form} />
             </Card>
             <Card title={t.money}>
               <FieldGrid>

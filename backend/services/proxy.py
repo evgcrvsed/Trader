@@ -40,6 +40,12 @@ class ProxyService:
     def get_working(self) -> list[ProxyRead]:
         return [proxy for proxy in self.get_all() if proxy.is_working]
 
+    def save_refusal(self, proxy_id: int, until: datetime | None) -> None:
+        """До какого времени Steam просил не частить с этого прокси. None — снова отвечает."""
+        with get_db() as session:
+            if proxy := ProxyRepository(session).get_by_id(proxy_id):
+                proxy.refused_until = until
+
     def save_list(self, text: str) -> None:
         """Заменяет список. У строк, которые не менялись, результат проверки остаётся."""
         urls, wrong = [], []

@@ -1,12 +1,12 @@
 from collections import defaultdict
-from collections.abc import Iterable
+from collections.abc import Collection, Iterable
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 from db.session import get_db
 from domain.deals import Trade, count_unsold
 from domain.flips import MARKUP, Flip, estimate
-from domain.orders import choose, fit
+from domain.orders import choose
 from models import Order
 from repositories.inventory import InventoryRepository
 from repositories.lot import LotRepository
@@ -17,12 +17,9 @@ from schemas.order import OrderRead
 from schemas.settings import BuyerSettings
 from services.deal import DealService
 from services.market_item import MarketItemService
-from steam.models import GameOptions
+from steam.models import COMMON_CONTEXT, Game, GameOptions
 from steam.schemas import BuyOrder
 
-# Где бот умеет закупать
-GAMES = (GameOptions.TF2, GameOptions.DOTA2, GameOptions.CS, GameOptions.RUST, GameOptions.DST, GameOptions.STEAM)
-APP_IDS = [game.app_id for game in GAMES]
 GRACE = timedelta(minutes=10)  # только что поставленной заявки в списке Steam может ещё не быть
 
 
@@ -107,13 +104,12 @@ class OrderService:
 
     # Что заказать и что купили
 
-    def get_plan(self, settings: BuyerSettings, balance: int | None, limit: int | None = None, paused: Iterable[ItemKey] = ()) -> list[Flip]:
+    def get_plan(self, settings: BuyerSettings, balance: int | None, paused: Iterable[ItemKey] = ()) -> list[Flip]:
         """Что сейчас стоит заказать, сначала самое выгодное. Пока такой предмет у нас есть, второй не берём.
 
-        balance — дороже него Steam заявку не примет, limit — на какую сумму он разрешает их все вместе,
-        paused — что сейчас поставить не выйдет: места под это не держим.
+        balance — дороже него Steam заявку не примет, paused — что сейчас поставить не выйдет.
         """
-        items = {item.key: item for app_id in settings.games for item in MarketItemService().get_priced(app_id)}
+        items = {item.key: item for item in MarketItemService().get_candidates(None if settings.everywhere else settings.games)}
         prices = {order.key: order.price for order in self.get_standing()}
         for key in prices.keys() & items.keys():
             if items[key].buy_order == prices[key]:
@@ -126,7 +122,7 @@ class OrderService:
         plan = choose((estimate(item, wallet) for item in items.values()), max_price, settings.min_profit)
         if self.get_unsold_money() >= settings.max_unsold:  # новых не ставим, а стоящие не снимаем: иначе дёргали бы их после каждой сделки
             plan = [flip for flip in plan if flip.item.key in prices]
-        return plan if limit is None else fit(plan, limit, prices)
+        return plan
 
     def get_rough(self, orders: Iterable[OrderRead]) -> set[ItemKey]:
         """На какие из этих предметов мы знаем только примерную цену."""
@@ -165,6 +161,21 @@ class OrderService:
 
         return [trade for trade in self._get_trades() if trade.purchase and is_ours(trade)]
 
+    def get_ripe_games(self, known: Collection[str]) -> list[Game]:
+        """Игры кроме known, где лежит купленное по заявкам и его уже можно продавать: неделя после покупки прошла."""
+        now = datetime.now(UTC)
+        app_ids = {
+            trade.purchase.app_id for trade in self.get_purchases() if trade.sale is None and trade.purchase.app_id not in known
+            and trade.purchase.made_at <= now - timedelta(days=GameOptions.get_hold_days(trade.purchase.app_id))
+        }
+        contexts = DealService().get_contexts(app_ids)
+        titles = {game.app_id: game.title for game in MarketItemService().get_games()}
+        return [Game(app_id, contexts.get(app_id, COMMON_CONTEXT), titles.get(app_id) or app_id) for app_id in sorted(app_ids)]
+
+    def get_unsold(self) -> set[ItemKey]:
+        """Что купили по заявкам и ещё не продали."""
+        return {trade.purchase.key for trade in self.get_purchases() if trade.sale is None}
+
     def get_unsold_money(self) -> int:
         """Сколько денег лежит в купленном по заявкам, но ещё не проданном."""
         return count_unsold(self.get_purchases())
@@ -174,12 +185,11 @@ class OrderService:
         unsold = {trade.purchase.key for trade in self._get_trades() if trade.sale is None}
         with get_db() as session:
             on_sale = {ItemKey(lot.app_id, lot.name) for lot in LotRepository(session).get_all() if lot.account_id == self.account_id}
-            inventories = InventoryRepository(session, self.account_id)
-            in_inventory = {ItemKey(app_id, item['name']) for app_id in APP_IDS for item in inventories.get_last(app_id).values()}
-            return unsold | on_sale | in_inventory
+            in_inventory = InventoryRepository(session, self.account_id).get_all_names()
+            return unsold | on_sale | {ItemKey(*names) for names in in_inventory}
 
     def _get_trades(self) -> list[Trade]:
-        return [trade for trade in DealService().get_trades(APP_IDS) if trade.last.account_id == self.account_id]
+        return [trade for trade in DealService().get_trades() if trade.last.account_id == self.account_id]
 
     def get_highest_price(self, app_id: str, name: str, is_alone: bool) -> int | None:
         """Дороже этого купленное по заявке не выставляем. None — этот предмет бот не покупал, и правило не для него.
@@ -188,7 +198,7 @@ class OrderService:
         is_alone — чужих лотов нет, поправить некому, и тогда берём меньшую.
         """
         key = ItemKey(app_id, name)
-        if app_id not in APP_IDS or not any(trade.purchase.key == key and trade.sale is None for trade in self.get_purchases()):
+        if key not in self.get_unsold():
             return None
         with get_db() as session:
             item = MarketItemRepository(session).get_by_id(key)

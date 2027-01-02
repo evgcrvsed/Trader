@@ -18,6 +18,8 @@ const useTexts = defineTexts(
     allState: (done: number, total: number) => `Собрано ${ru.number(done)} из ${ru.number(total)}`,
     other: 'Другая игра',
     choose: 'выбрать',
+    archive: 'Архив',
+    archived: (count: number) => `${ru.count(count, 'игра', 'игры', 'игр')}, где нечего взять`,
     good: (title: string, count: number) => (count > 0 ? `${title}, выгодных ${ru.number(count)}` : title),
     progress: (title: string) => `Сколько предметов ${title} уже проверено`,
     collected: (date: string) => `Собрана ${date}`,
@@ -33,6 +35,8 @@ const useTexts = defineTexts(
     allState: (done: number, total: number) => `Collected ${en.number(done)} of ${en.number(total)}`,
     other: 'Another game',
     choose: 'choose',
+    archive: 'Archive',
+    archived: (count: number) => `${en.count(count, 'game', 'games')} with nothing to buy`,
     good: (title: string, count: number) => (count > 0 ? `${title}, ${en.number(count)} good` : title),
     progress: (title: string) => `How many items of ${title} are already checked`,
     collected: (date: string) => `Collected ${date}`,
@@ -65,9 +69,11 @@ export function GameCards({ games, getState, chosen, onChoose }: GameCardsProps)
     pressed.current?.scrollIntoView({ block: 'nearest', inline: 'center' }) // на телефоне ряд листается вбок
   }, [chosen?.app_id])
   const sorted = sortGames(games, getState)
-  const top = sorted.length > SHOWN + 1 ? sorted.slice(0, SHOWN) : sorted
+  const useful = sorted.filter((game) => !game.is_archived)
+  const top = sorted.length > SHOWN + 1 ? (useful.length > 0 ? useful : sorted).slice(0, SHOWN) : sorted
   const shown = chosen && !top.includes(chosen) ? [chosen, ...top.slice(0, -1)] : top
-  const rest = sorted.filter((game) => !shown.includes(game))
+  const rest = sorted.filter((game) => !shown.includes(game) && !game.is_archived)
+  const archive = games.filter((game) => game.is_archived && !shown.includes(game)).sort((a, b) => a.title.localeCompare(b.title))
   const done = games.filter((game) => game.parsed_at).length
 
   const describe = (game: ParsedGame) => {
@@ -110,14 +116,24 @@ export function GameCards({ games, getState, chosen, onChoose }: GameCardsProps)
           </button>
         </li>
       ))}
-      {rest.length > 0 && (
+      {rest.length + archive.length > 0 && (
         <li className={css.rest}>
-          <Picker
-            label={t.other}
-            value=""
-            onChange={onChoose}
-            options={[{ value: '', label: t.choose }, ...rest.map((game) => ({ value: game.app_id, label: t.good(game.title, game.good) }))]}
-          />
+          {rest.length > 0 && (
+            <Picker
+              label={t.other}
+              value=""
+              onChange={onChoose}
+              options={[{ value: '', label: t.choose }, ...rest.map((game) => ({ value: game.app_id, label: t.good(game.title, game.good) }))]}
+            />
+          )}
+          {archive.length > 0 && (
+            <Picker
+              label={t.archive}
+              value=""
+              onChange={onChoose}
+              options={[{ value: '', label: t.archived(archive.length) }, ...archive.map((game) => ({ value: game.app_id, label: game.title }))]}
+            />
+          )}
         </li>
       )}
     </ul>

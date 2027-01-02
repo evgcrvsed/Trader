@@ -51,7 +51,7 @@ export function OrdersList({ show }: Pick<OrdersFilter, 'show'>) {
 
   return (
     <BuyingFrame orders={known}>
-      {settings && (settings.switches.buying || !isStanding) && <NoPrices games={settings.buying.games} />}
+      {settings && (settings.switches.buying || !isStanding) && <NoPrices buying={settings.buying} />}
       {known && (known.standing > 0 || known.bought > 0) && <Totals orders={known} />}
       <QueryState query={query} lines={8}>
         {(orders) => (

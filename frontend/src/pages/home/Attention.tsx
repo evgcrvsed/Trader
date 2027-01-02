@@ -5,6 +5,7 @@ import type { Home, Settings } from '@/api/types'
 import { STEAM } from '@/app/engines'
 import { SellButton } from '@/app/SellButton'
 import { defineTexts, en, ru, useFormat } from '@/i18n'
+import { useClearing } from '@/pages/buying/useClearing'
 import { Button, LinkButton, Note, useConfirm } from '@/ui'
 
 import { Problem } from './Problem'
@@ -15,7 +16,6 @@ const useTexts = defineTexts(
     bought: 'купленное',
     cards: 'выпавшие карточки',
     both: 'ни купленное, ни выпавшие карточки',
-    notSold: (games: string) => `Купленное в ${games} бот не продаёт: этих игр нет в настройках продажи`,
     cardsNotSold: 'Карточки выпадают, но не продаются: Steam не отмечен в настройках продажи',
     gems: (count: number) => `Пора вынуть гемы: ${ru.count(count, 'купленный курьер ждёт', 'купленных курьера ждут', 'купленных курьеров ждут')}`,
     toCouriers: 'К курьерам',
@@ -35,7 +35,6 @@ const useTexts = defineTexts(
     bought: 'what it has bought',
     cards: 'the cards that drop',
     both: 'what it has bought or the cards that drop',
-    notSold: (games: string) => `The bot does not sell what is bought in ${games}: these games are not in the selling settings`,
     cardsNotSold: 'Cards drop but do not sell: Steam is not ticked in the selling settings',
     gems: (count: number) => `Time to extract the gems: ${en.count(count, 'bought courier is', 'bought couriers are')} waiting`,
     toCouriers: 'To the couriers',
@@ -63,12 +62,10 @@ export function Attention({ home, settings }: { home: Home; settings: Settings }
 
   const { selling, buying, cards, couriers } = home
   const { switches } = settings
-  const isSold = (game: string) => settings.selling.games.includes(game)
-  const notSold = settings.games.filter((game) => switches.buying && settings.buying.games.includes(game.app_id) && !isSold(game.app_id))
   const hasCards = switches.cards && cards.left > 0
+  const clearing = useClearing(buying.standing)
   const clearOrders = async () => {
-    const hours = format.duration((buying.standing / settings.general.requests_per_minute) * 60_000)
-    if (!(await confirm({ title: t.clearTitle, text: t.clearText(buying.standing, hours), confirm: t.clearConfirm }))) return
+    if (!(await confirm({ title: t.clearTitle, text: t.clearText(buying.standing, clearing), confirm: t.clearConfirm }))) return
     await change.mutateAsync({ name: 'buying', isOn: false })
     trading.mutate({ account: status!.account!.id, isOn: true })
   }
@@ -85,12 +82,7 @@ export function Attention({ home, settings }: { home: Home; settings: Settings }
           {t.off(!hasCards ? t.bought : switches.buying ? t.both : t.cards)}
         </Note>
       )}
-      {switches.selling && notSold.length > 0 && (
-        <Note tone="warn" action={<SellButton games={notSold.map((game) => game.app_id)} />}>
-          {t.notSold(notSold.map((game) => game.title).join(', '))}
-        </Note>
-      )}
-      {switches.selling && hasCards && !isSold(STEAM) && (
+      {switches.selling && hasCards && !settings.selling.games.includes(STEAM) && (
         <Note tone="warn" action={<SellButton games={[STEAM]} />}>{t.cardsNotSold}</Note>
       )}
       {switches.buying && buying.unsold >= settings.buying.max_unsold && (

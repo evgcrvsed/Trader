@@ -54,6 +54,7 @@ class SellerBot(BaseBot):
         self.refused: set[str] = set()  # эти экземпляры Steam не принял, поэтому сначала предлагаем другие такие же
         self.review_patience = Patience(self.log)  # отдельно: удачная проверка лота не прощает сбоев при продаже
         self.market_minimum = 0
+        self.bought: set[ItemKey] = set()  # купленное по заявкам продаём, даже если игру для продажи не выбрали
 
     @property
     def min_price(self) -> int:
@@ -62,6 +63,7 @@ class SellerBot(BaseBot):
 
     def process(self) -> None:
         self.market_minimum = self.prices.get_minimum()
+        self.bought = self.orders.get_unsold()
         on_sale = self._review_lots()
         found = self._find_items(on_sale)
         self.log.info('К продаже разных предметов: %d', len(found))
@@ -79,6 +81,9 @@ class SellerBot(BaseBot):
             self.log.warning('Ждут подтверждения в Steam Guard: %d, повторю в начале следующего круга', len(self.unconfirmed))
         self.log.info('Готово, выставил %d', listed)
 
+    def _is_for_sale(self, key: ItemKey) -> bool:
+        return key.app_id in self.settings.games or key in self.bought
+
     def _refresh_wallet(self) -> None:
         wallet = self.steam.get_wallet_info()
         if wallet is None:
@@ -95,14 +100,14 @@ class SellerBot(BaseBot):
         self.lots.replace_all(self.account_id, my_lots)
         self.log.info('Лотов на маркете: %d', len(my_lots))
         # Подтверждаем до проверки цен: она долгая и может прерваться. Лоты других игр — дело владельца
-        self.unconfirmed = {lot.listing_id for lot in my_lots if lot.is_waiting and lot.app_id in self.settings.games}
+        self.unconfirmed = {lot.listing_id for lot in my_lots if lot.is_waiting and self._is_for_sale(ItemKey(lot.app_id, lot.name))}
         self._confirm()
 
         if any(lot.price != get_buyer_price(lot.seller_price, self.wallet) for lot in my_lots):
             self._refresh_wallet()  # Steam меняет комиссии вслед за курсом, без этого промахнёмся мимо первого места
         lots = group(my_lots)
         for number, (key, group_lots) in enumerate(lots.items(), start=1):
-            if key.app_id not in self.settings.games:
+            if not self._is_for_sale(key):
                 continue
             self.show('Проверяю, не перебили ли цену', item=key, look=group_lots[0].look, number=number, total=len(lots))
             with self.review_patience.attempt(key.name):
@@ -141,8 +146,9 @@ class SellerBot(BaseBot):
         """Предметы, которые пора выставить: не больше лимита одинаковых вместе с уже выставленными."""
         ignored = self.ignored_items.get_active_keys()
         found: dict[ItemKey, list[InventoryItem]] = {}
-        for number, game in enumerate(map(GameOptions.by_app_id, self.settings.games), start=1):
-            self.show('Ищу в инвентаре, что продать: %s', game.title, number=number, total=len(self.settings.games))
+        games = [*map(GameOptions.by_app_id, self.settings.games), *self.orders.get_ripe_games(self.settings.games)]
+        for number, game in enumerate(games, start=1):
+            self.show('Ищу в инвентаре, что продать: %s', game.title, number=number, total=len(games))
             try:
                 inventory = self.inventories.get(game)
             except TooManyRequests:
@@ -152,7 +158,10 @@ class SellerBot(BaseBot):
                 self.log.info('%s: Steam не отдал инвентарь, вернусь к нему в следующий раз', game.title)
                 continue
 
-            sellable = group(item for item in inventory if item.can_be_sold and (item.app_id, item.name) not in ignored)
+            sellable = group(
+                item for item in inventory
+                if item.can_be_sold and (item.app_id, item.name) not in ignored and self._is_for_sale(ItemKey(item.app_id, item.name))
+            )
             count = 0
             for key, items in sellable.items():
                 free = self.settings.max_per_item - len(on_sale.get(key, []))

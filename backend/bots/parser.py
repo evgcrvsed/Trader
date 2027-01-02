@@ -1,11 +1,11 @@
 from bisect import bisect_left
 from datetime import UTC, datetime, timedelta
-from functools import cache
+from functools import cache, partial
 from typing import Any
 
 from bots.base import BaseBot
 from core.language import tr
-from core.telegram import IMPORTANT
+from domain.flips import is_gap_wide
 from domain.pricing import get_junk_price
 from schemas.market_item import ItemKey, MarketGameRead, ParsedGameRead
 from schemas.settings import ParserSettings
@@ -15,7 +15,7 @@ from steam.client import SteamClient
 from steam.exceptions import TooManyRequests
 from steam.market import MANY_LOTS_FIRST, SteamMarket
 from steam.models import Currency, GameOptions
-from steam.readers import AccountReader, Reader, unwrap
+from steam.readers import AccountReader, Desk, Errand, GuestPool, Reader, unwrap
 from steam.schemas import FoundItem, OrderBook, SearchPage, Variant
 
 SALES_LIFETIME = timedelta(days=1)  # после перезапуска продажи недавних предметов заново не спрашиваем
@@ -25,7 +25,6 @@ MAX_LOTS = 50
 MIN_LOTS = 5
 VARIANTS = 10  # в CS у скина в одной строке лоты всех степеней износа, StatTrak и сувениров
 SMALL_GAME = 1800  # предметов: такую быстрее прочитать целиком, чем искать, где в ней середина
-BIG_GAME = 1000  # о том, что собраны игры поменьше, в Telegram не пишем: их на маркете больше двухсот
 GAMES_LIFETIME = timedelta(days=7)
 NOTES = {GameOptions.STEAM.app_id: 'карточки, фоны, смайлики'}
 
@@ -39,6 +38,7 @@ class ParserBot(BaseBot):
     """Собирает предметы игр, на которых можно заработать: цены и продажи. Сначала пробует каждую игру понемногу."""
 
     name = 'Парсер'
+    desk = Desk.PAGES  # без чего ему не работать
 
     def __init__(self, steam: SteamClient, reader: Reader, items: MarketItemService, settings: ParserSettings) -> None:
         super().__init__(steam)
@@ -49,7 +49,7 @@ class ParserBot(BaseBot):
         self.stuck_game: str | None = None
 
     def next_game(self) -> ParsedGameRead | None:
-        return self.items.get_next_game(self.settings.games, self.settings.portion, self.stuck_game)
+        return self.items.get_next_game(self.items.get_games_to_scan(self.settings), self.settings.portion, self.stuck_game)
 
     def has_work(self) -> bool:
         return self.next_game() is not None or self._are_games_old()
@@ -58,7 +58,7 @@ class ParserBot(BaseBot):
         return self.items.are_market_games_old(datetime.now(UTC) - GAMES_LIFETIME)
 
     def process(self) -> None:
-        """Страница поиска, до 30 предметов, а через прокси сразу много страниц. Это две-три минуты."""
+        """Страница поиска, до 30 предметов, а через прокси сразу много страниц. Это несколько минут."""
         if self._are_games_old():
             return self._load_games()
         game = self.next_game()
@@ -78,11 +78,14 @@ class ParserBot(BaseBot):
             self.log.info('%s: проверено предметов: %d из %d', title, game.next_start, game.total)
         if not items or game.next_start >= game.total:
             game.next_start, game.parsed_at = 0, datetime.now(UTC)
-            self.log.info('%s: собрал, результат на странице «Парсер цен»', title, extra=IMPORTANT if game.total >= BIG_GAME else None)
+            if good := self.items.count_good().get(game.app_id):
+                self.log.info('%s: собрал, выгодных предметов %d', title, good)
+            else:
+                self.log.info('%s: собрал, ничего стоящего, убрал в архив', title)
         self.items.save_game(game)
         self.stuck_game = None
-        if game.parsed_at and len(self.settings.games) > 1 and self.next_game() is None:
-            self.log.info('Собрал все выбранные игры: %d', len(self.settings.games), extra=IMPORTANT)
+        if game.parsed_at and self.next_game() is None:
+            self.log.info('Собрал все игры, через день начну обновлять цены')
 
     @staticmethod
     def _get_title(game: ParsedGameRead) -> str:
@@ -100,7 +103,8 @@ class ParserBot(BaseBot):
         titles = self.reader.ask(lambda reader: reader.market.get_games())
         sizes: dict[str, int] = {}
         if not isinstance(self.reader, AccountReader):  # это по запросу на игру, аккаунту такое долго
-            for app_id, answer in self.reader.read(lambda reader, app_id: reader.market.search(app_id, 0, {}, MANY_LOTS_FIRST), list(titles)):
+            answers = self.reader.read(lambda reader, app_id: reader.market.search(app_id, 0, {}, MANY_LOTS_FIRST), titles)
+            for app_id, answer in answers:
                 if not isinstance(answer, Exception):
                     sizes[app_id] = answer.total
         self.items.save_market_games(MarketGameRead(app_id=app_id, title=title, items=sizes.get(app_id)) for app_id, title in titles.items())
@@ -137,17 +141,33 @@ class ParserBot(BaseBot):
         """Проверяет предметы и возвращает, было ли среди них что проверять."""
         cheap = max(self.settings.min_price, get_junk_price(self.items.get_market_minimum()))
         known = self.items.get_with_sales(game.app_id, datetime.now(UTC) - SALES_LIFETIME)
-        end = game.next_start + len(items)
+        end, wallet = game.next_start + len(items), self.items.get_wallet()
         wanted = {
             number: item for number, item in enumerate(items, game.next_start + 1)
             if item.name not in known and self._is_interesting(item, cheap)
         }
 
-        def load(reader: Any, number: int) -> list[Variant]:
+        def load_page(reader: Any, number: int) -> list[Variant]:
             item = wanted[number]
             self.show('Изучаю цену и продажи', item=ItemKey(game.app_id, item.name), look=item.look, number=number, total=game.total)
             return self._load_variants(reader.market, game.app_id, item)
 
+        def load_book(reader: Any, number: int) -> list[Variant] | Errand:
+            """Через прокси начинаем со стакана: его дают всем. Продажи дают не всем, поэтому узнаём их, только если можно заработать."""
+            item = wanted[number]
+            if item.has_wear:
+                return Errand(Desk.PAGES, load_page)
+            self.show('Изучаю цену и продажи', item=ItemKey(game.app_id, item.name), look=item.look, number=number, total=game.total)
+            book = reader.market.get_order_book(game.app_id, item.name)
+            if book is None or not is_gap_wide(book, wallet):
+                return [Variant(name=item.name, look=item.look, book=book)]
+            return Errand(Desk.PAGES, partial(load_sales, book))
+
+        def load_sales(book: OrderBook, reader: Any, number: int) -> list[Variant]:
+            item = wanted[number]
+            return [Variant(name=item.name, look=item.look, history=reader.market.get_price_history(game.app_id, item.name), book=book)]
+
+        load, desk = (load_book, Desk.BOOKS) if isinstance(self.reader, GuestPool) else (load_page, Desk.PAGES)
         left = set(wanted)
 
         def finish(number: int) -> None:
@@ -156,7 +176,7 @@ class ParserBot(BaseBot):
             self.items.save_game(game)  # счётчик в кабинете идёт по предметам
 
         unfinished: dict[int, list[Variant]] = {}
-        for number, answer in self.reader.read(load, list(wanted)):
+        for number, answer in self.reader.read(load, wanted, desk):
             with self.patience.attempt(wanted[number].name):
                 variants = unwrap(answer)
                 if any(self._needs_book(game.app_id, variant) for variant in variants):
@@ -167,7 +187,7 @@ class ParserBot(BaseBot):
 
         books: dict[str, OrderBook] = {}
         names = [variant.name for variants in unfinished.values() for variant in variants if self._needs_book(game.app_id, variant)]
-        for name, answer in self.reader.read(lambda reader, name: reader.market.get_order_book(game.app_id, name), names):
+        for name, answer in self.reader.read(lambda reader, name: reader.market.get_order_book(game.app_id, name), names, Desk.BOOKS):
             with self.patience.attempt(name):
                 books[name] = unwrap(answer)
         for number, variants in unfinished.items():
@@ -194,11 +214,12 @@ class ParserBot(BaseBot):
 
     def _needs_book(self, app_id: str, variant: Variant) -> bool:
         """На странице стакан есть не у всех. Спрашиваем его отдельно, только если на предмете можно заработать."""
-        return variant.book is None and self.items.can_pay_off(app_id, variant.history)
+        return variant.book is None and variant.history is not None and self.items.can_pay_off(app_id, variant.history)
 
     def _save(self, app_id: str, variants: list[Variant]) -> None:
         self.items.save_found(app_id, variants)
         for variant in variants:
             if variant.book:
                 PriceService.save(app_id, variant.name, variant.book)
-            self.items.save_history(app_id, variant.name, variant.history, variant.book)
+            if variant.history:
+                self.items.save_history(app_id, variant.name, variant.history, variant.book)

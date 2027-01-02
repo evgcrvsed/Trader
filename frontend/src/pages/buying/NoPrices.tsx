@@ -1,6 +1,7 @@
 import { PackageSearch, Power } from 'lucide-react'
 
 import { useSettings, useSwitch } from '@/api/queries'
+import type { BuyingSettings } from '@/api/types'
 import { defineTexts } from '@/i18n'
 import { Button, LinkButton, Note } from '@/ui'
 
@@ -23,12 +24,12 @@ const useTexts = defineTexts(
   },
 )
 
-/** Цены собирает парсер, и без него закупка так и не узнает, что заказывать. games — где собираемся покупать. */
-export function NoPrices({ games }: { games: string[] }) {
+/** Цены собирает парсер, и без него закупка так и не узнает, что заказывать. buying — где собираемся покупать. */
+export function NoPrices({ buying }: { buying: BuyingSettings }) {
   const t = useTexts()
   const settings = useSettings().data
   const change = useSwitch()
-  const lost = useMissingPrices(games)?.lost
+  const lost = useMissingPrices(buying)?.lost
   if (!settings || !lost?.length) return null
 
   const isOff = !settings.switches.parser

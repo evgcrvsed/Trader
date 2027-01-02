@@ -12,6 +12,9 @@ class Game(NamedTuple):
     title: str
 
 
+COMMON_CONTEXT = '2'  # почти у всех игр инвентарь один, под этим номером
+
+
 class GameOptions:
     STEAM = Game('753', '6', 'Steam')
     DOTA2 = Game('570', '2', 'Dota 2')

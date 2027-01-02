@@ -23,7 +23,7 @@ from steam.client import SteamClient
 from steam.exceptions import ApiException, PurchaseRefused, PurchaseUnclear, TooManyRequests
 from steam.market import BY_NAME
 from steam.models import Currency
-from steam.readers import AccountReader, Reader, unwrap
+from steam.readers import AccountReader, Desk, Reader, unwrap
 from steam.schemas import FoundItem, ItemPage, Offer, SearchPage
 from steam.store import SteamStore
 
@@ -41,6 +41,7 @@ class BargainBot(BaseBot):
     """Ищет на распродаже Steam игры, карточки из которых стоят дороже самой игры. Если владелец разрешил, сам их и покупает."""
 
     name = 'Распродажа'
+    desk = Desk.PAGES  # без чего ему не работать
 
     def __init__(
         self, steam: SteamClient, reader: Reader, items: MarketItemService, bargains: BargainService, purchases: PurchaseService,
@@ -115,7 +116,8 @@ class BargainBot(BaseBot):
                 self.pause(STORE_PAUSE)
             self.show('Читаю, на какие игры скидка', number=start, total=total if start else 0)
             starts = range(start, min(total, start + size * self.reader.pages), size)
-            pages = [unwrap(page) for _, page in self.reader.read(lambda reader, start: reader.store.get_discounts(start), starts)]
+            answers = self.reader.read(lambda reader, start: reader.store.get_discounts(start), starts, Desk.STORE)
+            pages = [unwrap(page) for _, page in answers]
             offers += [offer for page in pages for offer in page.offers if 0 < offer.price <= self.settings.max_price]
             start, total = starts[-1] + size, pages[0].total
             if not total:  # скидки в Steam есть всегда. Поверить пустому ответу значит забыть всё, что нашли
@@ -138,7 +140,7 @@ class BargainBot(BaseBot):
         ids = list(dict.fromkeys([offer.id for offer in offers] + [f'app/{app_id}' for offer in offers for app_id in offer.app_ids]))
         parts = [ids[start:start + DETAILS_AT_ONCE] for start in range(0, len(ids), DETAILS_AT_ONCE)]
         with suppress(ApiException, TooManyRequests):
-            for _, answer in self.reader.read(lambda reader, part: reader.store.get_details(part), parts):
+            for _, answer in self.reader.read(lambda reader, part: reader.store.get_details(part), parts, Desk.STORE):
                 if not isinstance(answer, Exception):
                     details |= answer
         if not details:

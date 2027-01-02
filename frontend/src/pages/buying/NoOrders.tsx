@@ -45,12 +45,14 @@ const useTexts = defineTexts(
   },
 )
 
+const NOWHERE = { everywhere: false, games: [] }
+
 /** Почему список пуст и что с этим сделать. isStanding — смотрим стоящие заявки, а не очередь. */
 export function NoOrders({ orders, isStanding }: { orders: Orders; isStanding: boolean }) {
   const t = useTexts()
   const settings = useSettings().data
   const status = useStatus().data
-  const missing = useMissingPrices(settings?.buying.games ?? [])
+  const missing = useMissingPrices(settings?.buying ?? NOWHERE)
   if (!settings || !status || !missing) return null
 
   if (isStanding && !settings.switches.buying) return <HowItWorks hasPlan={orders.waiting > 0} />
