@@ -1,5 +1,4 @@
 import { Gamepad2, Plus } from 'lucide-react'
-import { useState } from 'react'
 
 import { useParsedGames } from '@/api/queries'
 import type { ParsedGame } from '@/api/types'
@@ -10,7 +9,7 @@ import { Empty, LinkButton, QueryState } from '@/ui'
 import { FindsFrame } from './FindsFrame'
 import { GameCards } from './GameCards'
 import { GameFinds } from './GameFinds'
-import { GameHeader } from './GameHeader'
+import { AllGamesHeader, GameHeader } from './GameHeader'
 import { countChecked, useGameStates } from './useGameStates'
 
 const useTexts = defineTexts(
@@ -47,19 +46,16 @@ export function FindsPage() {
   )
 }
 
-const findBiggest = (games: ParsedGame[]) => games.reduce((best, game) => (countChecked(game) > countChecked(best) ? game : best)).app_id
-
-/** Сначала открываем игру, в которой проверено больше всего: там уже есть на что посмотреть. */
+/** Сначала показываем всё лучшее сразу, а игру владелец выбирает, если захочет. */
 function Finds({ games }: { games: ParsedGame[] }) {
   const filters = useUrlFilters({ game: '' })
   const getState = useGameStates()
-  const [first] = useState(() => findBiggest(games)) // решаем один раз: иначе список сменится сам, когда вперёд вырвется другая игра
-  const find = (appId: string) => games.find((game) => game.app_id === appId)
-  const chosen = find(filters.values.game) ?? find(first) ?? games[0]!
+  const only = games.length === 1 ? games[0] : undefined
+  const chosen = games.find((game) => game.app_id === filters.values.game) ?? only
   return (
     <>
       <GameCards games={games} getState={getState} chosen={chosen} onChoose={filters.set('game')} />
-      <GameHeader game={chosen} state={getState(chosen)} />
+      {chosen ? <GameHeader game={chosen} state={getState(chosen)} /> : <AllGamesHeader games={games} />}
       <GameFinds game={chosen} />
     </>
   )

@@ -24,6 +24,16 @@ class ParsedGameRead(BaseModel):
     parsed_at: datetime | None = None
 
 
+class MarketGameRead(BaseModel):
+    """Игра, у которой есть предметы на маркете."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    app_id: str
+    title: str
+    items: int | None = None  # сколько в ней разных предметов
+
+
 class MarketItemRead(BaseModel):
     """Предмет вместе с последней ценой. Цены в копейках, как их платит покупатель."""
 

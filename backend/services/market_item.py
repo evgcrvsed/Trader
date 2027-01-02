@@ -2,14 +2,15 @@ from collections.abc import Collection, Iterable
 from datetime import UTC, datetime, timedelta
 
 from db.session import get_db
-from domain.demand import BUSY_SALES
+from domain.demand import BUSY_SALES, WARM_SALES
 from domain.flips import get_highest_order, get_order_price
 from domain.links import get_title
 from domain.replay import Replay, replay
 from domain.sales import YEAR, get_fair_price, summarize
+from repositories.market_game import MarketGameRepository
 from repositories.market_item import MarketItemRepository, ParsedGameRepository
 from repositories.price import PriceRepository
-from schemas.market_item import ItemKey, MarketItemRead, ParsedGameRead
+from schemas.market_item import ItemKey, MarketGameRead, MarketItemRead, ParsedGameRead
 from services.price import CHEAPEST_ITEM
 from steam.models import Currency, GameOptions
 from steam.schemas import NO_SELLERS, FoundItem, OrderBook, PriceHistory, Variant, WalletInfo
@@ -28,6 +29,22 @@ class MarketItemService:
         with get_db() as session:
             game = ParsedGameRepository(session).get_by_id(app_id)
             return ParsedGameRead.model_validate(game) if game else ParsedGameRead(app_id=app_id)
+
+    def get_market_games(self) -> list[MarketGameRead]:
+        """Все игры, у которых есть предметы на маркете, сначала самые большие."""
+        with get_db() as session:
+            return [MarketGameRead.model_validate(game) for game in MarketGameRepository(session).get_biggest_first()]
+
+    def are_market_games_old(self, since: datetime) -> bool:
+        with get_db() as session:
+            seen_at = MarketGameRepository(session).get_date()
+        return seen_at is None or seen_at < since
+
+    def save_market_games(self, games: Iterable[MarketGameRead]) -> None:
+        """Игры без предметов не нужны: собирать в них нечего."""
+        now = datetime.now(UTC)
+        with get_db() as session:
+            MarketGameRepository(session).replace_all([game.model_dump() | {'seen_at': now} for game in games if game.items != 0])
 
     def get_next_game(self, app_ids: Iterable[str], portion: int, stuck: str = '') -> ParsedGameRead | None:
         """Какую игру собирать дальше: сначала каждую понемногу, потом ту, где выгодное попадается чаще.
@@ -136,11 +153,23 @@ class MarketItemService:
         """Комиссии по последнему известному минимуму: кабинету незачем ради них ходить в Steam."""
         return WalletInfo(currency=Currency.RUB, market_minimum=self.get_market_minimum() // 3)
 
-    def get_priced(self, app_id: str, names: Collection[str] | None = None) -> list[MarketItemRead]:
-        """Предметы игры, у которых уже известна цена. С names — только эти."""
+    def count_priced(self, app_id: str | None) -> int:
+        """У скольких предметов известна цена. Без app_id — во всех играх."""
+        with get_db() as session:
+            return MarketItemRepository(session).count_priced(app_id)
+
+    def count_good(self) -> dict[str, int]:
+        """Сколько в каждой игре предметов, которые окупаются и которые хотя бы раз в неделю покупают."""
+        with get_db() as session:
+            return MarketItemRepository(session).count_good(WARM_SALES)
+
+    def get_priced(
+        self, app_id: str | None, names: Collection[str] | None = None, is_tested: bool = False, min_sold: int = 0,
+    ) -> list[MarketItemRead]:
+        """Предметы игры, у которых уже известна цена. С names — только эти, без app_id — во всех играх."""
         with get_db() as session:
             found = []
-            for item, price in MarketItemRepository(session).get_priced(app_id, names):
+            for item, price in MarketItemRepository(session).get_priced(app_id, names, is_tested, min_sold):
                 shown = MarketItemRead.model_validate(item)
                 for field in ('buy_order', 'sell_order', 'orders_count', 'sellers_count', 'checked_at', 'is_rough'):
                     setattr(shown, field, getattr(price, field))

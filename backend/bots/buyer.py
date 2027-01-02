@@ -33,7 +33,9 @@ SYNC_EVERY = timedelta(days=1)
 FAIL_PAUSE = timedelta(hours=1)
 GONE_PAUSE = timedelta(days=1)  # за это время покупка точно появится в сделках
 FRESH = timedelta(hours=1)  # по данным старше этого заявку не ставим: цена могла измениться
-LIFETIME = timedelta(days=1)  # стоящие перепроверяем раз в день и снимаем, если стало невыгодно
+LIFETIME = timedelta(hours=6)  # стоящие перепроверяем и снимаем, если стало невыгодно. За полдня перебивают каждую третью
+WATCHED_LIFETIME = timedelta(days=3)  # а если за ними присматривают через прокси, то реже: о переменах узнаем и так
+WATCHED_PAUSE = timedelta(hours=3)  # не смотрели дольше — считаем, что не присматривают
 FORGOTTEN = timedelta(days=30)  # предметы вне плана перечитываем раз в месяц: вдруг их снова стали покупать
 CONFIRM_ATTEMPTS = 3
 BIG_NEWS = 50  # о мелких перестановках в Telegram не пишем
@@ -50,6 +52,8 @@ class Memory:
     trial: tuple[ItemKey | None, str] = (None, '')  # предмет, на котором это проверяем, и номер заявки
     balance: int = 0
     limit: int | None = None  # на какую сумму можно поставить нам. Узнаём, когда Steam откажет
+    seen: dict[ItemKey, datetime] = field(default_factory=dict)  # когда на предмет поглядывали через прокси
+    doubts: set[ItemKey] = field(default_factory=set)  # где при этом что-то изменилось: там нужна точная цена
 
 
 class BuyerBot(BaseBot):
@@ -67,11 +71,15 @@ class BuyerBot(BaseBot):
         self.orders = orders
         self.settings = settings
         self.resume_at = 0.0
-        self.memory = self._memories.setdefault(orders.account_id, Memory())
+        self.memory = self.get_memory(orders.account_id)
         self.was_on = False  # была ли закупка включена в прошлый проход
         self.is_stopping = False  # закупку выключили, снимаем заявки
         self.is_swept = False  # сняли все, и Steam это подтвердил
         self.placed = 0
+
+    @classmethod
+    def get_memory(cls, account_id: int) -> Memory:
+        return cls._memories.setdefault(account_id, Memory())
 
     @classmethod
     def forget(cls, account_id: int) -> None:
@@ -142,21 +150,29 @@ class BuyerBot(BaseBot):
         """Сначала снять лишнее, потом по плану от самого выгодного. Снятое ради новой цены поставит следующий проход."""
         flips = {flip.item.key: flip for flip in plan}
         orders = {order.key: order for order in standing}
+        rough = self.orders.get_rough(standing) if plan else set()  # закупку выключили — снимаем всё, и цены не нужны
         for key, order in orders.items():
             if not order.order_id or key in paused:
                 continue
-            flip = flips.get(key)
-            if flip and flip.item.is_rough:  # по примерной цене не судим, ниже узнаем точную
+            if key in rough:  # по примерной цене не судим, сначала узнаем точную
+                yield key, partial(self._refresh, key, order)
                 continue
+            flip = flips.get(key)
             is_bad = flip is None or is_too_expensive(order.price, flip)
             if is_bad or can_move and should_move(order.price, flip.cost, flip.item.buy_order):
                 yield key, partial(self._cancel, order)
 
+        doubts = self.memory.doubts.copy() - rough
+        for key in sorted(doubts - paused, key=lambda key: key not in orders):  # сначала те, что уже стоят
+            yield key, partial(self._refresh, key, orders.get(key))
+
+        watched_since = datetime.now(UTC) - WATCHED_PAUSE
         for key, flip in flips.items():
-            if key in paused:
+            if key in paused or key in doubts or key in rough:
                 continue
             is_standing = key in orders
-            lifetime = LIFETIME if is_standing else FRESH
+            is_watched = key in self.memory.seen and self.memory.seen[key] > watched_since
+            lifetime = (WATCHED_LIFETIME if is_watched else LIFETIME) if is_standing else FRESH
             # Цену мог недавно узнать и продавец, но без продаж она ничего не говорит о том, сколько предмет стоит на самом деле
             if flip.item.is_rough or min(flip.item.checked_at, flip.item.sold_checked_at) < datetime.now(UTC) - lifetime:
                 yield key, partial(self._refresh, key, orders.get(key))
@@ -170,6 +186,7 @@ class BuyerBot(BaseBot):
 
     def _refresh(self, key: ItemKey, order: OrderRead | None = None) -> bool:
         self.show('Проверяю, выгодно ли ещё покупать' if order else 'Узнаю свежую цену', item=key)
+        self.memory.doubts.discard(key)
         page = self.steam.market.get_item(*key)
         book = page.book
         if order and order.price == book.buy_order:  # иначе заявка только дорожала бы: за своей же ценой не видно, что чужие ушли

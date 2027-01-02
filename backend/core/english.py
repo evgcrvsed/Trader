@@ -112,7 +112,6 @@ ENGLISH: dict[str, str] = {
     'История загружена целиком': 'The whole history is loaded',
 
     # Сбор цен: bots/parser.py
-    'скины оружия': 'weapon skins',
     'карточки, фоны, смайлики': 'cards, backgrounds, emoticons',
     'Листаю предметы: %s': 'Browsing items: %s',
     'Изучаю цену и продажи': 'Studying the price and sales',
@@ -293,6 +292,18 @@ ENGLISH: dict[str, str] = {
     'Steam просит не частить, попробуй через %d мин': 'Steam asks to slow down, try again in %d min',
     'Магазин Steam отдал пустой список скидок': 'The Steam store returned an empty list of discounts',
     'Внутренний сбой, подробности в журнале': 'An internal failure, see the log for details',
+
+    # Присмотр за заявками и все игры маркета: bots/watcher.py, bots/parser.py, steam/market.py
+    'Смотрю, не изменились ли цены у заявок': 'Checking whether the prices behind the orders have changed',
+    'Через прокси просмотрел заявок: %d, точную цену узнаю у %d': 'Orders looked through via proxies: %d, exact price needed for %d',
+    'Смотрю, не освободилось ли первое место': 'Checking whether the first place has become free',
+    'Первое место было слишком дорогим у предметов: %d, похоже, освободилось у %d':
+        'Items where the first place was too expensive: %d, it seems to be free for %d',
+    'Узнаю, какие игры есть на маркете': 'Finding out which games are on the market',
+    'На маркете есть предметы %d игр, выбрать нужные можно в настройках парсера':
+        'The market has items of %d games, choose the ones you need in the scanner settings',
+    'Собрал все выбранные игры: %d': 'Collected all the chosen games: %d',
+    'Steam не прислал список игр маркета': 'Steam did not send the list of market games',
     'Steam не пустил в корзину: HTTP %s, код %s': 'Steam did not let into the cart: HTTP %s, code %s',
     'Прокси больше не отвечают': 'The proxies do not answer any more',
     'Steam не отвечает гостям: %s': 'Steam does not answer guests: %s',

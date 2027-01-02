@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from models import Price
 from repositories.base import BaseRepository
 
-EXACT_LIFETIME = timedelta(days=2)  # до этого срока точная цена лучше свежей примерной: стоящие заявки проверяем раз в день
+EXACT_LIFETIME = timedelta(days=4)  # до этого срока точная цена лучше свежей примерной: заявки сверяем точно хотя бы раз в три дня
 
 
 class PriceRepository(BaseRepository[Price]):

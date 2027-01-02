@@ -157,6 +157,13 @@ class SteamMarket:
             query['price'] = {'unMin': 0, 'unMax': max_price, 'eCurrency': self.currency}
         return SearchPage.model_validate(self._check(self._query(ACTIONS, 'Search', query)))
 
+    def get_games(self) -> dict[str, str]:
+        """Все игры, у которых есть предметы на маркете: номер -> название."""
+        for line in self._load_page(f'{MARKET_PAGE}search').split('\n'):
+            if '"participatingApps"' in line:
+                return {app_id: game['name'] for app_id, game in json.loads(line)['participatingApps'].items()}
+        raise ApiException('Steam не прислал список игр маркета')
+
     def get_market_lots(self, app_id: str, name: str, start: int, max_price: int) -> MarketLotsPage:
         """Лоты предмета по одному не дороже max_price, сначала дешёвые, по 20 за раз."""
         query = {

@@ -7,7 +7,7 @@ from bots.base import BaseBot
 from core.language import tr
 from core.telegram import IMPORTANT
 from domain.pricing import get_junk_price
-from schemas.market_item import ItemKey, ParsedGameRead
+from schemas.market_item import ItemKey, MarketGameRead, ParsedGameRead
 from schemas.settings import ParserSettings
 from services.market_item import MarketItemService
 from services.price import PriceService
@@ -24,17 +24,15 @@ SEARCH_PAGE = 30
 MAX_LOTS = 50
 MIN_LOTS = 5
 VARIANTS = 10  # в CS у скина в одной строке лоты всех степеней износа, StatTrak и сувениров
-# В TF2 сорок тысяч предметов, а перепродажа у владельца окупалась только на скинах оружия
-SECTIONS = {
-    GameOptions.TF2.app_id: ('скины оружия', {'Quality': ['paintkitweapon']}),
-    GameOptions.STEAM.app_id: ('карточки, фоны, смайлики', {}),
-}
+SMALL_GAME = 1800  # предметов: такую быстрее прочитать целиком, чем искать, где в ней середина
+BIG_GAME = 1000  # о том, что собраны игры поменьше, в Telegram не пишем: их на маркете больше двухсот
+GAMES_LIFETIME = timedelta(days=7)
+NOTES = {GameOptions.STEAM.app_id: 'карточки, фоны, смайлики'}
 
 
 def get_note(app_id: str) -> str:
-    """Какую часть игры собираем. Пусто — игру целиком."""
-    note, _ = SECTIONS.get(app_id, ('', {}))
-    return tr(note)
+    """Что это за предметы, если по названию игры не понять."""
+    return tr(NOTES.get(app_id, ''))
 
 
 class ParserBot(BaseBot):
@@ -54,10 +52,15 @@ class ParserBot(BaseBot):
         return self.items.get_next_game(self.settings.games, self.settings.portion, self.stuck_game)
 
     def has_work(self) -> bool:
-        return self.next_game() is not None
+        return self.next_game() is not None or self._are_games_old()
+
+    def _are_games_old(self) -> bool:
+        return self.items.are_market_games_old(datetime.now(UTC) - GAMES_LIFETIME)
 
     def process(self) -> None:
         """Страница поиска, до 30 предметов, а через прокси сразу много страниц. Это две-три минуты."""
+        if self._are_games_old():
+            return self._load_games()
         game = self.next_game()
         if game is None:
             return
@@ -75,9 +78,11 @@ class ParserBot(BaseBot):
             self.log.info('%s: проверено предметов: %d из %d', title, game.next_start, game.total)
         if not items or game.next_start >= game.total:
             game.next_start, game.parsed_at = 0, datetime.now(UTC)
-            self.log.info('%s: собрал, результат на странице «Парсер цен»', title, extra=IMPORTANT)
+            self.log.info('%s: собрал, результат на странице «Парсер цен»', title, extra=IMPORTANT if game.total >= BIG_GAME else None)
         self.items.save_game(game)
         self.stuck_game = None
+        if game.parsed_at and len(self.settings.games) > 1 and self.next_game() is None:
+            self.log.info('Собрал все выбранные игры: %d', len(self.settings.games), extra=IMPORTANT)
 
     @staticmethod
     def _get_title(game: ParsedGameRead) -> str:
@@ -87,8 +92,19 @@ class ParserBot(BaseBot):
         return f'{title} ({note})' if note else title
 
     def _search(self, reader: Any, app_id: str, start: int) -> SearchPage:
-        _, filters = SECTIONS.get(app_id, ('', {}))
-        return reader.market.search(app_id, start, filters, MANY_LOTS_FIRST, self.settings.max_price)
+        return reader.market.search(app_id, start, {}, MANY_LOTS_FIRST, self.settings.max_price)
+
+    def _load_games(self) -> None:
+        """Какие игры вообще есть на маркете и сколько в них предметов: из них владелец выбирает, что собирать."""
+        self.show('Узнаю, какие игры есть на маркете')
+        titles = self.reader.ask(lambda reader: reader.market.get_games())
+        sizes: dict[str, int] = {}
+        if not isinstance(self.reader, AccountReader):  # это по запросу на игру, аккаунту такое долго
+            for app_id, answer in self.reader.read(lambda reader, app_id: reader.market.search(app_id, 0, {}, MANY_LOTS_FIRST), list(titles)):
+                if not isinstance(answer, Exception):
+                    sizes[app_id] = answer.total
+        self.items.save_market_games(MarketGameRead(app_id=app_id, title=title, items=sizes.get(app_id)) for app_id, title in titles.items())
+        self.log.info('На маркете есть предметы %d игр, выбрать нужные можно в настройках парсера', len(titles))
 
     def _load_items(self, game: ParsedGameRead, end: int) -> list[FoundItem]:
         """Предметы от того места, где остановились, и до end."""
@@ -108,6 +124,9 @@ class ParserBot(BaseBot):
 
         most = MAX_LOTS * VARIANTS if game.app_id == GameOptions.CS.app_id else MAX_LOTS
         total = self.reader.ask(lambda reader: self._search(reader, game.app_id, 0)).total
+        if total <= SMALL_GAME:
+            game.first, game.total = 0, total
+            return
         pages = range(0, total, SEARCH_PAGE)
         first = bisect_left(pages, True, key=lambda start: count_lots(start) <= most)
         last = bisect_left(pages, True, key=lambda start: count_lots(start) < MIN_LOTS)

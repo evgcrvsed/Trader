@@ -50,8 +50,8 @@ const useTexts = defineTexts(
   },
 )
 
-/** Список того, что выгодно купить в одной игре. */
-export function GameFinds({ game }: { game: ParsedGame }) {
+/** Список того, что выгодно купить в одной игре. Без game — во всех сразу. */
+export function GameFinds({ game }: { game?: ParsedGame }) {
   const t = useTexts()
   const format = useFormat()
   const sorts = useFlipSorts()
@@ -61,7 +61,7 @@ export function GameFinds({ game }: { game: ParsedGame }) {
   const isTested = filters.values.tested === 'yes'
   const page = Number(filters.values.page)
   const query = useFinds({
-    game: game.app_id,
+    game: game?.app_id ?? '',
     q,
     sort: sort as FlipSort,
     demand: demand as FindsFilter['demand'],
@@ -70,7 +70,7 @@ export function GameFinds({ game }: { game: ParsedGame }) {
     page,
   })
   const isFiltered = q !== '' || demand !== 'any' || margin !== '30' || isTested
-  const showAll = () => setParams({ game: game.app_id, demand: 'any', tested: 'no' }, { replace: true })
+  const showAll = () => setParams({ ...(game && { game: game.app_id }), demand: 'any', tested: 'no' }, { replace: true })
 
   return (
     <QueryState query={query} lines={8}>

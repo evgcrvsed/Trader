@@ -1,16 +1,24 @@
+import { Layers } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 
 import type { ParsedGame } from '@/api/types'
 import { defineTexts, en, ru, useFormat } from '@/i18n'
-import { GameImage, Progress } from '@/ui'
+import { GameImage, Picker, Progress } from '@/ui'
 
 import css from './GameCards.module.css'
 import { countChecked, type GameState } from './useGameStates'
 
 const COLORS: Record<GameState, string> = { collected: 'var(--good)', now: 'var(--accent)', waiting: 'var(--muted)', stopped: 'var(--muted)' }
 
+const SHOWN = 7 // карточками показываем самые полезные игры, остальные лежат в списке
+
 const useTexts = defineTexts(
   {
+    all: 'Все игры',
+    allState: (done: number, total: number) => `Собрано ${ru.number(done)} из ${ru.number(total)}`,
+    other: 'Другая игра',
+    choose: 'выбрать',
+    good: (title: string, count: number) => (count > 0 ? `${title}, выгодных ${ru.number(count)}` : title),
     progress: (title: string) => `Сколько предметов ${title} уже проверено`,
     collected: (date: string) => `Собрана ${date}`,
     now: (done: number, total: number) => `Собираю: ${ru.number(done)} из ${ru.number(total)}`,
@@ -21,6 +29,11 @@ const useTexts = defineTexts(
     stopped: (part: string) => `Проверено ${part}`,
   },
   {
+    all: 'All games',
+    allState: (done: number, total: number) => `Collected ${en.number(done)} of ${en.number(total)}`,
+    other: 'Another game',
+    choose: 'choose',
+    good: (title: string, count: number) => (count > 0 ? `${title}, ${en.number(count)} good` : title),
     progress: (title: string) => `How many items of ${title} are already checked`,
     collected: (date: string) => `Collected ${date}`,
     now: (done: number, total: number) => `Collecting: ${en.number(done)} of ${en.number(total)}`,
@@ -35,9 +48,13 @@ const useTexts = defineTexts(
 interface GameCardsProps {
   games: ParsedGame[]
   getState: (game: ParsedGame) => GameState
-  chosen: ParsedGame
-  onChoose: (appId: string) => void
+  chosen?: ParsedGame // нет — открыты все игры сразу
+  onChoose: (appId: string) => void // пусто — все игры
 }
+
+/** Сначала то, что бот собирает сейчас, потом игры, где выгодного нашлось больше. */
+const sortGames = (games: ParsedGame[], getState: GameCardsProps['getState']) =>
+  [...games].sort((a, b) => Number(getState(b) === 'now') - Number(getState(a) === 'now') || b.good - a.good || countChecked(b) - countChecked(a))
 
 /** Игры парсера: насколько каждая собрана. Нажал — ниже то, что в ней выгодно купить. */
 export function GameCards({ games, getState, chosen, onChoose }: GameCardsProps) {
@@ -46,7 +63,12 @@ export function GameCards({ games, getState, chosen, onChoose }: GameCardsProps)
   const pressed = useRef<HTMLLIElement>(null)
   useEffect(() => {
     pressed.current?.scrollIntoView({ block: 'nearest', inline: 'center' }) // на телефоне ряд листается вбок
-  }, [chosen.app_id])
+  }, [chosen?.app_id])
+  const sorted = sortGames(games, getState)
+  const top = sorted.length > SHOWN + 1 ? sorted.slice(0, SHOWN) : sorted
+  const shown = chosen && !top.includes(chosen) ? [chosen, ...top.slice(0, -1)] : top
+  const rest = sorted.filter((game) => !shown.includes(game))
+  const done = games.filter((game) => game.parsed_at).length
 
   const describe = (game: ParsedGame) => {
     const state = getState(game)
@@ -59,7 +81,21 @@ export function GameCards({ games, getState, chosen, onChoose }: GameCardsProps)
 
   return (
     <ul className={css.games}>
-      {games.map((game) => (
+      {games.length > 1 && (
+        <li ref={chosen ? undefined : pressed}>
+          <button type="button" className={css.game} aria-pressed={!chosen} onClick={() => onChoose('')}>
+            <span className={css.icon}>
+              <Layers size={18} />
+            </span>
+            <span className={css.title}>{t.all}</span>
+            <span className={css.state}>
+              <Progress value={done} total={games.length} label={t.all} color={done === games.length ? COLORS.collected : COLORS.now} />
+              <small>{t.allState(done, games.length)}</small>
+            </span>
+          </button>
+        </li>
+      )}
+      {shown.map((game) => (
         <li key={game.app_id} ref={game === chosen ? pressed : undefined}>
           <button type="button" className={css.game} aria-pressed={game === chosen} onClick={() => onChoose(game.app_id)}>
             <GameImage appId={game.app_id} />
@@ -74,6 +110,16 @@ export function GameCards({ games, getState, chosen, onChoose }: GameCardsProps)
           </button>
         </li>
       ))}
+      {rest.length > 0 && (
+        <li className={css.rest}>
+          <Picker
+            label={t.other}
+            value=""
+            onChange={onChoose}
+            options={[{ value: '', label: t.choose }, ...rest.map((game) => ({ value: game.app_id, label: t.good(game.title, game.good) }))]}
+          />
+        </li>
+      )}
     </ul>
   )
 }

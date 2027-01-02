@@ -47,6 +47,14 @@ class WalletInfo(SteamSchema):
         return 3 * self.market_minimum
 
 
+# Сверено с точными ценами своих заявок и лотов. После пересчёта цена расходится с настоящей на цент-два чужой валюты,
+# причём заявка всегда выходит дешевле. Мелкие деньги вроде тенге Steam и сам округляет, там погрешность в копейках
+CENTS_OFF = 2.5
+LEAST_ERROR = 40  # копеек
+NEAR_CENTS = 2  # заявки ближе друг к другу через чужую валюту не различить
+RATE_DRIFT = 0.005
+
+
 class OrderBook(SteamSchema):
     """Стакан предмета: лучшая заявка на покупку и самый дешёвый лот. Цены — что платит покупатель, в копейках."""
 
@@ -56,6 +64,12 @@ class OrderBook(SteamSchema):
     orders_count: int = Field(0, validation_alias='cBuyOrders')
     sellers_count: int = Field(0, validation_alias='cSellOrders')
     is_rough: bool = False  # переведена из чужой валюты: для поиска годится, а торговать по ней нельзя
+    # На сколько копеек пересчитанные цены могут отличаться от настоящих: заявка вниз и вверх, лот в обе стороны
+    order_error: int = Field(0, exclude=True)
+    order_excess: int = Field(0, exclude=True)
+    lot_error: int = Field(0, exclude=True)
+    near: int = Field(0, exclude=True)  # заявки, между которыми меньше стольких копеек, не различить
+    near_count: int = Field(0, exclude=True)  # сколько их рядом с лучшей, вместе с ней
     # Начала обеих очередей: цена, сколько по ней лотов или заявок, следующая цена… В базе не хранятся
     sell_levels: list[int] = Field([], validation_alias='rgCompactSellOrders', exclude=True)
     buy_levels: list[int] = Field([], validation_alias='rgCompactBuyOrders', exclude=True)
@@ -72,10 +86,21 @@ class OrderBook(SteamSchema):
     def exchange(self, rate: float, currency: int) -> Self:
         """Тот же стакан в другой валюте. Очереди не переводим: нужны они только своим лотам и заявкам."""
         sell_order = round(self.sell_order * rate) if self.has_sellers else NO_SELLERS
+        error, near = max(LEAST_ERROR, round(rate * CENTS_OFF)), max(NEAR_CENTS, LEAST_ERROR / rate if rate < 1 else 0)
         return self.model_copy(update={
             'buy_order': round(self.buy_order * rate), 'sell_order': sell_order, 'currency': currency, 'is_rough': True,
-            'sell_levels': [], 'buy_levels': [],
+            'sell_levels': [], 'buy_levels': [], 'order_error': error, 'lot_error': error,
+            'order_excess': LEAST_ERROR if rate < 1 else round(rate / 10), 'near': round((near + 1) * rate),
+            'near_count': sum(count for price, count in batched(self.buy_levels, 2) if price >= self.buy_order - near),
         })
+
+    def is_order_at(self, price: int) -> bool:
+        """Стоит ли лучшая заявка по этой цене, если не считать погрешности пересчёта."""
+        return -self.order_error - price * RATE_DRIFT <= self.buy_order - price <= self.order_excess
+
+    def is_lot_at(self, price: int) -> bool:
+        """То же о самом дешёвом лоте."""
+        return abs(self.sell_order - price) <= self.lot_error + price * RATE_DRIFT
 
     def get_cheapest_foreign(self, my_prices: Iterable[int]) -> int:
         """Самый дешёвый чужой лот: свои из очереди вычитаем."""

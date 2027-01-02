@@ -17,7 +17,7 @@ from steam.exceptions import ApiException, InvalidCredentials, TooManyRequests
 from steam.limiter import RateLimiter
 from steam.market import Priced, SteamMarket
 from steam.models import GameOptions
-from steam.schemas import ItemPage, SearchPage
+from steam.schemas import ItemPage, OrderBook, SearchPage
 from steam.session import SteamSession
 from steam.store import SteamStore
 
@@ -114,15 +114,18 @@ class GuestMarket(SteamMarket):
         return priced.exchange(self.rates.get(priced.currency, self), self.currency)
 
     def get_item(self, app_id: str, name: str) -> ItemPage:
-        """Самый дешёвый лот узнаём отдельно и точно, в рублях. Заявки и продажи гостю так не отдают."""
         item = super().get_item(app_id, name)
-        if not item.book.is_rough or not item.book.has_sellers:
-            return item
+        return item.model_copy(update={'book': self.make_lot_exact(app_id, name, item.book)})
+
+    def make_lot_exact(self, app_id: str, name: str, book: OrderBook) -> OrderBook:
+        """Самый дешёвый лот узнаём отдельно и точно, в рублях. Заявки и продажи гостю так не отдают."""
+        if not book.is_rough or not book.has_sellers:
+            return book
         try:
             price = self.get_lowest_price(app_id, name, self.currency)
         except (TooManyRequests, ApiException):  # не каждому адресу отвечают и на это, тогда обойдёмся примерной
-            return item
-        return item.model_copy(update={'book': item.book.model_copy(update={'sell_order': price})})
+            return book
+        return book.model_copy(update={'sell_order': price, 'lot_error': 0})
 
     def search(self, *args, **kwargs) -> SearchPage:
         page = super().search(*args, **kwargs)

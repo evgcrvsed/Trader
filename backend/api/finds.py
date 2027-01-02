@@ -8,16 +8,17 @@ from api.common import PAGE_SIZE, ItemView, get_game_title, get_page
 from api.flips import SORTS, FlipView, find
 from bots.parser import get_note
 from domain.couriers import HAMMER, CourierDeal
-from domain.demand import Demand
+from domain.demand import HOT_SALES, WARM_SALES
 from domain.flips import MIN_MARGIN, estimate
 from domain.links import make_url
 from domain.pricing import get_junk_price
 from domain.sales import YEAR
+from schemas.market_item import MarketGameRead
 from services.courier import APP_ID, CourierService
 from services.market_item import MarketItemService
 from services.settings import SettingsService
 
-DEMANDS = {'any': tuple(Demand), 'warm': (Demand.HOT, Demand.WARM), 'hot': (Demand.HOT,)}
+DEMANDS = {'any': 0, 'warm': WARM_SALES, 'hot': HOT_SALES}  # сколько раз в месяц предмет должны покупать
 
 router = APIRouter()
 
@@ -30,6 +31,7 @@ class GameView(BaseModel):
     note: str  # если собираем не всю, то какую часть
     done: int
     total: int
+    good: int  # сколько в ней предметов, которые окупаются
     parsed_at: datetime | None
     is_queued: bool
     is_current: bool  # с ней парсер работает сейчас или возьмётся за неё первой
@@ -67,15 +69,22 @@ def get_games() -> list[GameView]:
     service = MarketItemService()
     saved = {game.app_id: game for game in service.get_games()}
     settings = SettingsService().get_trade().parser
-    queue, current = settings.games, service.get_next_game(settings.games, settings.portion)
+    queue, current, good = settings.games, service.get_next_game(settings.games, settings.portion), service.count_good()
     return [
         GameView(
             app_id=app_id, title=get_game_title(app_id), note=get_note(app_id), done=game.next_start, total=game.total,
-            parsed_at=game.parsed_at, is_queued=app_id in queue, is_current=current is not None and app_id == current.app_id,
+            good=good.get(app_id, 0), parsed_at=game.parsed_at, is_queued=app_id in queue,
+            is_current=current is not None and app_id == current.app_id,
         )
         for app_id in dict.fromkeys([*queue, *saved])
         if (game := saved.get(app_id) or service.get_game(app_id))
     ]
+
+
+@router.get('/market-games')
+def get_market_games() -> list[MarketGameRead]:
+    """Из чего выбирать, что собирать парсеру: все игры маркета, сначала самые большие."""
+    return MarketItemService().get_market_games()
 
 
 @router.post('/games/{app_id}/restart')
@@ -87,27 +96,25 @@ def restart_game(app_id: str):
 
 @router.get('/finds')
 def get_finds(
-    game: str, q: str = '', sort: str = 'year', demand: str = 'warm', margin: int = MIN_MARGIN, is_tested: bool = True,
+    game: str = '', q: str = '', sort: str = 'year', demand: str = 'warm', margin: int = MIN_MARGIN, is_tested: bool = True,
     page: Annotated[int, Query(ge=1)] = 1,
 ):
+    """Что выгодно купить. Без game — во всех играх сразу."""
     service = MarketItemService()
-    junk, wallet, parsed = get_junk_price(service.get_market_minimum()), service.get_wallet(), service.get_game(game)
-    is_collected = bool(parsed and parsed.parsed_at)
+    junk, wallet = get_junk_price(service.get_market_minimum()), service.get_wallet()
+    collected = {parsed.app_id for parsed in service.get_games() if parsed.parsed_at}
     items = [
-        item for item in service.get_priced(game) if item.sell_order > junk
-        and not (is_collected and item.sold_checked_at < datetime.now(UTC) - YEAR)  # при новом сборе не встретился, цифры прежние
+        item for item in service.get_priced(game or None, is_tested=is_tested, min_sold=DEMANDS.get(demand, 0)) if item.sell_order > junk
+        and not (item.app_id in collected and item.sold_checked_at < datetime.now(UTC) - YEAR)  # при новом сборе не встретился, цифры прежние
     ]
-    flips = [flip for item in items if (flip := estimate(item, wallet)).margin >= max(margin, MIN_MARGIN)]
-    found = [
-        flip for flip in find(flips, q)
-        if flip.demand in DEMANDS.get(demand, DEMANDS['any']) and (not is_tested or (flip.item.trades_profit or 0) > 0)
-    ]
+    flips = (estimate(item, wallet) for item in items)
+    found = find([flip for flip in flips if flip.is_first and flip.margin >= max(margin, MIN_MARGIN)], q)  # не первой заявке не продают
     found.sort(key=SORTS.get(sort, SORTS['year']), reverse=True)
     return {
         'rows': [FlipView.of(flip) for flip in get_page(found, page)],
         'count': len(found),
         'page_size': PAGE_SIZE,
-        'priced': len(items),
+        'priced': service.count_priced(game or None),
         'year_profit': sum(flip.item.trades_profit or 0 for flip in found),
         'total': sum(flip.cost for flip in found),
     }

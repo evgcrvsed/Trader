@@ -103,8 +103,10 @@ export const useDeals = (filter: DealsFilter) =>
 
 export const useParsedGames = () => useQuery({ queryKey: ['games'], queryFn: get<T.ParsedGame[]>('/games'), refetchInterval: 15 * SECOND })
 
+export const useMarketGames = () => useQuery({ queryKey: ['market-games'], queryFn: get<T.MarketGame[]>('/market-games'), staleTime: MINUTE })
+
 export interface FindsFilter {
-  game: string
+  game: string // пусто — все игры сразу
   q: string
   sort: T.FlipSort
   demand: 'any' | 'warm' | 'hot'
@@ -116,7 +118,6 @@ export const useFinds = (filter: FindsFilter) =>
   useQuery({
     queryKey: ['finds', filter],
     queryFn: get<T.Finds>(withQuery('/finds', { ...filter })),
-    enabled: filter.game !== '',
     refetchInterval: MINUTE,
     placeholderData: keepPreviousData,
   })

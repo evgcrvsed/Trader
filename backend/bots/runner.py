@@ -17,6 +17,7 @@ from bots.couriers import CourierBot
 from bots.history import HistoryBot
 from bots.parser import ParserBot
 from bots.seller import SellerBot
+from bots.watcher import WatcherBot
 from core.control import Stopper, StopRequested
 from core.language import tr
 from core.live import Step, live
@@ -90,11 +91,13 @@ def trade(
     guests = GuestPool(ProxyService().get_working, wallet.currency, guests_stopper, note_guest)
 
     def make_researchers(reader: Reader) -> list[BaseBot]:
-        """Те, кто только читает маркет: им всё равно, кто это делает, аккаунт или гости через прокси."""
+        """Те, кто только читает маркет: им всё равно, кто это делает, аккаунт или гости через прокси. Сначала самые важные."""
         researchers: list[BaseBot] = []
         if settings.bargains.is_on:
             bargains, purchases = BargainService(account.id), PurchaseService(account.id)
             researchers.append(BargainBot(steam, reader, MarketItemService(), bargains, purchases, settings.bargains, stopper.pause))
+        if isinstance(reader, GuestPool):  # аккаунт и так смотрит на свои заявки, когда узнаёт для закупки точные цены
+            researchers.append(WatcherBot(steam, reader, MarketItemService(), OrderService(account.id), SettingsService()))
         if settings.parser.is_on:
             researchers.append(ParserBot(steam, reader, MarketItemService(), settings.parser))
         return researchers

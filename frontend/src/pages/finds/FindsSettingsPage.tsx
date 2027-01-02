@@ -1,7 +1,9 @@
+import { useMarketGames } from '@/api/queries'
+import type { Settings } from '@/api/types'
 import { STEAM } from '@/app/engines'
 import { SettingsForm } from '@/app/SettingsForm'
-import { defineTexts } from '@/i18n'
-import { Card, FieldGrid, GamePicker, MoneyField, Note, NumberField } from '@/ui'
+import { defineTexts, en, ru } from '@/i18n'
+import { Card, FieldGrid, GamePicker, MoneyField, Note, NumberField, Skeleton } from '@/ui'
 
 import { FindsFrame } from './FindsFrame'
 import { useScanTime } from './useScanTime'
@@ -10,9 +12,10 @@ const useTexts = defineTexts(
   {
     games: 'Какие игры собирать',
     gamesHint:
-      'Бот узнаёт, почём покупают и продают предметы этих игр. В TF2 он смотрит только скины оружия: на остальном перепродажа не окупалась. У самого Steam предметов сотни тысяч, без прокси на них уйдут недели',
+      'Тут все игры, у которых есть предметы на маркете. Бот узнаёт, почём их покупают и продают. Через прокси весь маркет собирается за несколько часов, без них это недели',
     pick: 'Отметь игры',
     steam: 'карточки, фоны, смайлы',
+    itemsCount: (count: number) => ru.count(count, 'предмет', 'предмета', 'предметов'),
     noGames: 'Не отмечено ни одной игры, собирать нечего',
     items: 'Какие предметы смотреть',
     minPrice: 'Предметы от',
@@ -26,9 +29,10 @@ const useTexts = defineTexts(
   {
     games: 'Which games to scan',
     gamesHint:
-      'The bot finds out at what price the items of these games are bought and sold. In TF2 it looks at weapon skins only: reselling the rest did not pay off. Steam itself has hundreds of thousands of items, without proxies they take weeks',
+      'These are all the games with items on the market. The bot finds out at what price they are bought and sold. Through proxies the whole market takes a few hours, without them it is weeks',
     pick: 'Tick the games',
     steam: 'cards, backgrounds, emoticons',
+    itemsCount: (count: number) => en.count(count, 'item', 'items'),
     noGames: 'No game is ticked, there is nothing to scan',
     items: 'Which items to look at',
     minPrice: 'Items from',
@@ -45,19 +49,27 @@ const useTexts = defineTexts(
 export function FindsSettingsPage() {
   const t = useTexts()
   const { getTime } = useScanTime()
+  const market = useMarketGames()
+  const sizes = new Map(market.data?.map((game) => [game.app_id, game.items]))
+  /** Знакомые боту игры, а за ними все остальные с маркета. */
+  const getGames = (known: Settings['games']) => {
+    const others = (market.data ?? []).filter((game) => !known.some((other) => other.app_id === game.app_id))
+    return [...known, ...others].map(({ app_id, title }) => {
+      const size = sizes.get(app_id)
+      return { app_id, title, note: app_id === STEAM ? t.steam : size ? t.itemsCount(size) : undefined }
+    })
+  }
   return (
     <FindsFrame>
       <SettingsForm part="parser">
         {({ form, set, errors, settings }) => (
           <>
             <Card title={t.games} hint={t.gamesHint}>
-              <GamePicker
-                label={t.pick}
-                games={settings.games.map((game) => (game.app_id === STEAM ? { ...game, note: t.steam } : game))}
-                value={form.games}
-                onChange={set('games')}
-                canAdd
-              />
+              {market.isPending ? (
+                <Skeleton lines={6} />
+              ) : (
+                <GamePicker label={t.pick} games={getGames(settings.games)} value={form.games} onChange={set('games')} canAdd />
+              )}
               {form.games.length === 0 && <Note tone="warn">{t.noGames}</Note>}
             </Card>
             <Card title={t.items}>

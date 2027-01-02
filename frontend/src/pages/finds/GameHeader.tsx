@@ -8,6 +8,9 @@ import { useScanTime } from './useScanTime'
 
 const useTexts = defineTexts(
   {
+    titleAll: 'Что выгодно купить во всех играх',
+    whole: (count: number) => `Собраны все: ${ru.count(count, 'игра', 'игры', 'игр')}`,
+    partly: (done: number, total: number) => `Собрано игр: ${ru.number(done)} из ${ru.number(total)}. Список пополняется сам`,
     title: (game: string) => `Что выгодно купить в ${game}`,
     collected: (date: string) => `Цены собраны ${date}, с тех пор могли измениться`,
     begun: 'Бот как раз взялся за эту игру, первые цены появятся через несколько минут',
@@ -18,6 +21,9 @@ const useTexts = defineTexts(
     abandoned: 'Цены этой игры сейчас никто не собирает',
   },
   {
+    titleAll: 'What is worth buying across all games',
+    whole: (count: number) => `All collected: ${en.count(count, 'game', 'games')}`,
+    partly: (done: number, total: number) => `Games collected: ${en.number(done)} of ${en.number(total)}. The list grows by itself`,
     title: (game: string) => `What is worth buying in ${game}`,
     collected: (date: string) => `The prices were collected on ${date} and may have changed since`,
     begun: 'The bot has just started on this game, the first prices will come in a few minutes',
@@ -28,6 +34,20 @@ const useTexts = defineTexts(
     abandoned: 'Nobody is collecting the prices of this game now',
   },
 )
+
+/** То же самое сразу обо всех играх. */
+export function AllGamesHeader({ games }: { games: ParsedGame[] }) {
+  const t = useTexts()
+  const done = games.filter((game) => game.parsed_at).length
+  return (
+    <div className={css.header}>
+      <div>
+        <h2>{t.titleAll}</h2>
+        <p>{done === games.length ? t.whole(done) : t.partly(done, games.length)}</p>
+      </div>
+    </div>
+  )
+}
 
 /** Насколько можно верить списку ниже: вся ли игра собрана и когда. */
 export function GameHeader({ game, state }: { game: ParsedGame; state: GameState }) {

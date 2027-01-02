@@ -12,9 +12,8 @@ from steam.schemas import WalletInfo
 MIN_MARGIN = 30  # %, при меньшем наваре любая просадка цены съедает весь заработок
 GOOD_MARGIN = 50  # %, ради большего заявку не опускаем: так дёшево почти не отдают, и за год выходит меньше
 MARKUP = 1.2  # во столько раз дороже обычного можно выставить купленное. Самый дешёвый лот бывает и в десять раз дороже
-# Дёшево тут отдают, только когда верхние заявки выкупили, поэтому своя пригодится и ниже чужих.
-# В остальных играх такие продажи достаются тому, чья заявка самая высокая
-PATIENT_GAMES = {GameOptions.TF2.app_id}
+# Тут чужие заявки часто стоят так низко, что по ним не отдают. Поэтому свою ставим заметно выше их, а не на копейку
+GENEROUS_GAMES = {GameOptions.TF2.app_id}
 
 
 @dataclass
@@ -26,7 +25,7 @@ class Flip:
 
     @property
     def is_first(self) -> bool:
-        """Встанет ли заявка первой. Если нет, она ждёт, пока выкупят верхние."""
+        """Встанет ли заявка первой. Если нет, то первое место уже слишком дорогое."""
         return self.cost > self.item.buy_order
 
     @property
@@ -53,9 +52,9 @@ def estimate(item: MarketItemRead, wallet: WalletInfo) -> Flip:
 
 
 def get_order_price(app_id: str, best_order: int, sale_price: int, wallet: WalletInfo) -> int:
-    """На копейку выше лучшей чужой заявки, а там, где есть смысл ждать, — ещё и так, чтобы навар был от 30 до 50%."""
+    """На копейку выше лучшей чужой заявки, а в щедрых играх ещё и так, чтобы навар был от 30 до 50%."""
     price = best_order + 1
-    if app_id in PATIENT_GAMES:
+    if app_id in GENEROUS_GAMES:
         price = min(max(price, get_order_for(GOOD_MARGIN, sale_price, wallet)), get_highest_order(sale_price, wallet))
     return max(price, wallet.lowest_price)
 

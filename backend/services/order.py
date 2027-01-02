@@ -128,6 +128,13 @@ class OrderService:
             plan = [flip for flip in plan if flip.item.key in prices]
         return plan if limit is None else fit(plan, limit, prices)
 
+    def get_rough(self, orders: Iterable[OrderRead]) -> set[ItemKey]:
+        """На какие из этих предметов мы знаем только примерную цену."""
+        names: dict[str, list[str]] = defaultdict(list)
+        for order in orders:
+            names[order.app_id].append(order.name)
+        return {item.key for app_id, group in names.items() for item in MarketItemService().get_priced(app_id, group) if item.is_rough}
+
     def get_flips(self, orders: Iterable[OrderRead], known: Iterable[Flip]) -> list[Flip]:
         """Расчёт по заявкам, которые уже стоят, с их настоящей ценой. known — что посчитано в плане, но оттуда предмет мог и выпасть."""
         orders, items = list(orders), MarketItemService()

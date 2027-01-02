@@ -177,9 +177,17 @@ export interface ParsedGame {
   note: string
   done: number
   total: number
+  good: number // сколько в ней предметов, которые окупаются
   parsed_at: string | null
   is_queued: boolean
   is_current: boolean // с ней парсер работает сейчас или возьмётся за неё первой
+}
+
+/** Игра, у которой есть предметы на маркете. */
+export interface MarketGame {
+  app_id: string
+  title: string
+  items: number | null // сколько в ней разных предметов, null — ещё не узнавали
 }
 
 export interface Finds extends Page<Flip> {

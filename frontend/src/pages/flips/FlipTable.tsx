@@ -11,7 +11,7 @@ const useTexts = defineTexts(
     since: (time: string) => `стоит с ${time}`,
     order: 'Наша заявка',
     orderHint:
-      'Столько заплатим тому, кто согласится продать сразу. Обычно это на копейку больше самой высокой чужой заявки. В TF2 бывает и меньше: тогда наша ждёт, пока верхние выкупят',
+      'Столько заплатим тому, кто согласится продать сразу. Это всегда больше самой высокой чужой заявки: продают тому, кто платит дороже. Если нас перебили, бот поднимает цену, а когда это уже невыгодно, снимает заявку',
     stands: 'первая в очереди',
     willBe: 'встанет первой',
     others: (price: string) => `сейчас дают ${price}`,
@@ -30,7 +30,7 @@ const useTexts = defineTexts(
     since: (time: string) => `placed ${time}`,
     order: 'Our order',
     orderHint:
-      'What we pay to somebody who agrees to sell right away. Usually it is one kopeck above the highest order of others. In TF2 it may be lower: then ours waits until the higher ones are filled',
+      'What we pay to somebody who agrees to sell right away. It is always above the highest order of others: people sell to whoever pays most. If somebody outbids us, the bot raises the price, and when that no longer pays off, it cancels the order',
     stands: 'first in line',
     willBe: 'will be first in line',
     others: (price: string) => `best offer ${price}`,

@@ -4,8 +4,10 @@ import re
 from collections.abc import Iterable
 
 from domain.demand import HOT_SALES, Demand
-from domain.flips import MIN_MARGIN, PATIENT_GAMES, Flip
-from schemas.market_item import ItemKey
+from domain.flips import MIN_MARGIN, Flip, estimate
+from schemas.market_item import ItemKey, MarketItemRead
+from steam.models import GameOptions
+from steam.schemas import OrderBook, WalletInfo
 
 # У скинов оружия в названии есть степень износа. Шапки и инструменты TF2 прибыли владельцу не приносили
 SKIN = re.compile(r'\((Factory New|Minimal Wear|Field-Tested|Well-Worn|Battle Scarred)\)$')
@@ -22,13 +24,18 @@ def choose(flips: Iterable[Flip], max_price: int, min_profit: int) -> list[Flip]
 
 
 def is_good(flip: Flip) -> bool:
+    """Дешёвая продажа достаётся самой высокой заявке. Из первых восьми покупок бота все пришлись на заявки, стоявшие первыми,
+    хотя остальных было вдвое больше. Поэтому, если первое место уже невыгодно, заявку не держим.
+    """
     item = flip.item
     if not item.sold or (item.sold_year or 0) < MIN_YEAR_SALES:
         return False
-    if item.app_id in PATIENT_GAMES:
+    if not flip.is_first:
+        return False
+    if item.app_id == GameOptions.TF2.app_id:
         return flip.margin >= MIN_MARGIN and SKIN.search(item.name) is not None
-    # В остальных играх дешёвая продажа достаётся самой высокой заявке, а купленное неделю нельзя продать.
-    # Поэтому берём только то, что покупают каждую неделю и на чём в прошлом году вышло бы заработать
+    # В остальных играх купленное неделю нельзя продать. Поэтому берём только то, что покупают каждую неделю
+    # и на чём в прошлом году вышло бы заработать
     return flip.margin >= STRICT_MARGIN and flip.demand != Demand.COLD and (item.trades_profit or 0) > 0
 
 
@@ -67,6 +74,28 @@ def get_worth(flip: Flip) -> float:
 def is_too_expensive(price: int, flip: Flip) -> bool:
     """Предмет подешевел, и с такой заявкой перепродажа почти не окупится: снимаем, даже если новую поставить пока нельзя."""
     return flip.income < price * (1 + LOWEST_MARGIN / 100)
+
+
+def is_worth_checking(price: int, item: MarketItemRead, book: OrderBook, wallet: WalletInfo, min_profit: int) -> bool:
+    """Пора ли узнать точную цену: судя по стакану через прокси, с заявкой за price придётся что-то делать.
+
+    item — предмет с последней точной ценой, book — стакан прямо сейчас. Пересчитанная цена неточная, поэтому решать по ней
+    нельзя, а мелких перемен в ней не видно. Не изменилось ничего — значит, прежнее решение в силе.
+    """
+    if book.buy_order < price and not book.is_order_at(price):  # не видно даже нашей: похоже, по ней уже купили
+        return True
+    if book.near_count > 1 and price - item.buy_order > book.near:
+        return True  # рядом с нашей никого не было, а теперь кто-то есть. Кто из них выше, отсюда не видно
+    best, lot = item.buy_order, item.sell_order
+    if not book.is_order_at(max(best, price)):  # лучшей могла быть и наша
+        best = price - 1 if book.is_order_at(price) else book.buy_order
+    if not book.is_lot_at(lot):
+        lot = book.sell_order
+    if (best, lot) == (item.buy_order, item.sell_order):
+        return False
+    flip = estimate(item.model_copy(update={'buy_order': best, 'sell_order': lot}), wallet)
+    is_bad = not is_good(flip) or flip.profit < min_profit or is_too_expensive(price, flip)
+    return is_bad or should_move(price, flip.cost, best)
 
 
 def should_move(price: int, wanted: int, best_order: int) -> bool:
