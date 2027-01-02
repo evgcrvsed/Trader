@@ -21,8 +21,8 @@ from steam.schemas import FoundItem, OrderBook, SearchPage, Variant
 SALES_LIFETIME = timedelta(days=1)  # после перезапуска продажи недавних предметов заново не спрашиваем
 SEARCH_PAGE = 30
 # Проверено на TF2 и Don't Starve Together: где лотов больше, цены покупки и продажи уже сошлись, где меньше — почти не покупают
-MAX_LOTS = 50
-MIN_LOTS = 5
+LOTS = range(5, 51)
+WIDE_LOTS = range(2, 1001)  # но через прокси проверить предмет почти ничего не стоит, и смотрим почти всё
 VARIANTS = 10  # в CS у скина в одной строке лоты всех степеней износа, StatTrak и сувениров
 SMALL_GAME = 1800  # предметов: такую быстрее прочитать целиком, чем искать, где в ней середина
 GAMES_LIFETIME = timedelta(days=7)
@@ -45,6 +45,7 @@ class ParserBot(BaseBot):
         self.reader = reader
         self.items = items
         self.settings = settings
+        self.lots = WIDE_LOTS if isinstance(reader, GuestPool) else LOTS
         self.are_pages_limited = False
         self.stuck_game: str | None = None
 
@@ -126,14 +127,14 @@ class ParserBot(BaseBot):
             items = self.reader.ask(lambda reader: self._search(reader, game.app_id, start)).items
             return items[0].lots if items else 0
 
-        most = MAX_LOTS * VARIANTS if game.app_id == GameOptions.CS.app_id else MAX_LOTS
+        most = self.lots[-1] * (VARIANTS if game.app_id == GameOptions.CS.app_id else 1)
         total = self.reader.ask(lambda reader: self._search(reader, game.app_id, 0)).total
         if total <= SMALL_GAME:
             game.first, game.total = 0, total
             return
         pages = range(0, total, SEARCH_PAGE)
         first = bisect_left(pages, True, key=lambda start: count_lots(start) <= most)
-        last = bisect_left(pages, True, key=lambda start: count_lots(start) < MIN_LOTS)
+        last = bisect_left(pages, True, key=lambda start: count_lots(start) < self.lots[0])
         game.first = max(0, first - 1) * SEARCH_PAGE  # нужные предметы бывают уже в конце предыдущей страницы
         game.total = min(total, last * SEARCH_PAGE) - game.first
 
@@ -196,12 +197,11 @@ class ParserBot(BaseBot):
         game.next_start = end
         return bool(wanted)
 
-    @staticmethod
-    def _is_interesting(item: FoundItem, cheap: int) -> bool:
+    def _is_interesting(self, item: FoundItem, cheap: int) -> bool:
         if item.has_wear:  # цена в строке — у самой дешёвой степени износа, остальные могут стоить намного больше
-            return MIN_LOTS <= item.lots <= MAX_LOTS * VARIANTS
+            return self.lots[0] <= item.lots <= self.lots[-1] * VARIANTS
         price = item.get_price(Currency.RUB)
-        return MIN_LOTS <= item.lots <= MAX_LOTS and (price is None or price > cheap)
+        return item.lots in self.lots and (price is None or price > cheap)
 
     def _load_variants(self, market: SteamMarket, app_id: str, item: FoundItem) -> list[Variant]:
         if self.are_pages_limited:

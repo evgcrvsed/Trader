@@ -92,7 +92,8 @@ class WatcherBot(BaseBot):
         """Где первое место стоило слишком дорого, чужую заявку могли уже исполнить или снять."""
         wallet, settings = self.items.get_wallet(), self.settings.get_trade().buyer
         standing = {order.key for order in self.orders.get_standing()}
-        items = [item for item in self.items.get_candidates(None if settings.everywhere else settings.games) if item.key not in standing]
+        items = [item for item in self.items.get_candidates(None if settings.everywhere else settings.games, is_open=False)
+                 if item.key not in standing]
         reserve = [item for item in items if not (flip := estimate(item, wallet)).is_first and flip.cost <= settings.max_price]
         # Место дешевле не станет, если вещь не окупается и при самой низкой заявке
         reserve = [item for item in reserve if is_good(estimate(item.model_copy(update={'buy_order': 0}), wallet))]

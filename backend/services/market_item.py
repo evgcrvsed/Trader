@@ -8,7 +8,6 @@ from domain.links import get_title
 from domain.orders import MIN_YEAR_SALES
 from domain.replay import Replay, replay
 from domain.sales import YEAR, get_fair_price, summarize
-from models import MarketItem, Price
 from repositories.market_game import MarketGameRepository
 from repositories.market_item import MarketItemRepository, ParsedGameRepository
 from repositories.price import PriceRepository
@@ -19,6 +18,7 @@ from steam.models import Currency, GameOptions
 from steam.schemas import NO_SELLERS, FoundItem, OrderBook, PriceHistory, Variant, WalletInfo
 
 
+MIN_GAP = 1.45  # комиссия и самый маленький навар, при меньшей разнице заработать не на чем
 RESCAN_EVERY = timedelta(days=1)  # цены на маркете меняются, поэтому собранное обновляем
 ARCHIVE_EVERY = timedelta(days=30)  # а игры, где ничего стоящего не нашлось, лежат в архиве и ждут дольше
 
@@ -180,22 +180,19 @@ class MarketItemService:
         with get_db() as session:
             return MarketItemRepository(session).count_good(WARM_SALES)
 
-    def get_candidates(self, app_ids: Collection[str] | None) -> list[MarketItemRead]:
-        """Предметы, которые закупке подходят по продажам, остальное решает цена. Без app_ids — во всех играх."""
+    def get_candidates(self, app_ids: Collection[str] | None, is_open: bool = True) -> list[MarketItemRead]:
+        """Предметы, которые закупке подходят по продажам, остальное решает цена. Без app_ids — во всех играх.
+
+        is_open — только те, где первое место в очереди сейчас не слишком дорогое.
+        """
         with get_db() as session:
-            return [read(*row) for row in MarketItemRepository(session).get_candidates(app_ids, MIN_YEAR_SALES, WARM_SALES)]
+            rows = MarketItemRepository(session).get_candidates(app_ids, MIN_YEAR_SALES, MIN_GAP if is_open else 0)
+            return [MarketItemRead.model_construct(**row) for row in rows]
 
     def get_priced(
         self, app_id: str | None, names: Collection[str] | None = None, is_tested: bool = False, min_sold: int = 0,
     ) -> list[MarketItemRead]:
         """Предметы игры, у которых уже известна цена. С names — только эти, без app_id — во всех играх."""
         with get_db() as session:
-            return [read(*row) for row in MarketItemRepository(session).get_priced(app_id, names, is_tested, min_sold)]
-
-
-def read(item: MarketItem, price: Price) -> MarketItemRead:
-    """Предмет вместе с ценой."""
-    shown = MarketItemRead.model_validate(item)
-    for field in ('buy_order', 'sell_order', 'orders_count', 'sellers_count', 'checked_at', 'is_rough'):
-        setattr(shown, field, getattr(price, field))
-    return shown
+            rows = MarketItemRepository(session).get_priced(app_id, names, is_tested, min_sold)
+            return [MarketItemRead.model_construct(**row) for row in rows]

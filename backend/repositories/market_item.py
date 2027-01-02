@@ -1,16 +1,21 @@
 from collections.abc import Collection
 from datetime import datetime
 
-from sqlalchemy import and_, func, or_, select, tuple_, update
+from sqlalchemy import RowMapping, and_, func, select, tuple_, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from models import MarketItem, ParsedGame, Price
 from repositories.base import BaseRepository
 from schemas.market_item import ItemKey
-from steam.models import GameOptions
 
 SAME_ITEM = and_(Price.app_id == MarketItem.app_id, Price.name == MarketItem.name)
+# Предмет вместе с ценой. Столбцами, а не объектами: их бывают десятки тысяч, и так втрое быстрее
+PRICED = select(
+    MarketItem.app_id, MarketItem.name, MarketItem.title, MarketItem.kind, MarketItem.icon, MarketItem.sold, MarketItem.usual_price,
+    MarketItem.sold_year, MarketItem.year_price, MarketItem.trades, MarketItem.trades_profit, MarketItem.sold_checked_at,
+    Price.buy_order, Price.sell_order, Price.orders_count, Price.sellers_count, Price.checked_at, Price.is_rough,
+).join(Price, SAME_ITEM)
 
 
 class ParsedGameRepository(BaseRepository[ParsedGame]):
@@ -47,9 +52,9 @@ class MarketItemRepository(BaseRepository[MarketItem]):
 
     def get_priced(
         self, app_id: str | None, names: Collection[str] | None = None, is_tested: bool = False, min_sold: int = 0,
-    ) -> list[tuple[MarketItem, Price]]:
+    ) -> list[RowMapping]:
         """Без app_id — во всех играх. is_tested — только те, что окупились бы в прошлом году."""
-        query = select(MarketItem, Price).join(Price, SAME_ITEM).where(MarketItem.sold_checked_at.is_not(None))
+        query = PRICED.where(MarketItem.sold_checked_at.is_not(None))
         if app_id is not None:
             query = query.where(MarketItem.app_id == app_id)
         if names is not None:
@@ -58,16 +63,18 @@ class MarketItemRepository(BaseRepository[MarketItem]):
             query = query.where(MarketItem.trades_profit > 0)
         if min_sold:
             query = query.where(MarketItem.sold >= min_sold)
-        return [tuple(row) for row in self.session.execute(query)]
+        return list(self.session.execute(query).mappings())
 
-    def get_candidates(self, app_ids: Collection[str] | None, min_year: int, min_sold: int) -> list[tuple[MarketItem, Price]]:
-        """Что могла бы взять закупка. В TF2 купленное сразу продают, поэтому там довольно и редких продаж."""
-        is_tf2 = and_(MarketItem.app_id == GameOptions.TF2.app_id, MarketItem.sold > 0)
-        is_proven = and_(MarketItem.trades_profit > 0, MarketItem.sold >= min_sold)
-        query = select(MarketItem, Price).join(Price, SAME_ITEM).where(MarketItem.sold_year >= min_year, or_(is_tf2, is_proven))
+    def get_candidates(self, app_ids: Collection[str] | None, min_year: int, min_gap: float) -> list[RowMapping]:
+        """Что могла бы взять закупка: предмет покупают, и в прошлом году на нём не потеряли бы.
+
+        min_gap — во столько раз самый дешёвый лот должен быть дороже лучшей заявки, 0 — неважно.
+        """
+        is_bought = and_(MarketItem.sold > 0, MarketItem.sold_year >= min_year, func.coalesce(MarketItem.trades_profit, 0) >= 0)
+        query = PRICED.where(is_bought, Price.sell_order >= Price.buy_order * min_gap)
         if app_ids is not None:
             query = query.where(MarketItem.app_id.in_(app_ids))
-        return [tuple(row) for row in self.session.execute(query)]
+        return list(self.session.execute(query).mappings())
 
     def count_priced(self, app_id: str | None) -> int:
         query = select(func.count()).select_from(MarketItem).join(Price, SAME_ITEM).where(MarketItem.sold_checked_at.is_not(None))

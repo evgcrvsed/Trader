@@ -1,20 +1,17 @@
 """Какие заявки на покупку держать и когда их переставлять."""
 
-import re
 from collections.abc import Iterable
 
-from domain.demand import HOT_SALES, Demand
-from domain.flips import MIN_MARGIN, Flip, estimate
+from domain.demand import HOT_SALES, WARM_SALES
+from domain.flips import GOOD_MARGIN, MIN_MARGIN, Flip, estimate
 from schemas.market_item import ItemKey, MarketItemRead
 from steam.models import GameOptions
 from steam.schemas import OrderBook, WalletInfo
 
-SKIN = re.compile(r'\((Factory New|Minimal Wear|Field-Tested|Well-Worn|Battle Scarred)\)$')  # у скинов оружия TF2 есть степень износа
-# Остальным вещам нужен навар побольше. Проверено на прошлом годе: от 40% в плюс выходят девять сделок из десяти
-STRICT_MARGIN = 40
-# В других играх купленное неделю нельзя продать, и цена может просесть. Поэтому, если предмет покупают реже, чем OFTEN раз в месяц,
-# запас ещё больше: так каждый рубль приносит вдвое больше, а весь заработок не падает
-OFTEN = 12
+# Большие рынки, где на прошлом годе проверили много сделок. В остальных играх цены чаще падают, и запас нужен больше
+BIG_MARKETS = {game.app_id for game in (GameOptions.STEAM, GameOptions.CS, GameOptions.DOTA2, GameOptions.RUST, GameOptions.DST)}
+OFTEN = 12  # раз в месяц
+WEEKLY_MARGIN = 40  # %
 RARE_MARGIN = 60
 LOWEST_MARGIN = 25  # %, при меньшем стоящую заявку снимаем в любом случае
 MIN_YEAR_SALES = 12  # если покупают реже, обычная цена держится на нескольких сделках, и верить ей нельзя
@@ -32,16 +29,24 @@ def is_good(flip: Flip) -> bool:
     хотя остальных было вдвое больше. Поэтому, если первое место уже невыгодно, заявку не держим.
     """
     item = flip.item
-    if not item.sold or (item.sold_year or 0) < MIN_YEAR_SALES:
+    if not item.sold or (item.sold_year or 0) < MIN_YEAR_SALES or (item.trades_profit or 0) < 0:
         return False
-    if not flip.is_first:
-        return False
-    is_tf2 = item.app_id == GameOptions.TF2.app_id
-    if is_tf2 and SKIN.search(item.name):
-        return flip.margin >= MIN_MARGIN
-    # Остальное берём, только если его покупают каждую неделю и в прошлом году на нём вышло бы заработать
-    enough = STRICT_MARGIN if is_tf2 or item.sold >= OFTEN else RARE_MARGIN
-    return flip.margin >= enough and flip.demand != Demand.COLD and (item.trades_profit or 0) > 0
+    return flip.is_first and flip.margin >= get_least_margin(item)
+
+
+def get_least_margin(item: MarketItemRead) -> int:
+    """С какого навара предмет окупается на самом деле: пока он лежит, цена может упасть, и часть навара съест.
+
+    Проверено на прошлом годе: чем реже предмет покупают, тем больше нужен запас. В TF2 купленное продаётся сразу,
+    в остальных играх только через неделю.
+    """
+    if item.app_id == GameOptions.TF2.app_id:
+        return MIN_MARGIN
+    if item.app_id not in BIG_MARKETS:
+        return RARE_MARGIN
+    if item.sold >= OFTEN:
+        return MIN_MARGIN
+    return WEEKLY_MARGIN if item.sold >= WARM_SALES else RARE_MARGIN
 
 
 def fit(plan: list[Flip], limit: int, prices: dict[ItemKey, int]) -> list[Flip]:
@@ -75,10 +80,12 @@ def get_value(flips: list[Flip]) -> float:
 def get_worth(flip: Flip) -> float:
     """Как часто заявка срабатывала бы в прошлом году и сколько приносит каждый рубль: Steam ограничивает сумму заявок, а не их число.
 
-    Если так дёшево за год ни разу не отдавали, судим по тому, часто ли предмет покупают. Проверено на прошлом:
-    если ставить первыми заявки с самым большим наваром в рублях, выходит вдвое меньше.
+    Если так дёшево за год ни разу не отдавали, судим по тому, часто ли предмет покупают. Навар при этом считаем обычным:
+    за 2 ₽ можно заказать и то, что стоит 500, только ждать пришлось бы вечно. Проверено на прошлом: если ставить первыми
+    заявки с самым большим наваром в рублях, выходит вдвое меньше.
     """
-    return ((flip.item.trades or 0) + min(flip.item.sold, HOT_SALES) / 10) * flip.margin
+    hope = min(flip.item.sold, HOT_SALES) / 10 * min(flip.margin, GOOD_MARGIN)
+    return (flip.item.trades or 0) * flip.margin + hope
 
 
 def is_too_expensive(price: int, flip: Flip) -> bool:

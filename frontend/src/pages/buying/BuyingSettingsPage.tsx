@@ -13,7 +13,7 @@ const useTexts = defineTexts(
     where: 'Где покупать',
     whereHint: 'В TF2 купленное можно продать сразу, поэтому там бот покупает больше всего. В остальных играх Steam разрешает это только через неделю, и бот берёт лишь самое надёжное',
     rules:
-      'Заявки бот ставит от самых выгодных. Когда Steam больше не разрешает, лучшая находка занимает место самой слабой заявки.\n\nВ TF2 скины оружия он берёт с заработком от 30%, остальные вещи от 40%.\n\nВ остальных играх цена за неделю может упасть. Поэтому там нужно от 40%, а если предмет покупают реже 12 раз в месяц, то от 60%. И ещё он должен был окупаться в прошлом году.\n\nПока купленное не продано, второй такой же предмет бот не берёт.',
+      'Заявки бот ставит от самых выгодных к менее выгодным. Когда Steam больше не разрешает, лучшая находка занимает место самой слабой заявки.\n\nЗаработок нужен от 30%. Но в других играх, кроме TF2, купленное неделю лежит, и цена может упасть. Поэтому там, чем реже предмет покупают, тем больше нужен запас: от 40%, если реже 12 раз в месяц, и от 60%, если реже раза в неделю. В небольших играх всегда от 60%. Всё это проверено на прошлом годе.\n\nПока купленное не продано, второй такой же предмет бот не берёт.',
     everywhere: 'Во всех играх',
     everywhereHint: 'Бот сам выберет самое выгодное из всего, что собрал парсер цен',
     noGames: 'Не отмечено ни одной игры, поэтому бот ничего не купит',
@@ -29,7 +29,7 @@ const useTexts = defineTexts(
     where: 'Where to buy',
     whereHint: 'What is bought in TF2 can be sold at once, so the bot buys there most of all. In other games Steam allows it only after a week, and the bot takes only the safest items',
     rules:
-      'The bot places orders starting from the best ones. When Steam allows no more, a better find takes the place of the weakest order.\n\nIn TF2 it takes weapon skins that bring 30% or more, and other items from 40%.\n\nIn other games the price may fall within the week, so there it needs 40% or more, and 60% if the item is bought less than 12 times a month. It also must have paid off last year.\n\nUntil a purchase is sold, the bot does not buy a second item of the same kind.',
+      'The bot places orders from the best ones down to the weaker ones. When Steam allows no more, a better find takes the place of the weakest order.\n\nA purchase must bring 30% or more. But outside TF2 it lies for a week, and the price may fall. So the less often an item is bought there, the more it has to bring: 40% if it is bought less than 12 times a month, 60% if less than once a week. In small games it is always 60%. All of this is checked on the past year.\n\nUntil a purchase is sold, the bot does not buy a second item of the same kind.',
     everywhere: 'In all games',
     everywhereHint: 'The bot picks the best of everything the price scanner has collected',
     noGames: 'No game is ticked, so the bot will not buy anything',
