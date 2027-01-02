@@ -49,18 +49,32 @@ class TelegramHandler(logging.Handler):
     MAX_LINES = 300
     MAX_LINE = 500
     MAX_MESSAGE = 4000
+    REPEAT_PAUSE = 6 * 60 * 60  # об одной и той же беде чаще не пишем: в журнале она и так есть
 
     def __init__(self) -> None:
         super().__init__(logging.INFO)
         self.settings: TelegramSettings | None = None
         self._lines: deque[str] = deque(maxlen=self.MAX_LINES)
+        self._told: dict[str, float] = {}  # беда -> когда о ней писали
         Thread(target=self._work, name='telegram', daemon=True).start()
 
     def emit(self, record: logging.LogRecord) -> None:
         is_trouble = record.levelno >= logging.WARNING
-        if self.settings and (is_trouble or getattr(record, 'is_important', False)):
-            moment = datetime.fromtimestamp(record.created).strftime('%H:%M')
-            self._lines.append(f'{moment} {"❗ " if is_trouble else ""}{record.getMessage()}'[:self.MAX_LINE])
+        if not self.settings or not (is_trouble or getattr(record, 'is_important', False)):
+            return
+        text = record.getMessage()
+        if is_trouble and self._is_told(f'{record.name}: {text}', record.created):
+            return
+        moment = datetime.fromtimestamp(record.created).strftime('%H:%M')
+        self._lines.append(f'{moment} {"❗ " if is_trouble else ""}{text}'[:self.MAX_LINE])
+
+    def _is_told(self, trouble: str, now: float) -> bool:
+        """Писали ли об этом недавно. Если нет, запоминает, что написали сейчас."""
+        self._told = {known: at for known, at in self._told.items() if now - at < self.REPEAT_PAUSE}
+        if trouble in self._told:
+            return True
+        self._told[trouble] = now
+        return False
 
     def _work(self) -> None:
         while True:

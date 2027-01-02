@@ -214,7 +214,10 @@ class SteamMarket:
     @login_required
     def get_deals(self, page: int) -> list[Deal] | None:
         """Продажи и покупки, новые сверху, до 50 на странице. None — страницы кончились."""
-        rows = self._check(self._find_query(self._load_page(f'{MARKET_PAGE}history', p=page), 'history'))['rgItems']
+        response = self._request_page(f'{MARKET_PAGE}history', p=page)
+        if response.is_redirect and '/market/history' in response.headers['Location']:  # страниц меньше: Steam возвращает на последнюю
+            return None
+        rows = self._check(self._find_query(self._read_page(response), 'history'))['rgItems']
         if not rows:
             return None
         return [Deal.model_validate(row) for row in rows if row['event_type'] in (Deal.SALE, Deal.PURCHASE)]
@@ -340,12 +343,18 @@ class SteamMarket:
             raise ApiException('Steam ответил кодом %s', code)
         return page
 
-    def _load_page(self, url: str, **params: Any) -> str:
+    def _load_page(self, url: str) -> str:
         """Страница сайта без вёрстки: только данные, которые на ней показаны."""
+        return self._read_page(self._request_page(url))
+
+    def _request_page(self, url: str, **params: Any) -> Response:
         headers = {'x-valve-request-type': 'routeData'}
         response = self.session.http.get(url, params=params, headers=headers, allow_redirects=False)
         if self._is_sent_to_check(response):
             response = self.session.http.get(url, params=params, headers=headers, allow_redirects=False)
+        return response
+
+    def _read_page(self, response: Response) -> str:
         if response.is_redirect and '/login' not in response.headers['Location']:
             raise ApiException('Steam перевёл на другую страницу')
         self._check_status(response)
