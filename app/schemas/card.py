@@ -10,8 +10,10 @@ class CardGameRead(BaseModel):
 
     app_id: str
     name: str
+    image: str | None = None
     drops_left: int
     dropped: int = 0
     hours: float
     refund_until: datetime | None = None
     skip_until: datetime | None = None
+    is_allowed: bool | None = None

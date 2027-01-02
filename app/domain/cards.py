@@ -26,7 +26,10 @@ def choose_games(games: list[CardGameRead]) -> list[CardGameRead]:
 
 
 def can_play(game: CardGameRead, keep_refunds: bool) -> bool:
-    return game.drops_left > 0 and not is_aside(game) and not (keep_refunds and can_refund(game))
+    """Решение владельца важнее наших осторожностей."""
+    if not game.drops_left or is_aside(game) or game.is_allowed is False:
+        return False
+    return game.is_allowed is True or not (keep_refunds and can_refund(game))
 
 
 def is_aside(game: CardGameRead) -> bool:

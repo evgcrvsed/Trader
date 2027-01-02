@@ -27,21 +27,28 @@
 {% if games %}
 <div class="card table">
   <table>
-    <thead><tr><th>Игра</th><th>Осталось карточек</th><th data-tip="Пока в игре меньше трёх часов, карточки могут не выпадать, поэтому сначала бот набирает часы сразу во многих играх, а потом выбивает по одной.">Наиграно</th><th>Что с ней</th></tr></thead>
+    <thead><tr><th>Игра</th><th>Осталось карточек</th><th data-tip="Пока в игре меньше трёх часов, карточки могут не выпадать, поэтому сначала бот набирает часы сразу во многих играх, а потом выбивает по одной.">Наиграно</th><th>Что с ней</th><th></th></tr></thead>
     <tbody>
       {% for game in games %}
+      {% set is_active = game.app_id in active %}
       <tr>
-        <td><a href="https://store.steampowered.com/app/{{ game.app_id }}" target="_blank" rel="noopener">{{ game.name }}</a></td>
+        <td>
+          <div class="item-cell">
+            {% if game.image %}<img src="{{ game.image }}" alt="" width="123" height="46" loading="lazy">{% endif %}
+            <div><a href="https://store.steampowered.com/app/{{ game.app_id }}" target="_blank" rel="noopener">{{ game.name }}</a></div>
+          </div>
+        </td>
         <td data-label="Осталось карточек"><strong>{{ game.drops_left }}</strong></td>
         <td data-label="Наиграно">{{ ('%.1f' | format(game.hours)) | replace('.', ',') }} ч</td>
-        <td data-label="Что с ней">{% if game.app_id in playing %}<strong class="plus">запущена</strong>{% elif game.app_id in aside %}карточки не падали, отложена до {{ game.skip_until | local_date }}{% elif game.app_id in kept %}можно вернуть до {{ game.refund_until | local_date }}{% else %}<span class="muted">ждёт</span>{% endif %}</td>
+        <td data-label="Что с ней">{% if game.app_id in playing %}<strong class="plus">выбиваю</strong>{% elif game.is_allowed is false %}<span class="muted">не трогаю</span>{% elif game.app_id in aside %}карточки не падали, отложил до {{ game.skip_until | local_date }}{% elif is_active %}{{ 'ждёт очереди' if values.is_on else 'начну, когда включишь' }}{% else %}не трогаю: до {{ game.refund_until | local_date }} за неё ещё можно вернуть деньги{% endif %}</td>
+        <td data-label=""><form method="post" action="/cards/{{ game.app_id }}"{% if game.app_id in refundable and not is_active %} data-confirm="Наберётся два часа, и деньги за {{ game.name }} уже не вернуть. Выбивать карточки?"{% endif %}><input type="hidden" name="is_allowed" value="{{ 'false' if is_active else 'true' }}"><button class="button">{{ 'Не трогать' if is_active else 'Выбивать' }}</button></form></td>
       </tr>
       {% endfor %}
     </tbody>
   </table>
 </div>
 {% else %}
-<p class="muted">{{ 'Карточек не осталось: во всех играх они уже выпали. Новые игры бот найдёт сам.' if values.is_on else 'Включи выбивание, и бот посмотрит, в каких играх карточки ещё остались.' }}</p>
+<p class="muted">Карточек не осталось: во всех играх они уже выпали. Новые игры бот найдёт сам.</p>
 {% endif %}
 </div>
 </div>

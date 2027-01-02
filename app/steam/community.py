@@ -33,6 +33,12 @@ class SteamCommunity:
             page += 1
         return found
 
+    def get_game_image(self, app_id: str) -> str:
+        """Превью игры из магазина. У новых игр адрес не угадать, поэтому спрашиваем. Пусто — магазин игру не показывает."""
+        response = self.session.http.get(f'{SteamUrl.STORE_URL}/api/appdetails', params={'appids': app_id, 'filters': 'basic'})
+        answer = ((response.json() if response.ok else None) or {}).get(app_id, {})
+        return answer['data'].get('capsule_imagev5') or '' if answer.get('success') else ''
+
     def get_profile(self, steam_id: str) -> dict:
         params = {'steamids': steam_id, 'key': self.session.api_key}
         response = self.session.api_call('GET', 'ISteamUser', 'GetPlayerSummaries', 'v0002', params)

@@ -40,7 +40,7 @@ class CardManager:
         threading.Thread(target=self._work, name='cards', daemon=True).start()
 
     def wake(self) -> None:
-        """Настройки изменились: не ждать до следующей проверки."""
+        """Владелец что-то поменял в кабинете: не ждать до следующей проверки."""
         self._changed.set()
 
     @staticmethod
@@ -53,10 +53,11 @@ class CardManager:
             self._changed.clear()
             pause, self._note = LOOK_EVERY, ''
             account = self.pick_account()
-            if account and self._get_settings().is_on:
+            if account:
                 try:
                     self._farm(account)
-                    self._note = f'Новые игры проверю в {format_later(pause)}'
+                    if self._get_settings().is_on:
+                        self._note = f'Новые игры проверю в {format_later(pause)}'
                 except PlayingElsewhere:
                     pause = RETRY_PAUSE
                     self._note = f'Ты сейчас играешь сам. Вернусь к карточкам в {format_later(pause)}'
@@ -74,7 +75,7 @@ class CardManager:
     def _farm(self, account: AccountRead) -> None:
         client, _ = SteamAuthService().connect(account)
         connection = SteamAuthService().get_connection(account)
-        self._farmer = CardFarmer(client, connection, CardService(account.id), self._get_settings)
+        self._farmer = CardFarmer(client, connection, CardService(account.id), self._get_settings, self._changed)
         try:
             self._farmer.process()
         finally:

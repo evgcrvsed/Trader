@@ -1,7 +1,11 @@
 import logging
 import time
 from collections.abc import Callable
+from contextlib import suppress
 from datetime import UTC, datetime
+from threading import Event
+
+from requests.exceptions import RequestException
 
 from core.telegram import IMPORTANT
 from domain.cards import ASIDE_TIME, DRY_HOURS, NEVER_PLAY, READY_HOURS, can_play, choose_games
@@ -12,7 +16,7 @@ from steam.client import SteamClient
 from steam.connection import SteamConnection
 
 CHECK_EVERY = 15 * 60  # раз в столько перечитываем остаток, даже если о новых предметах Steam ничего не сказал
-TICK = 10  # за столько секунд замечаем, что выбивание выключили
+TICK = 5  # за столько секунд замечаем, что владелец что-то поменял
 AFTER_DROP = 30  # страница значков узнаёт о выпавшей карточке не сразу
 AFTER_OWNER = 5 * 60  # владелец вышел из игры: вдруг он только перезапускает её
 
@@ -24,12 +28,14 @@ class CardFarmer:
 
     def __init__(
         self, steam: SteamClient, connection: SteamConnection, cards: CardService, get_settings: Callable[[], CardSettings],
+        changed: Event,
     ) -> None:
         self.log = logging.getLogger(self.name)
         self.steam = steam
         self.connection = connection
         self.cards = cards
         self.get_settings = get_settings
+        self.changed = changed  # владелец что-то поменял в кабинете, пора пересмотреть планы
         self.playing: list[CardGameRead] = []
         self.activity = ''
         self.refunds: dict[str, datetime] = {}
@@ -37,8 +43,13 @@ class CardFarmer:
         self.dry: dict[str, float] = {}  # сколько часов игра не приносит карточек
 
     def process(self) -> None:
-        """Выбивает всё, что можно. Возвращается, когда играть больше не во что или выбивание выключили."""
-        if not any(can_play(game, keep_refunds=False) for game in self._look()):  # незачем и подключаться
+        """Выбивает всё, что можно. Возвращается, когда играть больше не во что или выбивание выключили.
+
+        Список игр обновляет и выключенным: по нему владелец решает, что выбивать.
+        """
+        games = self._look()
+        self._load_images(games)
+        if not self.get_settings().is_on or not any(can_play(game, keep_refunds=False) for game in games):
             return
         try:
             self.connection.open()
@@ -66,7 +77,14 @@ class CardFarmer:
             self.hours[game.app_id] = game.hours = max(game.hours, self.hours.get(game.app_id, 0))
         return games
 
+    def _load_images(self, games: list[CardGameRead]) -> None:
+        for game in games:
+            if game.image is None and game.drops_left:
+                with suppress(RequestException, ValueError):  # без картинки можно и обойтись
+                    self.cards.set_image(game.app_id, self.steam.community.get_game_image(game.app_id))
+
     def _get_playable(self) -> list[CardGameRead]:
+        self.changed.clear()
         settings = self.get_settings()
         if not settings.is_on:
             return []
@@ -79,7 +97,7 @@ class CardFarmer:
             self.connection.play([game.app_id for game in games])
         self.playing = games
         started_at = time.monotonic()
-        while (left := started_at + CHECK_EVERY - time.monotonic()) > 0 and self.get_settings().is_on:
+        while (left := started_at + CHECK_EVERY - time.monotonic()) > 0 and not self.changed.is_set():
             self.connection.listen(min(TICK, left))
             if self.connection.is_busy:
                 self.playing = []
@@ -103,7 +121,7 @@ class CardFarmer:
     def _wait_for_owner(self) -> None:
         self._say('Ты сейчас играешь сам, карточки подождут')
         free_at = time.monotonic() + AFTER_OWNER
-        while time.monotonic() < free_at and self.get_settings().is_on:
+        while time.monotonic() < free_at and not self.changed.is_set():
             self.connection.listen(TICK)
             if self.connection.is_busy:
                 free_at = time.monotonic() + AFTER_OWNER
@@ -116,5 +134,6 @@ class CardFarmer:
 
 def describe(games: list[CardGameRead]) -> str:
     if games[0].hours < READY_HOURS:
-        return f'Набираю часы, игр сразу: {len(games)}. Карточки могут не выпадать, пока в игре меньше {READY_HOURS} часов'
+        where = games[0].name if len(games) == 1 else f'{len(games)} играх сразу'
+        return f'Набираю часы в {where}: пока их меньше {READY_HOURS}, карточки могут не выпадать'
     return f'Выбиваю карточки в {games[0].name}, осталось {games[0].drops_left}'

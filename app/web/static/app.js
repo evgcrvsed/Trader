@@ -397,8 +397,7 @@ for (const select of document.querySelectorAll('[data-submit]')) {
 for (const input of document.querySelectorAll('[data-timezone]')) {
   input.value = Intl.DateTimeFormat().resolvedOptions().timeZone;
 }
-for (const form of document.querySelectorAll('[data-confirm]')) {
-  form.addEventListener('submit', (event) => {
-    if (!confirm(form.dataset.confirm)) event.preventDefault();
-  });
-}
+document.addEventListener('submit', (event) => {  // на документе: части страницы обновляются на ходу
+  const question = event.target.dataset.confirm;
+  if (question && !confirm(question)) event.preventDefault();
+});

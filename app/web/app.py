@@ -17,7 +17,7 @@ from web.render import WEB_DIR
 SESSION_LIFETIME = 30 * 24 * 60 * 60
 SECURITY_HEADERS = {
     'Content-Security-Policy': (
-        "default-src 'self'; img-src 'self' https://community.akamai.steamstatic.com; "
+        "default-src 'self'; img-src 'self' https://*.steamstatic.com; "
         "form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
     ),
     'X-Content-Type-Options': 'nosniff',

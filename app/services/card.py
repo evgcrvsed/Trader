@@ -17,6 +17,16 @@ class CardService:
         with get_db() as session:
             return [CardGameRead.model_validate(game) for game in CardGameRepository(session, self.account_id).get_own()]
 
+    def choose(self, app_id: str, is_allowed: bool) -> None:
+        """Владелец сам решил, выбивать ли карточки в этой игре."""
+        with get_db() as session:
+            if game := CardGameRepository(session, self.account_id).get_by_id((self.account_id, app_id)):
+                game.is_allowed, game.skip_until = is_allowed, None
+
+    def set_image(self, app_id: str, image: str) -> None:
+        with get_db() as session:
+            CardGameRepository(session, self.account_id).get_by_id((self.account_id, app_id)).image = image
+
     def put_aside(self, app_id: str, until: datetime) -> None:
         """Карточки в игре не падают: до этого времени её не трогаем."""
         with get_db() as session:
