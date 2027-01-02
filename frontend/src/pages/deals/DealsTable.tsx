@@ -21,9 +21,13 @@ const useTexts = defineTexts(
     profitHint: 'Сколько пришло минус сколько заплачено. Серым показано то, что заработаешь, если вещь купят по нынешней цене',
     willCome: (sum: string) => `придёт ${sum}`,
     onSale: (price: string) => `на продаже за ${price}`,
+    about: (sum: string) => `придёт около ${sum}`,
+    from: (when: string) => `продам с ${when}`,
+    soon: 'скоро выставлю',
     notListed: 'ещё не на продаже',
     own: 'для себя',
     ifSold: 'если купят сейчас',
+    forecast: 'по нынешней цене',
   },
   {
     item: 'Item',
@@ -36,9 +40,13 @@ const useTexts = defineTexts(
     profitHint: 'What came in minus what was paid. Grey is what you will earn if the item is bought at today’s price',
     willCome: (sum: string) => `you get ${sum}`,
     onSale: (price: string) => `on sale for ${price}`,
+    about: (sum: string) => `you get about ${sum}`,
+    from: (when: string) => `will sell from ${when}`,
+    soon: 'will be listed soon',
     notListed: 'not on sale yet',
     own: 'for myself',
     ifSold: 'if bought now',
+    forecast: 'at today’s price',
   },
 )
 
@@ -72,7 +80,7 @@ interface CellProps {
   trade: Trade
 }
 
-/** Предмет, а у того, что на продаже, ещё и спрос: без него ожидаемый заработок обещал бы лишнее. */
+/** Предмет, а у того, что мы перепродаём, ещё и спрос: без него ожидаемый заработок обещал бы лишнее. */
 function Thing({ trade }: CellProps) {
   const t = useTexts()
   const { demand } = trade
@@ -99,7 +107,7 @@ function Bought({ trade: { purchase } }: CellProps) {
   )
 }
 
-function Sold({ trade: { sale, lot_price: price, lot_income: income, is_own: isOwn } }: CellProps) {
+function Sold({ trade: { sale, lot_price: price, lot_income: income, forecast_income: forecast, sellable_at: sellableAt, is_own: isOwn } }: CellProps) {
   const t = useTexts()
   const format = useFormat()
   const when = useDealDate()
@@ -111,7 +119,16 @@ function Sold({ trade: { sale, lot_price: price, lot_income: income, is_own: isO
       </>
     )
   }
-  if (price === null || income === null) return <span className={css.quiet}>{isOwn ? t.own : t.notListed}</span>
+  const listing = sellableAt ? t.from(format.moment(sellableAt)) : t.soon
+  if (forecast !== null) {
+    return (
+      <div className={css.quiet}>
+        {t.about(format.money(forecast))}
+        <Small>{listing}</Small>
+      </div>
+    )
+  }
+  if (price === null || income === null) return <span className={css.quiet}>{isOwn ? t.own : sellableAt ? listing : t.notListed}</span>
   return (
     <div className={css.quiet}>
       {t.willCome(format.money(income))}
@@ -120,7 +137,7 @@ function Sold({ trade: { sale, lot_price: price, lot_income: income, is_own: isO
   )
 }
 
-function Profit({ trade: { profit, purchase, is_expected: isExpected } }: CellProps) {
+function Profit({ trade: { profit, purchase, is_expected: isExpected, forecast_income: forecast } }: CellProps) {
   const t = useTexts()
   const format = useFormat()
   if (profit === null || !purchase) return <span className={css.quiet}>—</span>
@@ -128,7 +145,7 @@ function Profit({ trade: { profit, purchase, is_expected: isExpected } }: CellPr
   return (
     <div className={isExpected ? css.quiet : profit < 0 ? css.bad : css.good}>
       <strong>{format.profit(profit)}</strong>
-      <Small>{[share, isExpected && t.ifSold].filter(Boolean).join(', ')}</Small>
+      <Small>{[share, isExpected && (forecast === null ? t.ifSold : t.forecast)].filter(Boolean).join(', ')}</Small>
     </div>
   )
 }

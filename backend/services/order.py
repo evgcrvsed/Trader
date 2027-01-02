@@ -17,7 +17,7 @@ from schemas.order import OrderRead
 from schemas.settings import BuyerSettings
 from services.deal import DealService
 from services.market_item import MarketItemService
-from steam.models import COMMON_CONTEXT, Game, GameOptions
+from steam.models import COMMON_CONTEXT, Game
 from steam.schemas import BuyOrder
 
 GRACE = timedelta(minutes=10)  # только что поставленной заявки в списке Steam может ещё не быть
@@ -143,6 +143,15 @@ class OrderService:
             flips |= {item.key: estimate(item, wallet) for item in items.get_priced(app_id, names)}
         return [replace(flips[order.key], cost=order.price) for order in orders if order.key in flips]
 
+    @staticmethod
+    def get_prospects(keys: Collection[ItemKey]) -> dict[ItemKey, Flip]:
+        """За сколько сейчас можно продать эти предметы. О чём цены не знаем, того в ответе нет."""
+        items, names = MarketItemService(), defaultdict(list)
+        for key in keys:
+            names[key.app_id].append(key.name)
+        wallet = items.get_wallet()
+        return {item.key: estimate(item, wallet) for app_id, group in names.items() for item in items.get_priced(app_id, group)}
+
     def get_purchases(self) -> list[Trade]:
         """Что купили по заявкам: тогда на предмете стояла наша и была не дешевле покупки."""
         orders: dict[ItemKey, list[OrderRead]] = defaultdict(list)
@@ -162,11 +171,11 @@ class OrderService:
         return [trade for trade in self._get_trades() if trade.purchase and is_ours(trade)]
 
     def get_ripe_games(self, known: Collection[str]) -> list[Game]:
-        """Игры кроме known, где лежит купленное по заявкам и его уже можно продавать: неделя после покупки прошла."""
+        """Игры кроме known, где лежит купленное по заявкам и Steam уже разрешает его продавать."""
         now = datetime.now(UTC)
         app_ids = {
-            trade.purchase.app_id for trade in self.get_purchases() if trade.sale is None and trade.purchase.app_id not in known
-            and trade.purchase.made_at <= now - timedelta(days=GameOptions.get_hold_days(trade.purchase.app_id))
+            trade.purchase.app_id for trade in self.get_purchases()
+            if trade.sale is None and trade.purchase.app_id not in known and trade.sellable_at <= now
         }
         contexts = DealService().get_contexts(app_ids)
         titles = {game.app_id: game.title for game in MarketItemService().get_games()}

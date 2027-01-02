@@ -14,7 +14,8 @@ const useTexts = defineTexts(
     expected: 'Ещё заработаешь',
     expectedHint: 'если купят то, на что есть спрос',
     doubtfulHint: (sum: string) => `и ещё ${sum}, если найдётся покупатель на вещи без спроса`,
-    expectedHelp: 'Сколько придёт за вещи на продаже по нынешним ценам минус сколько за них заплачено. Дорогое без спроса может стоять долго, поэтому считаем его отдельно',
+    expectedHelp:
+      'Сколько придёт за вещи на продаже минус сколько за них заплачено. Сюда же входит то, что купил бот и что Steam ещё неделю не даёт продать: его считаем по нынешней цене. Дорогое без спроса может стоять долго, поэтому оно отдельно',
     invested: 'Вложено в товар',
     investedHint: 'купленное для себя не считаем',
     investedHelp:
@@ -29,7 +30,8 @@ const useTexts = defineTexts(
     expected: 'Still to earn',
     expectedHint: 'if the items in demand are bought',
     doubtfulHint: (sum: string) => `and ${sum} more if somebody wants the items without demand`,
-    expectedHelp: 'What the items on sale will bring at today’s prices minus what was paid for them. Expensive items without demand may stay on sale for a long time, so they are counted separately',
+    expectedHelp:
+      'What the items on sale will bring minus what was paid for them. It includes what the bot bought and Steam does not allow to sell for a week yet: that is counted at today’s price. Expensive items without demand may stay on sale for a long time, so they are counted separately',
     invested: 'Invested in goods',
     investedHint: 'what you bought for yourself is not counted',
     investedHelp:

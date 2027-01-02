@@ -189,6 +189,7 @@ class Deal(SteamSchema):
     app_id: str = Field(validation_alias=AliasPath('description', 'appid'))
     name: str = Field(validation_alias=AliasPath('description', 'market_hash_name'))
     context_id: str = Field('', validation_alias=AliasPath('listing', 'asset', 'contextid'))
+    hold_days: int | None = Field(None, validation_alias=AliasPath('description', 'market_marketable_restriction'))
     look: ItemLook = Field(validation_alias='description')
     received: int = Field(0, validation_alias=AliasPath('purchase', 'received_amount'))
     paid: int = Field(0, validation_alias=AliasPath('purchase', 'paid_amount'))

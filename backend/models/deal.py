@@ -21,6 +21,7 @@ class Deal(Base):
 
     app_id: Mapped[str] = mapped_column(String(10))
     context_id: Mapped[str] = mapped_column(String(20), server_default='')  # в каком инвентаре игры предмет. У старых сделок пусто
+    hold_days: Mapped[int | None]  # столько дней после покупки Steam не даёт предмет продать. У старых сделок пусто
     name: Mapped[str] = mapped_column(Text)
     title: Mapped[str] = mapped_column(Text)
     kind: Mapped[str] = mapped_column(Text)

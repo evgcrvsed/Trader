@@ -240,7 +240,10 @@ export interface Trade {
   sale: { money: number; made_at: string } | null
   lot_price: number | null
   lot_income: number | null
-  demand: Demand | null // насколько быстро купят то, что стоит на продаже
+  forecast_price: number | null // за сколько бот выставит купленное, которого на продаже ещё нет
+  forecast_income: number | null
+  sellable_at: string | null // раньше Steam продать его не разрешит, null — уже можно
+  demand: Demand | null // насколько быстро купят то, что мы перепродаём
   profit: number | null
   is_expected: boolean
   is_own: boolean // куплено не для перепродажи

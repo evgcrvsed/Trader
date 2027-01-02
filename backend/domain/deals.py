@@ -3,11 +3,13 @@
 from collections import defaultdict, deque
 from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime, time, timedelta
 from typing import NamedTuple
 
+from domain.demand import Demand, get_lot_demand
 from schemas.lot import LotRead
 from schemas.market_item import ItemKey
+from steam.models import GameOptions
 
 
 class Event(NamedTuple):
@@ -20,10 +22,20 @@ class Event(NamedTuple):
     is_sale: bool
     money: int
     made_at: datetime
+    hold_days: int | None = None  # столько дней после покупки его нельзя продать
 
     @property
     def key(self) -> ItemKey:
         return ItemKey(self.app_id, self.name)
+
+
+@dataclass
+class Forecast:
+    """Чего ждать от купленного, которое ещё не выставлено, по нынешним ценам."""
+
+    price: int  # за сколько его выставим
+    income: int  # сколько придёт
+    demand: Demand
 
 
 @dataclass
@@ -33,6 +45,7 @@ class Trade:
     purchase: Event | None = None
     sale: Event | None = None
     lot: LotRead | None = None  # купленный предмет, который сейчас продаётся
+    forecast: Forecast | None = None  # если ещё не продаётся
 
     @property
     def last(self) -> Event:
@@ -44,8 +57,25 @@ class Trade:
 
     @property
     def expected_profit(self) -> int | None:
-        """Сколько заработаем, если лот купят прямо сейчас."""
-        return self.lot.seller_price - self.purchase.money if self.lot else None
+        """Сколько заработаем, если лот купят прямо сейчас, а ещё не выставленное — по нынешней цене."""
+        if self.lot:
+            return self.lot.seller_price - self.purchase.money
+        return self.forecast.income - self.purchase.money if self.forecast else None
+
+    @property
+    def demand(self) -> Demand | None:
+        """Насколько быстро купят то, что мы перепродаём."""
+        if self.lot:
+            return get_lot_demand(self.lot)
+        return self.forecast.demand if self.forecast else None
+
+    @property
+    def sellable_at(self) -> datetime:
+        """С какого времени Steam разрешает продать купленное. Дни он считает с полуночи по Гринвичу."""
+        bought_at = self.purchase.made_at.astimezone(UTC)
+        hold = self.purchase.hold_days
+        days = GameOptions.get_hold_days(self.purchase.app_id) if hold is None else hold
+        return datetime.combine(bought_at.date(), time(), UTC) + timedelta(days=days) if days else bought_at
 
 
 def match(events: Iterable[Event]) -> list[Trade]:

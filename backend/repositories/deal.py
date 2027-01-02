@@ -27,7 +27,7 @@ class DealRepository(BaseRepository[Deal]):
         return {tuple(row) for row in self.session.execute(query)}
 
     def get_events(self, app_ids: Collection[str] | None = None) -> list[Event]:
-        columns = (Deal.id, Deal.account_id, Deal.app_id, Deal.name, Deal.is_sale, Deal.money, Deal.made_at)
+        columns = (Deal.id, Deal.account_id, Deal.app_id, Deal.name, Deal.is_sale, Deal.money, Deal.made_at, Deal.hold_days)
         query = select(*columns).order_by(Deal.made_at, Deal.id)
         if app_ids is not None:
             query = query.where(Deal.app_id.in_(app_ids))

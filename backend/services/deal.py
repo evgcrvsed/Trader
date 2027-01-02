@@ -36,6 +36,7 @@ class DealService:
                 'money': deal.money,
                 'app_id': deal.app_id,
                 'context_id': deal.context_id,
+                'hold_days': deal.hold_days,
                 'name': deal.name,
                 **deal.look.model_dump(exclude={'details'}),
             }
