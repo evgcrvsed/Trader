@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% from 'fields.html' import switch %}
 {% block title %}Карточки · Trader{% endblock %}
 {% block content %}
 <header class="top">
@@ -8,10 +9,10 @@
 
 <p class="note warn">Соглашение Steam запрещает любых ботов, а накрутку часов и карточки без живого игрока называет отдельно. Случаев, чтобы за это заблокировали один обычный аккаунт, не известно, но Steam вправе сделать это без предупреждения, вместе с играми и балансом. Включай, если согласен на такой риск.</p>
 
-<form class="card" method="post" action="/cards">
-  <label class="switch"><input type="checkbox" name="is_on" {{ 'checked' if values.is_on }}><span>Выбивать карточки<span class="hint">Бот сообщает Steam, что игра запущена, и карточки падают в инвентарь, а дальше их продаёт продавец. Сами игры он не скачивает и не запускает. Сядешь играть сам — бот уступит и продолжит, когда закончишь</span></span></label>
-  <label class="switch"><input type="checkbox" name="keep_refunds" {{ 'checked' if values.keep_refunds }}><span>Не трогать игры, за которые ещё можно вернуть деньги<span class="hint">Steam возвращает деньги, только если игра куплена меньше 14 дней назад и в ней меньше двух часов. Выпадение карточек эти часы накрутит</span></span></label>
-  <button class="button main">Сохранить</button>
+<form class="card form" method="post" action="/cards">
+  {{ switch('is_on', 'Выбивать карточки', values.is_on, hint='Бот сообщает Steam, что игра запущена, и карточки падают в инвентарь, а дальше их продаёт продавец. Сами игры он не скачивает и не запускает. Сядешь играть сам — бот уступит и продолжит, когда закончишь') }}
+  {{ switch('keep_refunds', 'Не трогать игры, за которые ещё можно вернуть деньги', values.keep_refunds, hint='Steam возвращает деньги, только если игра куплена меньше 14 дней назад и в ней меньше двух часов, а бот эти часы накрутит. Отдельную игру можно разрешить кнопкой в списке') }}
+  <div><button class="button main">Сохранить</button></div>
 </form>
 
 {% if not has_account %}

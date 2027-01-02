@@ -35,7 +35,7 @@ main { padding: 28px clamp(16px, 4vw, 44px) 60px; max-width: 1180px; width: 100%
 .button.bad { background: none; border-color: var(--bad); color: var(--bad); }
 
 .note { border: 1px solid var(--line); border-left: 3px solid var(--muted); border-radius: 8px; padding: 10px 14px; background: var(--raised); overflow-wrap: anywhere; }
-main > .note { margin-bottom: 16px; }
+main > .note, [data-part] > .note { margin-bottom: 16px; }
 .note.good { border-left-color: var(--good); } .note.warn { border-left-color: var(--warn); } .note.bad { border-left-color: var(--bad); }
 
 .account { display: grid; gap: 16px; align-content: start; }
