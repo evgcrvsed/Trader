@@ -39,11 +39,19 @@ class HistoryBot(BaseBot):
                 break
             page += 1
         added = self.deals.save(self.account_id, fresh)
-        for deal in reversed([] if is_first_time else added):
-            what = 'продан, получили' if deal.is_sale else 'куплен за'
-            self.log.info('%s: %s %s', deal.look.title or deal.name, what, format_rub(deal.money), extra=IMPORTANT)
+        if is_first_time:
+            return
+        costs = self._get_costs() if any(deal.is_sale for deal in added) else {}
+        for deal in reversed(added):
+            cost = costs.get((deal.app_id, deal.name, deal.made_at))
+            self.log.info('%s: %s', deal.look.title or deal.name, describe(deal, cost), extra=IMPORTANT)
             if not deal.is_sale:
                 self.inventories.forget(deal.app_id)  # в сохранённом снимке этого предмета ещё нет
+
+    def _get_costs(self) -> dict[tuple, int]:
+        """За сколько были куплены проданные предметы: игра, название и время продажи -> цена покупки."""
+        sold = [trade for trade in self.deals.get_trades() if trade.sale and trade.purchase and trade.sale.account_id == self.account_id]
+        return {(trade.sale.app_id, trade.sale.name, trade.sale.made_at): trade.purchase.money for trade in sold}
 
     def _load_old(self) -> None:
         """Новые сделки сдвигают старые на страницы дальше, поэтому пропустить ничего нельзя, только прочитать дважды."""
@@ -60,3 +68,14 @@ class HistoryBot(BaseBot):
             self.accounts.set_old_deals_page(self.account_id, page + 1)
         if deals:
             self.log.info('История загружена с %s', deals[-1].made_at.astimezone().strftime('%d.%m.%Y'))
+
+
+def describe(deal: Deal, cost: int | None) -> str:
+    """cost — за сколько покупали проданное. None — не покупали: выпало само или куплено давно."""
+    if not deal.is_sale:
+        return f'куплен за {format_rub(deal.money)}'
+    text = f'продан, получили {format_rub(deal.money)}'
+    if cost is None:
+        return text
+    profit = deal.money - cost
+    return f'{text}. Купили за {format_rub(cost)}, {"заработали" if profit >= 0 else "потеряли"} {format_rub(abs(profit))}'
