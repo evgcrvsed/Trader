@@ -48,7 +48,8 @@ class FlipView(BaseModel):
             cost=flip.cost, sale_price=flip.sale_price, income=flip.income, profit=flip.profit, margin=round(flip.margin, 1),
             is_first=flip.is_first or placed_at is not None and item.buy_order == flip.cost,  # лучшая заявка и есть наша
             best_order=item.buy_order, cheapest_lot=item.sell_order,
-            usual_price=get_fair_price(item.usual_price, item.year_price), hold_days=GameOptions.get_hold_days(item.app_id),
+            usual_price=get_fair_price(item.usual_price, item.year_price, item.week_price),
+            hold_days=GameOptions.get_hold_days(item.app_id),
             orders_count=item.orders_count, sellers_count=item.sellers_count,
             trades=item.trades, trades_profit=item.trades_profit, sold=item.sold, demand=flip.demand, placed_at=placed_at,
         )

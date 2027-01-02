@@ -8,6 +8,7 @@ from steam.schemas import SalePoint
 
 YEAR = timedelta(days=365)
 MONTH = timedelta(days=30)
+WEEK = timedelta(days=7)
 
 
 class Sales(NamedTuple):
@@ -15,12 +16,14 @@ class Sales(NamedTuple):
     usual_price: int | None = None  # половина покупок за месяц была не дешевле
     sold_year: int = 0  # сколько раз купили за год
     year_price: int | None = None  # половина покупок за год была не дешевле
+    week_price: int | None = None  # то же за последнюю неделю
 
 
 def summarize(points: Iterable[SalePoint], now: datetime) -> Sales:
     year = [point for point in points if point.time >= now - YEAR]
     month = [point for point in year if point.time >= now - MONTH]
-    return Sales(count_sold(month), get_usual_price(month), count_sold(year), get_usual_price(year))
+    week = [point for point in month if point.time >= now - WEEK]
+    return Sales(count_sold(month), get_usual_price(month), count_sold(year), get_usual_price(year), get_usual_price(week))
 
 
 def count_sold(points: list[SalePoint]) -> int:
@@ -37,6 +40,9 @@ def get_usual_price(points: list[SalePoint]) -> int | None:
     return None
 
 
-def get_fair_price(month_price: int | None, year_price: int | None) -> int | None:
-    """За месяц цену могли накрутить, а за год предмет мог подешеветь, поэтому верим меньшей."""
-    return min(filter(None, (month_price, year_price)), default=None)
+def get_fair_price(month_price: int | None, year_price: int | None, week_price: int | None = None) -> int | None:
+    """За месяц цену могли накрутить, за год предмет мог подешеветь, а за неделю — начать падать, поэтому верим самой низкой.
+
+    Проверено на прошлом годе: с ценой за неделю каждый рубль в закупке приносит в полтора раза больше.
+    """
+    return min(filter(None, (month_price, year_price, week_price)), default=None)

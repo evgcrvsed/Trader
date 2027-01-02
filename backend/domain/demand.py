@@ -7,6 +7,7 @@ from schemas.lot import LotRead
 MANY_ORDERS = 1000  # при такой очереди покупают и по цене заметно выше заявок
 HOT_SHARE = 0.75
 COLD_SHARE = 0.40
+OVERPRICED = 1.5  # во столько раз дороже обычного уже не берут, как бы часто предмет ни покупали
 
 BUSY_SALES = 60  # чаще двух раз в день: цены покупки и продажи уже сошлись, перепродавать не на чем
 HOT_SALES = 30  # в месяц, то есть хотя бы раз в день
@@ -35,5 +36,10 @@ def get_demand(price: int, best_order: int, orders_count: int) -> Demand:
 
 
 def get_lot_demand(lot: LotRead) -> Demand | None:
-    """Спрос на то, что стоит на продаже. None — заявок на такой предмет ещё не смотрели."""
+    """Спрос на то, что стоит на продаже. Судим по продажам, а где их не знаем — по заявкам. None — не знаем ничего.
+
+    По заявкам всё, что купил бот, казалось бы холодным: он и берёт то, за что другие предлагают мало.
+    """
+    if lot.sold is not None and lot.usual_price:
+        return Demand.COLD if lot.price > lot.usual_price * OVERPRICED else get_demand_by_sales(lot.sold)
     return None if lot.best_order is None else get_demand(lot.price, lot.best_order, lot.orders_count or 0)

@@ -132,7 +132,7 @@ class MarketItemService:
         """Прошлый год с такой же выгодной заявкой, как сейчас. Без стакана — с самой высокой, которая ещё окупается."""
         now, wallet = datetime.now(UTC), self.get_wallet()
         sales = summarize(history.points, now)
-        sale_price = get_fair_price(sales.usual_price, sales.year_price)
+        sale_price = get_fair_price(sales.usual_price, sales.year_price, sales.week_price)
         if not sale_price:
             return Replay()
         if book:

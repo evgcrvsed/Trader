@@ -1,4 +1,3 @@
-import math
 import time
 from collections.abc import Callable, Iterator
 from contextlib import suppress
@@ -235,8 +234,8 @@ class BuyerBot(BaseBot):
         self, plan: list[tuple[Flip, OrderRead | None]], orders: dict[ItemKey, OrderRead], wanted: set[ItemKey], can_buy: bool,
     ) -> Iterator[Task]:
         """Что можно сделать сразу: поставить новую заявку или перебить чужую. Лучшая находка занимает место самой слабой."""
-        limit, doubts = self.memory.limit, self.memory.doubts.copy()
-        room = math.inf if limit is None else limit - sum(order.price for order in orders.values())
+        doubts = self.memory.doubts.copy()
+        room = self._get_limit() - sum(order.price for order in orders.values())
         weakest = [order for flip, order in reversed(plan) if order and flip.item.key not in wanted] if can_buy else []
         for flip, order in plan:
             key = flip.item.key

@@ -13,7 +13,7 @@ SAME_ITEM = and_(Price.app_id == MarketItem.app_id, Price.name == MarketItem.nam
 # Предмет вместе с ценой. Столбцами, а не объектами: их бывают десятки тысяч, и так втрое быстрее
 PRICED = select(
     MarketItem.app_id, MarketItem.name, MarketItem.title, MarketItem.kind, MarketItem.icon, MarketItem.sold, MarketItem.usual_price,
-    MarketItem.sold_year, MarketItem.year_price, MarketItem.trades, MarketItem.trades_profit, MarketItem.sold_checked_at,
+    MarketItem.sold_year, MarketItem.year_price, MarketItem.week_price, MarketItem.trades, MarketItem.trades_profit, MarketItem.sold_checked_at,
     Price.buy_order, Price.sell_order, Price.orders_count, Price.sellers_count, Price.checked_at, Price.is_rough,
 ).join(Price, SAME_ITEM)
 

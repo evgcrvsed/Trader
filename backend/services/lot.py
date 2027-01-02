@@ -1,6 +1,7 @@
 from datetime import UTC, datetime
 
 from db.session import get_db
+from domain.sales import get_fair_price
 from repositories.lot import LotRepository
 from schemas.lot import LotRead
 from steam.schemas import InventoryItem, Lot
@@ -12,10 +13,12 @@ class LotService:
     def get_all(self) -> list[LotRead]:
         with get_db() as session:
             lots = []
-            for lot, price in LotRepository(session).get_sorted():
+            for lot, price, item in LotRepository(session).get_sorted():
                 shown = LotRead.model_validate(lot)
                 if price:
                     shown.best_order, shown.orders_count = price.buy_order, price.orders_count
+                if item:
+                    shown.sold, shown.usual_price = item.sold, get_fair_price(item.usual_price, item.year_price)
                 lots.append(shown)
             return lots
 

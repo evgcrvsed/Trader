@@ -23,6 +23,7 @@ class MarketItem(Base):
     usual_price: Mapped[int | None]
     sold_year: Mapped[int | None]
     year_price: Mapped[int | None]
+    week_price: Mapped[int | None]
     history: Mapped[list | None] = mapped_column(JSONB, deferred=True)  # за год: [время, цена, сколько купили]
 
     # Проверка на прошлом, подробности в domain/replay.py

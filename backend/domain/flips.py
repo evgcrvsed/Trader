@@ -45,7 +45,7 @@ class Flip:
 def estimate(item: MarketItemRead, wallet: WalletInfo) -> Flip:
     """Лоты бывают такими дорогими, что их не берут, поэтому цену продажи сверяем с настоящими покупками."""
     sale_price = item.sell_order - 1
-    if fair_price := get_fair_price(item.usual_price, item.year_price):
+    if fair_price := get_fair_price(item.usual_price, item.year_price, item.week_price):
         sale_price = min(sale_price, fair_price)
     cost = get_order_price(item.app_id, item.buy_order, sale_price, wallet)
     return Flip(item, cost, sale_price, get_seller_price(sale_price, wallet))

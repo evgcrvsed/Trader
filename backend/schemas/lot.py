@@ -20,3 +20,5 @@ class LotRead(BaseModel):
     listed_at: datetime
     best_order: int | None = None  # сколько сейчас дают за такой предмет в заявках на покупку. None — ещё не узнавали
     orders_count: int | None = None
+    sold: int | None = None  # сколько раз такой купили за месяц. None — продаж ещё не узнавали
+    usual_price: int | None = None  # за сколько его обычно покупают
