@@ -3,7 +3,8 @@
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, ValidationError
 
-from api.common import Watch
+from api.common import Trading, Watch, pick_account
+from bots.runner import NAME
 from core.language import tr
 from core.logger import set_telegram
 from core.telegram import TelegramError, send
@@ -44,12 +45,15 @@ def get_proxies():
 
 
 @router.put('/proxies')
-def save_proxies(form: ProxyList, watch: Watch):
+def save_proxies(form: ProxyList, watch: Watch, trading: Trading):
+    before = pick_account()
     try:
         ProxyService().save_list(form.text)
     except ProxyListError as error:
         raise HTTPException(400, str(error)) from None
     watch.wake()
+    if before and before.proxy_id and pick_account().proxy_id is None:  # убрали прокси, через который ходит аккаунт
+        trading.apply_settings(NAME)
     return get_proxies()
 
 

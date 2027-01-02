@@ -18,4 +18,5 @@ class Price(Base):
     currency: Mapped[int]
     orders_count: Mapped[int]
     sellers_count: Mapped[int]
+    is_rough: Mapped[bool] = mapped_column(server_default='false')  # гость прочитал её в чужой валюте, точна до десятков копеек
     checked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

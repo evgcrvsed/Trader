@@ -10,13 +10,15 @@ from core.steam_tools import SteamToolsError, get_card_averages
 from core.telegram import IMPORTANT
 from domain.bargains import STEAM, Precision
 from domain.pricing import format_rub
+from schemas.bargain import SaleState
 from schemas.market_item import ItemKey
 from schemas.settings import BargainSettings
 from services.bargain import BargainService
 from services.market_item import MarketItemService
 from services.price import PriceService
+from services.settings import SettingsService
 from steam.client import SteamClient
-from steam.market import EXPENSIVE_FIRST
+from steam.market import BY_NAME
 from steam.models import Currency
 from steam.readers import AccountReader, Reader, unwrap
 from steam.schemas import FoundItem, ItemPage, Offer, SearchPage
@@ -46,9 +48,9 @@ class BargainBot(BaseBot):
         self.bargains = bargains
         self.settings = settings
         self.pause = pause
+        self.memory = SettingsService()
         self.lifetime = timedelta(hours=settings.every)
         self.resume_at = 0.0
-        self.is_fresh = False  # список собрали при этом запуске, и об итогах ещё не писали
 
     def has_work(self) -> bool:
         return time.monotonic() >= self.resume_at and self._get_step() is not None
@@ -58,17 +60,19 @@ class BargainBot(BaseBot):
         self.resume_at = time.monotonic() + RETRY_PAUSE  # если шаг сорвётся, пусть пока поработают другие
         self._get_step()()
         self.resume_at = 0.0
-        if self.is_fresh and self._get_step() is None:
-            self.is_fresh = False
+        state = self.memory.get_sale()
+        if not state.is_told and self._get_step() is None:
             self._announce()
+            self.memory.save_sale(state.model_copy(update={'is_told': True}))
 
     def _get_step(self) -> Callable[[], None] | None:
         now = datetime.now(UTC)
-        if self.bargains.is_list_old(now - self.lifetime):
+        if self.bargains.is_list_old(now - self.lifetime, self.settings.max_price):
             return self._load_offers
         if games := self.bargains.get_unknown_games(now - self.lifetime, GAMES_AT_ONCE * (self.reader.pages // 4 or 1)):
             return partial(self._load_cards, games)
-        if cards := self.bargains.get_unchecked_cards(self.settings.min_profit, now - SALES_LIFETIME, CARDS_AT_ONCE * self.reader.pages):
+        limit, since = CARDS_AT_ONCE * self.reader.pages, now - SALES_LIFETIME
+        if cards := self.bargains.get_unchecked_cards(self.settings.max_price, self.settings.min_profit, since, limit):
             return partial(self._check_cards, cards)
         return None
 
@@ -91,7 +95,7 @@ class BargainBot(BaseBot):
                 break
         self.bargains.save_offers(offers)
         self._load_averages()
-        self.is_fresh = True
+        self.memory.save_sale(SaleState(read_at=datetime.now(UTC), max_price=self.settings.max_price, is_told=False))
         self.log.info('Игр и наборов со скидкой не дороже %s: %d', format_rub(self.settings.max_price), len(offers))
 
     def _load_averages(self) -> None:
@@ -112,7 +116,7 @@ class BargainBot(BaseBot):
             group, start = page
             self.show('Узнаю цены карточек', number=len(found), total=len(found) + len(rest) * CARDS_AT_ONCE)
             filters = CARDS | {'Game': [f'app_{app_id}' for app_id in groups[group]]}
-            return reader.market.search(STEAM, start, filters, EXPENSIVE_FIRST)
+            return reader.market.search(STEAM, start, filters, BY_NAME)
 
         for (group, _), answer in self.reader.read(load, [(group, 0) for group in range(len(groups))]):
             page = unwrap(answer)
@@ -141,8 +145,8 @@ class BargainBot(BaseBot):
 
     def _announce(self) -> None:
         good = [
-            bargain for bargain in self.bargains.get_bargains()
-            if bargain.precision is Precision.SALES and bargain.profit >= self.settings.min_profit
+            bargain for bargain in self.bargains.get_bargains(self.settings.max_price)
+            if bargain.precision is Precision.SALES and bargain.is_good(self.settings.min_profit)
         ]
         if not good:
             self.log.info('Распродажу просмотрел, игр, которые окупятся карточками, не нашёл')

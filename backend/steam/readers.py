@@ -17,7 +17,7 @@ from steam.exceptions import ApiException, InvalidCredentials, TooManyRequests
 from steam.limiter import RateLimiter
 from steam.market import Priced, SteamMarket
 from steam.models import GameOptions
-from steam.schemas import OrderBook, SearchPage
+from steam.schemas import ItemPage, OrderBook, SearchPage
 from steam.session import SteamSession
 from steam.store import SteamStore
 
@@ -115,6 +115,17 @@ class GuestMarket(SteamMarket):
         """Самый дешёвый лот в той валюте, в какой Steam отвечает этому гостю."""
         return OrderBook.model_validate(self._query('/market/orderbook', 'Load', int(app_id), name)['data']).sell_order
 
+    def get_item(self, app_id: str, name: str) -> ItemPage:
+        """Самый дешёвый лот узнаём отдельно и точно, в рублях. Заявки и продажи гостю так не отдают."""
+        item = super().get_item(app_id, name)
+        if not item.book.is_rough or not item.book.has_sellers:
+            return item
+        try:
+            price = self.get_lowest_price(app_id, name, self.currency)
+        except (TooManyRequests, ApiException):  # не каждому адресу отвечают и на это, тогда обойдёмся примерной
+            return item
+        return item.model_copy(update={'book': item.book.model_copy(update={'sell_order': price})})
+
     def search(self, *args, **kwargs) -> SearchPage:
         page = super().search(*args, **kwargs)
         return page.model_copy(update={'items': [self._accept(item) for item in page.items]})
@@ -211,6 +222,7 @@ class GuestPool(Reader):
                 try:
                     answer = answers.get(timeout=1)
                 except queue.Empty:
+                    self.stopper.pause()  # гости разошлись, потому что торговлю остановили
                     if not any(thread.is_alive() for thread in threads) and answers.empty():
                         raise ApiException('Прокси больше не отвечают') from None
                 else:

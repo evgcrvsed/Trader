@@ -122,7 +122,7 @@ export const useCards = () => useQuery({ queryKey: ['cards'], queryFn: get<T.Car
 
 export interface BargainsFilter {
   q: string
-  sort: 'profit' | 'margin' | 'price'
+  sort: 'profit' | 'margin' | 'price' | 'chance'
   is_all: boolean
   page: number
 }

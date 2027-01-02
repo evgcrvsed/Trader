@@ -6,6 +6,7 @@ from functools import partial
 from itertools import islice
 
 from bots.base import STEAM_ERRORS, BaseBot
+from core.control import StopRequested
 from core.language import tr
 from core.telegram import IMPORTANT
 from domain.flips import Flip
@@ -125,6 +126,8 @@ class BuyerBot(BaseBot):
             if not order.order_id or key in paused:
                 continue
             flip = flips.get(key)
+            if flip and flip.item.is_rough:  # по примерной цене не судим, ниже узнаем точную
+                continue
             is_bad = flip is None or is_too_expensive(order.price, flip)
             if is_bad or can_move and should_move(order.price, flip.cost, flip.item.buy_order):
                 yield key, partial(self._cancel, order)
@@ -135,7 +138,7 @@ class BuyerBot(BaseBot):
             is_standing = key in orders
             lifetime = LIFETIME if is_standing else FRESH
             # Цену мог недавно узнать и продавец, но без продаж она ничего не говорит о том, сколько предмет стоит на самом деле
-            if min(flip.item.checked_at, flip.item.sold_checked_at) < datetime.now(UTC) - lifetime:
+            if flip.item.is_rough or min(flip.item.checked_at, flip.item.sold_checked_at) < datetime.now(UTC) - lifetime:
                 yield key, partial(self._refresh, key, orders.get(key))
             elif not is_standing:
                 yield key, partial(self._place, flip)
@@ -236,7 +239,11 @@ class BuyerBot(BaseBot):
         name, price = flip.item.name, flip.cost
         self.show('Ставлю заявку за %s', format_rub(price), item=flip.item.key)
         id_ = self.orders.start(flip)
-        result = self._request(flip.item.key, price)
+        try:
+            result = self._request(flip.item.key, price)
+        except StopRequested:  # торговлю остановили, пока ждали своей очереди: до Steam заявка не дошла
+            self.orders.forget(id_)
+            raise
         if result.code == BuyOrderResult.OK and result.order_id:
             self.orders.accept(id_, result.order_id)
             self.placed += 1

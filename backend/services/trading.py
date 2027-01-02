@@ -16,6 +16,8 @@ from steam.exceptions import InvalidCredentials, TooManyRequests
 from steam.limiter import RateLimiter
 
 RETRY_PAUSE = 15 * 60
+SETTLE_PAUSE = 1  # несколько настроек подряд — один перезапуск
+RESTART_PAUSE = 5
 CRASH_PAUSE = 30 * 60
 STOP_TIMEOUT = 40
 
@@ -39,6 +41,7 @@ class TradingManager:
         self._is_restarting = False  # меняем настройки: для владельца бот всё это время работает
         self._changed: set[str] = set()  # боты, чьи настройки поменяли
         self._change: NewSettings | None = None  # с чего начать, если запускаемся из-за настроек
+        self._rest: tuple[float, str, str] | None = None  # до какого времени отдыхаем после сбоя и почему
         self._settings_changed = threading.Event()
         threading.Thread(target=self._watch_settings, name='settings', daemon=True).start()
 
@@ -52,10 +55,16 @@ class TradingManager:
         return self.is_running or self._is_restarting
 
     def start(self, account_id: int, is_resumed: bool = False, change: NewSettings | None = None) -> None:
+        """change — перезапускаемся сами ради новых настроек, а не по кнопке."""
         with self._lock:
             if self.is_running:
                 raise AlreadyTrading
-            self.accounts.set_trading(account_id, True)
+            if change is None:
+                self.accounts.set_trading(account_id, True)
+                self._rest = None
+            elif not ((account := self.accounts.get(account_id)) and account.is_trading):  # за это время нажали «Остановить»
+                log.info('Торговля остановлена', extra=IMPORTANT)
+                return
             self.account_id, self._change = account_id, change
             self._stopper = Stopper()
             self._thread = threading.Thread(
@@ -82,25 +91,32 @@ class TradingManager:
     def _watch_settings(self) -> None:
         while self._settings_changed.wait():
             self._settings_changed.clear()
+            time.sleep(SETTLE_PAUSE)
             changed, self._changed = self._changed, set()
-            account_id = self.account_id
-            if not changed or not self.is_running or account_id is None:
+            if not changed or self.account_id is None or not self.is_on:
                 continue
-            log.info('Настройки изменились, перезапускаю торговлю с новыми')
             self._is_restarting = True
-            # Круг продажи остаётся по расписанию, если его самого настройки не касаются
-            change = NewSettings(changed, None if SellerBot.name in changed else live.next_round)
             try:
-                self._halt()
-                self._thread.join()  # запрос к Steam может тянуться и дольше обычного ожидания
-                account = self.accounts.get(account_id)
-                if account and account.is_trading:
-                    with suppress(AlreadyTrading):
-                        self.start(account_id, is_resumed=True, change=change)
-                else:  # за это время нажали «Остановить»
-                    log.info('Торговля остановлена', extra=IMPORTANT)
-            finally:
+                self._restart(changed)
+            except Exception:  # например, база на секунду пропала: без второй попытки торговля так бы и стояла
+                log.exception('Не вышло перезапустить торговлю, пробую ещё раз')
+                time.sleep(RESTART_PAUSE)
+                self._changed |= changed
+                self._settings_changed.set()
+            else:
                 self._is_restarting = False
+
+    def _restart(self, changed: set[str]) -> None:
+        log.info('Настройки изменились, перезапускаю торговлю с новыми')
+        # Круг продажи остаётся по расписанию, если его самого настройки не касаются
+        change = NewSettings(changed, None if SellerBot.name in changed else live.next_round)
+        self._halt()
+        if self._thread:
+            self._thread.join()  # запрос к Steam может тянуться и дольше обычного ожидания
+        if NAME in changed:  # поменяли сам аккаунт: может, как раз из-за него и отдыхали
+            self._rest = None
+        with suppress(AlreadyTrading):
+            self.start(self.account_id, is_resumed=True, change=change)
 
     def resume(self) -> None:
         """После перезапуска контейнера продолжает то, что не останавливали кнопкой."""
@@ -112,6 +128,9 @@ class TradingManager:
 
     def _work(self, account_id: int, stopper: Stopper, is_resumed: bool) -> None:
         try:
+            if self._rest and self._rest[0] > time.monotonic():  # новые настройки сбоя не чинят, срок прежний
+                until, reason, cause = self._rest
+                self._sleep(reason, until - time.monotonic(), cause, stopper)
             while True:
                 started_at = time.monotonic()
                 try:
@@ -122,18 +141,22 @@ class TradingManager:
                     else:
                         pause = RateLimiter.PENALTY if isinstance(error, TooManyRequests) else RETRY_PAUSE
                         log.warning('%s. Попробую снова через %d мин', explain(error), pause // 60)
-                        with live.rest(explain(error), pause, get_cause(error)):
-                            stopper.pause(pause)
+                        self._sleep(explain(error), pause, get_cause(error), stopper)
                 except Exception:
                     log.exception('Торговля прервалась, продолжу через %d мин', CRASH_PAUSE // 60)
-                    with live.rest('Отдыхаю после сбоя, подробности в журнале', CRASH_PAUSE, 'crash'):
-                        stopper.pause(CRASH_PAUSE)
+                    self._sleep('Отдыхаю после сбоя, подробности в журнале', CRASH_PAUSE, 'crash', stopper)
                 is_resumed = True
         except StopRequested:
             if not self._is_restarting:
                 log.info('Торговля остановлена', extra=IMPORTANT)
         finally:
             live.stop()
+
+    def _sleep(self, reason: str, seconds: float, cause: str, stopper: Stopper) -> None:
+        self._rest = time.monotonic() + seconds, reason, cause
+        with live.rest(reason, seconds, cause):
+            stopper.pause(seconds)
+        self._rest = None
 
     def _trade(self, account: AccountRead, stopper: Stopper, is_resumed: bool) -> None:
         change, self._change = self._change, None

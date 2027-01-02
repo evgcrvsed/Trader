@@ -1,3 +1,4 @@
+import hashlib
 import os
 import time
 from typing import Any
@@ -6,6 +7,7 @@ from core.crypto import check_password, decrypt, encrypt, hash_password
 from core.language import Language, TranslatedError, set_language
 from db.session import get_db
 from repositories.setting import SettingRepository
+from schemas.bargain import SaleState
 from schemas.settings import TradeSettings
 from schemas.telegram import TelegramSettings
 
@@ -24,6 +26,12 @@ class SettingsService:
     def save_trade(self, settings: TradeSettings) -> None:
         self._save('trade', settings.model_dump())
 
+    def get_sale(self) -> SaleState:
+        return SaleState.model_validate(self._get('sale') or {})
+
+    def save_sale(self, state: SaleState) -> None:
+        self._save('sale', state.model_dump(mode='json'))
+
     def get_telegram(self) -> TelegramSettings | None:
         saved = self._get('telegram')
         return TelegramSettings.model_validate(saved | {'token': decrypt(saved['token'])}) if saved else None
@@ -38,6 +46,10 @@ class SettingsService:
         if len(password) < MIN_PASSWORD_LENGTH:
             raise WeakPassword('Пароль должен быть не короче %d символов', MIN_PASSWORD_LENGTH)
         self._save('cabinet_password', hash_password(password))
+
+    def get_password_key(self) -> str:
+        """Отпечаток пароля: вход, сделанный с прежним паролем, его не знает."""
+        return hashlib.sha256((self._get('cabinet_password') or '').encode()).hexdigest()[:16]
 
     def check_password(self, password: str) -> bool:
         return check_password(password, self._get('cabinet_password'))

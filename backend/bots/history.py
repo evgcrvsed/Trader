@@ -24,10 +24,12 @@ class HistoryBot(BaseBot):
         self.deals = deals
         self.accounts = accounts
         self.inventories = inventories
+        self.is_brief = False  # только новые сделки, старые подождут следующего круга
 
     def process(self) -> None:
         self._load_new()
-        self._load_old()
+        if not self.is_brief:
+            self._load_old()
 
     def _load_new(self) -> None:
         """Сохраняем, только когда дочитали до известных: сорвись мы посередине, между ними навсегда осталась бы дыра."""
@@ -41,10 +43,12 @@ class HistoryBot(BaseBot):
                 break
             page += 1
         added = self.deals.save(self.account_id, fresh)
-        if added and (wallet := self.steam.get_wallet_info()):
+        if not is_first_time:
+            self._tell(added)
+        if added and (wallet := self.steam.get_wallet_info()):  # в последнюю очередь: если тут сорвётся, рассказать уже успели
             self.accounts.save_balance(self.account_id, wallet.balance)
-        if is_first_time:
-            return
+
+    def _tell(self, added: list[Deal]) -> None:
         costs = self._get_costs() if any(deal.is_sale for deal in added) else {}
         for deal in reversed(added):
             cost = costs.get((deal.app_id, deal.name, deal.made_at))

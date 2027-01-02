@@ -65,7 +65,7 @@ class Cards(BaseModel):
 class Bargains(BaseModel):
     max_price: PositiveInt
     min_profit: PositiveInt
-    every: PositiveInt
+    every: Annotated[int, Field(ge=6)]  # чаще незачем: полный проход без прокси длится часами
 
 
 class General(BaseModel):

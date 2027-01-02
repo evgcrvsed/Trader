@@ -34,7 +34,7 @@ class HttpSession(requests.Session):
     TIMEOUT = 30
     MARKET_URL = f'{SteamUrl.COMMUNITY_URL}/market'
     # У них лимит свой, остальному маркету он не мешает
-    OWN_LIMITS = (f'{SteamUrl.COMMUNITY_URL}/inventory/', SteamUrl.STORE_URL, f'{MARKET_URL}/priceoverview')
+    OWN_LIMITS = (f'{SteamUrl.COMMUNITY_URL}/inventory/', SteamUrl.STORE_URL, SteamUrl.API_URL, f'{MARKET_URL}/priceoverview')
 
     def __init__(self, limiter: RateLimiter | None = None) -> None:
         super().__init__()

@@ -6,9 +6,12 @@ from sqlalchemy.orm import Session
 from core.steam_tools import CardAverage
 from db.session import get_db
 from domain.bargains import STEAM, Bargain, GameCards, collect, count_drops, estimate_card, get_income
+from domain.pricing import get_junk_price
 from repositories.bargain import CardAverageRepository, CardOfferRepository, CardSetRepository, OwnedGameRepository
+from repositories.card_game import CardGameRepository
 from schemas.bargain import CardRead, OfferRead
 from services.market_item import MarketItemService
+from services.settings import SettingsService
 from steam.schemas import FoundItem, Offer
 
 NEVER = datetime.min.replace(tzinfo=UTC)  # годится и узнанное когда угодно
@@ -20,21 +23,23 @@ class BargainService:
     def __init__(self, account_id: int) -> None:
         self.account_id = account_id
         self.items = MarketItemService()
+        self.settings = SettingsService()
 
     # Распродажа
 
-    def is_list_old(self, since: datetime) -> bool:
-        seen_at = self.get_seen_at()
-        return seen_at is None or seen_at < since
-
-    def get_seen_at(self) -> datetime | None:
-        """Когда последний раз читали список скидок."""
-        with get_db() as session:
-            return CardOfferRepository(session).get_last_seen()
+    def is_list_old(self, since: datetime, max_price: int) -> bool:
+        """Пора ли читать список скидок: он устарел, или владелец готов платить больше, чем в прошлый раз."""
+        state = self.settings.get_sale()
+        return state.read_at is None or state.read_at < since or state.max_price < max_price
 
     def get_owned(self) -> set[str]:
         with get_db() as session:
-            return OwnedGameRepository(session, self.account_id).get_ids()
+            return self._get_owned(session)
+
+    def _get_owned(self, session: Session) -> set[str]:
+        """Список своих игр читаем редко, а свежую покупку раньше замечает тот, кто выбивает карточки."""
+        fresh = {game.app_id for game in CardGameRepository(session, self.account_id).get_own()}
+        return OwnedGameRepository(session, self.account_id).get_ids() | fresh
 
     def save_offers(self, offers: Iterable[Offer]) -> None:
         """Новый список вместо прежнего: скидка на то, чего в нём нет, уже кончилась."""
@@ -47,18 +52,20 @@ class BargainService:
             repo.delete_old(now)
 
     def save_owned(self, app_ids: Collection[str]) -> None:
+        if not app_ids:  # игры есть у каждого, кто торгует. Значит, Steam просто не ответил как надо
+            return
         with get_db() as session:
             OwnedGameRepository(session, self.account_id).replace_all(app_ids)
 
     def save_averages(self, averages: Mapping[str, CardAverage]) -> None:
         """Примерные цены карточек, только для игр с распродажи. Пусто — узнать их не вышло."""
-        wallet, minimum = self.items.get_wallet(), self.items.get_market_minimum()
+        wallet, lowest = self.items.get_wallet(), self._get_lowest_price()
         with get_db() as session:
             games = {app_id for offer in CardOfferRepository(session).get_cheap_first() for app_id in offer.app_ids}
             CardAverageRepository(session).replace_all([
                 {
                     'app_id': app_id, 'name': average.name, 'size': average.size,
-                    'income': get_income(average.price, wallet, minimum) * count_drops(average.size),
+                    'income': get_income(average.price, wallet, lowest) * count_drops(average.size),
                 }
                 for app_id, average in averages.items() if app_id in games
             ])
@@ -71,7 +78,7 @@ class BargainService:
         Тех, что и по примерным ценам не окупаются, тут нет. Игра, о которой не известно ничего, идёт после них.
         """
         with get_db() as session:
-            fresh = CardSetRepository(session).get_fresh_ids(since) | OwnedGameRepository(session, self.account_id).get_ids()
+            fresh = CardSetRepository(session).get_fresh_ids(since) | self._get_owned(session)
             offers = [OfferRead.model_validate(offer) for offer in CardOfferRepository(session).get_cheap_first()]
             games = self._get_known(session, {app_id for offer in offers for app_id in offer.app_ids})
         bargains = [Bargain(offer, [games[app_id] for app_id in offer.app_ids if app_id in games]) for offer in offers]
@@ -91,16 +98,17 @@ class BargainService:
 
     def save_cards(self, app_ids: Collection[str], found: Iterable[FoundItem], currency: int) -> None:
         """Раскладывает карточки по играм. Номер игры стоит в начале названия: «357070-ULTAKAAR 03»."""
-        sets: dict[str, list[CardRead]] = {app_id: [] for app_id in app_ids}
+        sets: dict[str, dict[str, CardRead]] = {app_id: {} for app_id in app_ids}  # по названию: маркет может показать карточку и дважды
         for item in found:
             app_id, price = item.name.split('-', 1)[0], item.get_price(currency)
             if app_id in sets and price:
                 look = item.look
-                sets[app_id].append(CardRead(name=item.name, title=look.title, kind=look.kind, icon=look.icon, price=price, lots=item.lots))
-        wallet, minimum, now = self.items.get_wallet(), self.items.get_market_minimum(), datetime.now(UTC)
+                sets[app_id][item.name] = CardRead(name=item.name, title=look.title, kind=look.kind, icon=look.icon, price=price, lots=item.lots)
+        wallet, lowest, now = self.items.get_wallet(), self._get_lowest_price(), datetime.now(UTC)
         rows = []
-        for app_id, cards in sets.items():
-            game = collect(app_id, [estimate_card(card, None, wallet, minimum) for card in cards]) if cards else GameCards(app_id, 0, 0)
+        for app_id, found_cards in sets.items():
+            cards = list(found_cards.values())
+            game = collect(app_id, [estimate_card(card, None, wallet, lowest) for card in cards]) if cards else GameCards(app_id, 0, 0)
             rows.append({
                 'app_id': app_id, 'cards': [card.model_dump() for card in cards], 'size': game.size, 'income': game.income,
                 'checked_at': now,
@@ -111,24 +119,27 @@ class BargainService:
     def get_counts(self) -> tuple[int, int]:
         """Про сколько игр распродажи уже понятно, окупятся ли они, и сколько их всего."""
         with get_db() as session:
-            owned = OwnedGameRepository(session, self.account_id).get_ids()
-            games = {app_id for offer in CardOfferRepository(session).get_cheap_first() for app_id in offer.app_ids} - owned
+            offers = CardOfferRepository(session).get_cheap_first()
+            games = {app_id for offer in offers for app_id in offer.app_ids} - self._get_owned(session)
         return len(games) - len(self.get_unknown_games(NEVER)), len(games)
 
     # Что выгодно
 
-    def get_bargains(self) -> list[Bargain]:
+    def _get_lowest_price(self) -> int:
+        """Не дороже этого карточку не выставит продавец."""
+        return max(get_junk_price(self.items.get_market_minimum()), (self.settings.get_trade().seller.min_price or 0) - 1)
+
+    def get_bargains(self, max_price: int) -> list[Bargain]:
         """Расчёт по всем играм распродажи, где цены карточек хотя бы примерно известны. Сначала самые выгодные.
 
         Карточки загружаем только у тех, что окупаются по ценам лотов: продажи эту оценку могут лишь снизить.
         """
         with get_db() as session:
-            owned = OwnedGameRepository(session, self.account_id).get_ids()
             offers = [OfferRead.model_validate(offer) for offer in CardOfferRepository(session).get_cheap_first()]
-            games = self._get_known(session, {app_id for offer in offers for app_id in offer.app_ids} - owned)
+            games = self._get_known(session, {app_id for offer in offers for app_id in offer.app_ids} - self._get_owned(session))
         known = {app_id: game for app_id, game in games.items() if game.size}
         bargains = [Bargain(offer, [known[app_id] for app_id in offer.app_ids if app_id in known]) for offer in offers]
-        bargains = [bargain for bargain in bargains if bargain.games]
+        bargains = [bargain for bargain in bargains if bargain.games and bargain.offer.price <= max_price]
         self.load_cards([bargain for bargain in bargains if bargain.profit > 0])
         return sorted(bargains, key=lambda bargain: bargain.profit, reverse=True)
 
@@ -139,20 +150,21 @@ class BargainService:
             rows = CardSetRepository(session).get_cards({game.app_id for bargain in bargains for game in bargain.games})
         sets = {app_id: [CardRead.model_validate(card) for card in cards] for app_id, cards in rows.items()}
         sales = {item.name: item for item in self.items.get_priced(STEAM, {card.name for cards in sets.values() for card in cards})}
-        wallet, minimum = self.items.get_wallet(), self.items.get_market_minimum()
+        wallet, lowest = self.items.get_wallet(), self._get_lowest_price()
         full = {
-            app_id: collect(app_id, [estimate_card(card, sales.get(card.name), wallet, minimum) for card in cards])
+            app_id: collect(app_id, [estimate_card(card, sales.get(card.name), wallet, lowest) for card in cards])
             for app_id, cards in sets.items()
         }
         for bargain in bargains:
             bargain.games = [full.get(game.app_id, game) for game in bargain.games]
 
-    def get_unchecked_cards(self, min_profit: int, since: datetime, limit: int) -> list[str]:
+    def get_unchecked_cards(self, max_price: int, min_profit: int, since: datetime, limit: int) -> list[str]:
         """Карточки самых многообещающих игр, о продажах которых ещё не узнавали: спрашивать обо всех слишком долго."""
+        known = self.items.get_with_sales(STEAM, since)  # и те, чью страницу Steam не отдал: иначе спрашивали бы о них по кругу
         found: dict[str, None] = {}
-        for bargain in self.get_bargains():
+        for bargain in self.get_bargains(max_price):
             if bargain.profit < min_profit or len(found) >= limit:
                 break
             for game in bargain.games:
-                found |= {card.card.name: None for card in game.cards if card.item is None or card.item.sold_checked_at < since}
+                found |= {card.card.name: None for card in game.cards if card.card.name not in known}
         return list(found)[:limit]

@@ -37,7 +37,7 @@ class LoginExecutor:
     def login(self) -> Session:
         login_response = self._send_login_request()
         if not login_response.json()['response']:
-            raise ApiException('No response received from Steam API. Please try again later.')
+            raise InvalidCredentials('Steam не принял логин и пароль или просит подождать')
         self._check_for_captcha(login_response)
         self._update_steam_guard(login_response)
         finalized_response = self._finalize_login()

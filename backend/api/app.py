@@ -38,7 +38,7 @@ async def protect(request: Request, call_next):
 
     path = request.url.path
     is_open = not path.startswith('/api/') or path == '/api/session'
-    if not is_open and not request.session.get('is_owner'):
+    if not is_open and not session.is_owner(request):
         return JSONResponse({'detail': tr('Нужно войти')}, status_code=401)
 
     response = await call_next(request)

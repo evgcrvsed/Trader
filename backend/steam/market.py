@@ -39,6 +39,7 @@ PAGE_SIZE = 100
 MAX_ORDERS = 1000  # больше за раз не читаем, это уже минута запросов. Те, что старше, проверяются по одной вместе с ценой
 MANY_LOTS_FIRST = {'sort': 2, 'direction': 2}
 EXPENSIVE_FIRST = {'sort': 3, 'direction': 2}
+BY_NAME = {'sort': 1, 'direction': 1}  # единственный порядок, который не меняется, пока листаем
 BILLING_FIELDS = (  # адрес нужен не всем странам, но пустые поля сайт шлёт всегда
     'first_name', 'last_name', 'billing_address', 'billing_address_two', 'billing_country', 'billing_city', 'billing_state',
     'billing_postal_code',

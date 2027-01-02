@@ -6,8 +6,9 @@ from fastapi import APIRouter, Query
 from pydantic import BaseModel
 
 from api.common import PAGE_SIZE, get_page, pick_account
-from domain.bargains import STEAM, Bargain, Card, GameCards, Precision
+from domain.bargains import STEAM, Bargain, Card, GameCards, Precision, get_usual_price
 from domain.links import make_url
+from schemas.bargain import SaleState
 from services.bargain import BargainService
 from services.settings import SettingsService
 
@@ -16,6 +17,7 @@ SORTS = {
     'profit': lambda bargain: bargain.profit,
     'margin': lambda bargain: bargain.margin,
     'price': lambda bargain: -bargain.offer.price,
+    'chance': lambda bargain: bargain.chance or 0,
 }
 
 router = APIRouter(prefix='/bargains')
@@ -27,7 +29,7 @@ class CardView(BaseModel):
     url: str
     price: int  # самый дешёвый лот
     lots: int
-    usual_price: int | None  # за сколько её обычно покупают. None — ещё не узнавали или за месяц никто не купил
+    usual_price: int | None  # за сколько её обычно покупают. None — ещё не узнавали или почти не покупают
     sold: int | None  # сколько раз за месяц купили. None — ещё не узнавали
     income: int  # сколько придёт за неё
 
@@ -36,7 +38,8 @@ class CardView(BaseModel):
         known, item = card.card, card.item
         return cls(
             title=known.title, icon=known.icon, url=make_url(STEAM, known.name), price=known.price, lots=known.lots,
-            usual_price=item.usual_price if item else None, sold=item.sold or 0 if item else None, income=card.income,
+            usual_price=get_usual_price(item) or None if item else None,
+            sold=item.sold or 0 if item else None, income=card.income,
         )
 
 
@@ -73,6 +76,7 @@ class BargainView(BaseModel):
     income: int
     profit: int
     margin: float
+    chance: float | None  # вероятность, что карточки окупят цену. None — ещё не известна
     precision: Precision
     is_pending: bool  # бот ещё уточнит цены карточек
     games: list[GameView]
@@ -83,7 +87,7 @@ class BargainView(BaseModel):
         return cls(
             **offer.model_dump(exclude={'app_ids'}), url=f'{STORE_URL}/{offer.id}', games_count=len(offer.app_ids),
             owned=len(owned.intersection(offer.app_ids)), drops=bargain.drops, income=bargain.income, profit=bargain.profit,
-            margin=round(bargain.margin, 1), precision=bargain.precision, is_pending=is_pending(bargain, min_profit),
+            margin=round(bargain.margin, 1), chance=bargain.chance, precision=bargain.precision, is_pending=is_pending(bargain, min_profit),
             games=[GameView.of(game) for game in bargain.games],
         )
 
@@ -100,10 +104,10 @@ def get_bargains(q: str = '', sort: str = 'profit', is_all: bool = False, page: 
     account = pick_account()
     if account is None:
         return {'rows': [], 'count': 0, 'page_size': PAGE_SIZE, 'known': 0, 'total': 0, 'good': 0, 'maybe': 0, 'seen_at': None}
-    service, min_profit = BargainService(account.id), SettingsService().get_trade().bargains.min_profit
-    bargains, owned = service.get_bargains(), service.get_owned()
+    service, settings = BargainService(account.id), SettingsService().get_trade().bargains
+    bargains, owned, min_profit = service.get_bargains(settings.max_price), service.get_owned(), settings.min_profit
     text = q.strip().lower()
-    good = [bargain for bargain in bargains if bargain.profit >= min_profit]
+    good = [bargain for bargain in bargains if bargain.is_good(min_profit)]
     sure = sum(bargain.precision is Precision.SALES for bargain in good)
     found = [bargain for bargain in (bargains if is_all else good) if text in bargain.offer.name.lower()]
     found.sort(key=SORTS.get(sort, SORTS['profit']), reverse=True)
@@ -119,5 +123,12 @@ def get_bargains(q: str = '', sort: str = 'profit', is_all: bool = False, page: 
         'total': total,
         'good': sure,  # окупятся точно: цены сверены с продажами
         'maybe': len(good) - sure,  # похоже, что окупятся
-        'seen_at': service.get_seen_at(),
+        'seen_at': SettingsService().get_sale().read_at,
     }
+
+
+@router.post('/restart')
+def restart():
+    """Прочитать распродажу заново, не дожидаясь срока."""
+    SettingsService().save_sale(SaleState())
+    return {'ok': True}

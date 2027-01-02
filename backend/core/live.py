@@ -83,18 +83,22 @@ class Track:
             if self.step is None or self.step.bot != step.bot:
                 self._close_shift()
                 self._shifts.append(Shift(step.bot, step.at))
-            if step.name:
+            if step.name and (self.step is None or self.step.name != step.name):  # о предмете бывает и несколько дел подряд
                 self._shifts[-1] = replace(self._shifts[-1], items=self._shifts[-1].items + 1)
             self.step = step
             self._steps.append(step)
 
     @contextmanager
     def rest(self, reason: str, seconds: float, cause: str) -> Iterator[None]:
+        """Пауза посреди дела: после неё бот продолжит с того же места."""
         before = self.step
-        self.show(Step('', reason, until=now() + timedelta(seconds=seconds), cause=cause))
+        self.show_rest(reason, seconds, cause)
         yield
         if before:
             self.show(replace(before, at=now()))
+
+    def show_rest(self, reason: str, seconds: float, cause: str) -> None:
+        self.show(Step('', reason, until=now() + timedelta(seconds=seconds), cause=cause))
 
     def stop(self) -> None:
         with self._lock:

@@ -61,24 +61,24 @@ class CardManager:
         while True:
             self._changed.clear()
             pause, self._note, self._cause = LOOK_EVERY, ('',), ''
-            account = self.pick_account()
-            if account and account.is_trading:
-                try:
+            try:
+                account = self.pick_account()
+                if account and account.is_trading:
                     self._farm(account)
                     if self._get_settings().is_on:
                         self._note = 'Новые игры проверю в %s', format_later(pause)
-                except PlayingElsewhere:
-                    pause = RETRY_PAUSE
-                    self._note, self._cause = ('Ты сейчас в игре. Вернусь к карточкам в %s', format_later(pause)), 'owner'
-                    log.info('Владелец играет сам, вернусь через %d мин', pause // 60)
-                except EXPECTED_ERRORS as error:
-                    pause = RateLimiter.PENALTY if isinstance(error, TooManyRequests) else RETRY_PAUSE
-                    self._note, self._cause = ('%s. Попробую снова в %s', explain(error), format_later(pause)), 'failed'
-                    log.warning('%s. Попробую снова через %d мин', explain(error), pause // 60)
-                except Exception:
-                    pause = RETRY_PAUSE
-                    self._note, self._cause = ('Сбой, подробности в журнале. Попробую снова в %s', format_later(pause)), 'failed'
-                    log.exception('Сбой, попробую через %d мин', pause // 60)
+            except PlayingElsewhere:
+                pause = RETRY_PAUSE
+                self._note, self._cause = ('Ты сейчас в игре. Вернусь к карточкам в %s', format_later(pause)), 'owner'
+                log.info('Владелец играет сам, вернусь через %d мин', pause // 60)
+            except EXPECTED_ERRORS as error:
+                pause = RateLimiter.PENALTY if isinstance(error, TooManyRequests) else RETRY_PAUSE
+                self._note, self._cause = ('%s. Попробую снова в %s', explain(error), format_later(pause)), 'failed'
+                log.warning('%s. Попробую снова через %d мин', explain(error), pause // 60)
+            except Exception:
+                pause = RETRY_PAUSE
+                self._note, self._cause = ('Сбой, подробности в журнале. Попробую снова в %s', format_later(pause)), 'failed'
+                log.exception('Сбой, попробую через %d мин', pause // 60)
             self._changed.wait(pause)
 
     def _farm(self, account: AccountRead) -> None:

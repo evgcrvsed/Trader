@@ -46,7 +46,7 @@ class BargainSettings(BaseModel):
 
     is_on: bool = False
     max_price: PositiveInt = 10_000  # дороже карточками почти не окупаются
-    min_profit: PositiveInt = 300
+    min_profit: PositiveInt = 1000
     every: PositiveInt = 24  # часов: цены карточек за день меняются мало
 
 

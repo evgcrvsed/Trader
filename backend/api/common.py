@@ -41,8 +41,8 @@ MESSAGES = {
     'int_from_float': 'Нужно целое число',
     'int_type': 'Нужно целое число',
     'greater_than': 'Должно быть больше нуля',
-    'greater_than_equal': 'Слишком мало',
-    'less_than_equal': 'Слишком много',
+    'greater_than_equal': 'Не меньше %s',
+    'less_than_equal': 'Не больше %s',
 }
 
 
@@ -81,7 +81,8 @@ def explain_errors(errors: Iterable[dict[str, Any]]) -> dict[str, str]:
     for error in errors:
         name = next((str(part) for part in reversed(error['loc']) if isinstance(part, str)), '')
         kind = 'missing' if error.get('input') is None else error['type']  # пустое поле приходит как None
-        fields[name] = tr(MESSAGES.get(kind) or error['msg'].removeprefix('Value error, '))
+        message = MESSAGES.get(kind) or error['msg'].removeprefix('Value error, ')
+        fields[name] = tr(message, *error.get('ctx', {}).values()) if '%s' in message else tr(message)
     return fields
 
 

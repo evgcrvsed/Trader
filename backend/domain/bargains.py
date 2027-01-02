@@ -1,15 +1,23 @@
 """Какую игру выгодно купить ради карточек, которые из неё выпадут."""
 
+from collections import defaultdict
 from dataclasses import dataclass, field
 from enum import StrEnum
+from functools import cached_property
 
-from domain.pricing import get_junk_price, get_seller_price
+from domain.pricing import get_seller_price
+from domain.sales import get_fair_price
 from schemas.bargain import CardRead, OfferRead
 from schemas.market_item import MarketItemRead
 from steam.schemas import WalletInfo
 
 STEAM = '753'  # карточки — предметы самого Steam
 SMALLEST_SET = 5  # меньше карточек в наборе не бывает. Нашлось меньше — остальных сейчас никто не продаёт
+MIN_SALES = 2  # за месяц: карточку, которую покупают реже, можно и не продать
+MANY_SALES = 30  # покупают чаще раза в день: такую цену накрутить трудно, и за месяц ей можно верить
+LUCK = 0.6  # игра должна окупаться чаще, чем нет
+MIN_MARGIN = 0.3  # от цены: ради меньшего дорогую игру покупать незачем
+STEP = 10  # копеек: точнее вероятность считать незачем
 HOPE = 0.75  # примерная цена ошибается, поэтому на маркете проверяем и тех, кто по ней немного не окупается
 
 
@@ -44,6 +52,12 @@ class GameCards:
         """Выпадает половина набора, остальное собирают обменом."""
         return count_drops(self.size)
 
+    @property
+    def incomes(self) -> list[int]:
+        """Сколько придёт за каждую карточку набора. Тех, кого сейчас не продают, считаем по самой дешёвой."""
+        known = [card.income for card in self.cards]
+        return known + [min(known)] * (self.size - len(known))
+
 
 @dataclass
 class Bargain:
@@ -56,6 +70,7 @@ class Bargain:
 
     @property
     def income(self) -> int:
+        """Сколько придёт в среднем."""
         return sum(game.income for game in self.games)
 
     @property
@@ -78,6 +93,30 @@ class Bargain:
     def has_hope(self) -> bool:
         return self.income >= self.offer.price * HOPE
 
+    @cached_property
+    def chance(self) -> float | None:
+        """С какой вероятностью карточки окупят цену. None — о каждой карточке ещё не узнавали.
+
+        Какие выпадут, решает случай. Если вся выгода в одной дорогой, она может и не попасться, и средняя цена тут обманывает.
+        """
+        if self.precision is Precision.ROUGH or not all(game.cards for game in self.games):
+            return None
+        goal = self.offer.price // STEP
+        sums = {0: 1.0}  # сколько уже набралось -> с какой вероятностью. Всё, что не меньше цены, считаем вместе
+        for game in self.games:
+            share = 1 / game.size
+            for _ in range(game.drops):
+                spread: defaultdict[int, float] = defaultdict(float)
+                for total, chance in sums.items():
+                    for income in game.incomes:
+                        spread[min(goal, total + income // STEP)] += chance * share
+                sums = spread
+        return sums.get(goal, 0.0)
+
+    def is_good(self, min_profit: int) -> bool:
+        """Стоит ли покупать: заработок достаточный, и держится он не на везении."""
+        return self.profit >= max(min_profit, self.offer.price * MIN_MARGIN) and (self.chance is None or self.chance >= LUCK)
+
 
 def count_drops(size: int) -> int:
     """Половина набора с округлением вверх: из семи карточек Atomic Heart выпадает четыре, из девяти карточек Icarus — пять."""
@@ -86,18 +125,27 @@ def count_drops(size: int) -> int:
 
 def collect(app_id: str, cards: list[Card]) -> GameCards:
     """Какие именно карточки выпадут, заранее не известно, поэтому считаем по средней."""
-    size = max(len(cards), SMALLEST_SET)
-    return GameCards(app_id, size, round(sum(card.income for card in cards) / len(cards) * count_drops(size)), cards=cards)
+    game = GameCards(app_id, max(len(cards), SMALLEST_SET), 0, cards=cards)
+    game.income = round(sum(game.incomes) / game.size * game.drops)
+    return game
 
 
-def estimate_card(card: CardRead, item: MarketItemRead | None, wallet: WalletInfo, market_minimum: int) -> Card:
+def estimate_card(card: CardRead, item: MarketItemRead | None, wallet: WalletInfo, lowest_price: int) -> Card:
     """Продаём на копейку дешевле самого дешёвого лота, но не дороже, чем её обычно покупают."""
     price = card.price - 1
-    if item:
-        price = min(price, item.usual_price or 0)  # за месяц никто не купил — не купят и нашу
-    return Card(card, item, get_income(price, wallet, market_minimum))
+    if item:  # страницу карточки читаем позже списка, поэтому и цена лота там свежее
+        price = min(price, item.sell_order - 1, get_usual_price(item))
+    return Card(card, item, get_income(price, wallet, lowest_price))
 
 
-def get_income(price: int, wallet: WalletInfo, market_minimum: int) -> int:
-    """Сколько придёт с продажи по этой цене. Мусор продавец не выставляет."""
-    return 0 if price <= get_junk_price(market_minimum) else get_seller_price(price, wallet)
+def get_usual_price(item: MarketItemRead) -> int:
+    """За сколько карточку обычно покупают. 0 — почти не покупают."""
+    sold = item.sold or 0
+    if sold < MIN_SALES:
+        return 0
+    return (item.usual_price if sold >= MANY_SALES else get_fair_price(item.usual_price, item.year_price)) or 0
+
+
+def get_income(price: int, wallet: WalletInfo, lowest_price: int) -> int:
+    """Сколько придёт с продажи по этой цене. Дешевле lowest_price бот не выставляет."""
+    return 0 if price <= lowest_price else get_seller_price(price, wallet)

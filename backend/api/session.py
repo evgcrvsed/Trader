@@ -42,10 +42,18 @@ class Login(BaseModel):
     language: Language | None = None
 
 
+def is_owner(request: Request) -> bool:
+    """Вошёл ли хозяин. Сменили пароль — прежние входы больше не годятся."""
+    if not request.session.get('is_owner'):
+        return False
+    key = SettingsService().get_password_key()
+    return request.session.setdefault('key', key) == key  # у входа, сделанного до обновления, отпечатка ещё нет
+
+
 @router.get('')
 def get_session(request: Request):
     return {
-        'is_owner': bool(request.session.get('is_owner')),
+        'is_owner': is_owner(request),
         'is_new': not SettingsService().has_password(),
         'is_public': request.app.state.is_public,
         'min_length': MIN_PASSWORD_LENGTH,
@@ -64,8 +72,8 @@ def log_in(request: Request, login: Login):
         raise HTTPException(429, 'wait')
 
     if service.has_password():
+        guard.remember(ip)  # до проверки: она небыстрая, и много попыток разом проскочили бы
         if not service.check_password(login.password):
-            guard.remember(ip)
             raise HTTPException(400, 'wrong')
     elif request.app.state.is_public:
         raise HTTPException(400, 'server')
@@ -80,7 +88,7 @@ def log_in(request: Request, login: Login):
         service.set_timezone(login.timezone)
     if login.language:
         service.set_language(login.language)
-    request.session['is_owner'] = True
+    request.session.update(is_owner=True, key=service.get_password_key())
     return get_session(request)
 
 

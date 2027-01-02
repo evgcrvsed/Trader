@@ -8,9 +8,9 @@ const useTexts = defineTexts(
   {
     title: 'Какие игры смотреть',
     price: 'Игра не дороже',
-    priceHint: 'Карточки редко стоят больше 100 ₽ с игры, поэтому дорогие игры ими не окупаются. Чем выше предел, тем дольше поиск',
+    priceHint: 'Карточки редко приносят больше 100 ₽ с игры, поэтому дорогие игры ими почти не окупаются',
     profit: 'Заработок не меньше',
-    profitHint: 'Для игр выгоднее этого бот отдельно смотрит, почём их карточки на самом деле покупают',
+    profitHint: 'И не меньше 30% от цены игры. Остальные бот не советует, их видно среди «всех проверенных»',
     every: 'Искать заново раз в',
     everyHint: 'Скидки и цены карточек за день меняются мало',
     hours: 'ч',
@@ -18,9 +18,9 @@ const useTexts = defineTexts(
   {
     title: 'Which games to look at',
     price: 'The game costs up to',
-    priceHint: 'Cards rarely bring more than 100 ₽ a game, so dear games do not pay off. The higher the limit, the longer the search',
+    priceHint: 'Cards rarely bring more than 100 ₽ a game, so expensive games hardly ever pay off',
     profit: 'Profit of at least',
-    profitHint: 'For games better than this the bot also checks what people really pay for the cards',
+    profitHint: 'And at least 30% of the price. Other games are not recommended, see them under “all checked”',
     every: 'Search again every',
     everyHint: 'Discounts and card prices change little in a day',
     hours: 'h',

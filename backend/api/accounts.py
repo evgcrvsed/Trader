@@ -8,7 +8,7 @@ from pydantic import BaseModel
 from requests.exceptions import RequestException
 
 from api.common import CurrentAccount, Farm, Trading
-from bots.runner import EXPECTED_ERRORS, explain
+from bots.runner import EXPECTED_ERRORS, NAME, explain
 from core.language import tr
 from core.logger import set_telegram
 from schemas.account import AccountCreate, AccountRead, AccountTransfer, AccountUpdate
@@ -90,12 +90,16 @@ def create_account(form: AccountCreate):
 
 
 @router.put('/{account_id}')
-def update_account(account: CurrentAccount, form: AccountUpdate):
+def update_account(account: CurrentAccount, form: AccountUpdate, trading: Trading):
     """Пустой пароль или ключ значит «оставить прежний»."""
+    if form.proxy_id and ProxyService().get(form.proxy_id) is None:
+        raise HTTPException(400, tr('Этого прокси уже нет в списке'))
     try:
         AccountService().update(account.id, form)
     except LoginTaken:
         raise HTTPException(409, tr('Такой аккаунт здесь уже есть')) from None
+    if trading.account_id == account.id:
+        trading.apply_settings(NAME)
     return AccountView.of(AccountService().get(account.id))
 
 

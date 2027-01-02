@@ -1,3 +1,5 @@
+from datetime import datetime
+
 from pydantic import BaseModel, ConfigDict
 
 
@@ -23,3 +25,11 @@ class CardRead(BaseModel):
     icon: str
     price: int  # самый дешёвый лот
     lots: int
+
+
+class SaleState(BaseModel):
+    """Что бот помнит о распродаже между запусками."""
+
+    read_at: datetime | None = None  # когда читали список скидок. None — пора читать
+    max_price: int = 0  # и до какой цены
+    is_told: bool = True  # об итогах уже написали

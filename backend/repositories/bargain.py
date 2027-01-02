@@ -1,7 +1,7 @@
 from collections.abc import Collection
 from datetime import datetime
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -20,9 +20,6 @@ class CardOfferRepository(BaseRepository[CardOffer]):
 
     def delete_old(self, before: datetime) -> None:
         self.session.execute(delete(CardOffer).where(CardOffer.seen_at < before))
-
-    def get_last_seen(self) -> datetime | None:
-        return self.session.scalar(select(func.max(CardOffer.seen_at)))
 
     def get_cheap_first(self) -> list[CardOffer]:
         return list(self.session.scalars(select(CardOffer).order_by(CardOffer.price, CardOffer.id)).all())

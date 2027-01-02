@@ -45,6 +45,7 @@ class MarketItemRead(BaseModel):
     orders_count: int = 0
     sellers_count: int = 0
     checked_at: datetime | None = None  # когда узнали цену
+    is_rough: bool = False  # цена примерная: перед заявкой аккаунт узнаёт точную
     sold_checked_at: datetime | None = None  # когда узнали продажи
 
     @property

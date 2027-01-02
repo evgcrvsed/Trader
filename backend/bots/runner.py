@@ -50,7 +50,7 @@ from steam.limiter import RateLimiter
 from steam.readers import AccountReader, GuestPool, Reader
 
 LOOP_PAUSE = 5 * 60
-RESEARCH_PAUSE = 60
+RESEARCH_PAUSE = 20
 LONG_WAIT = 60  # обычная пауза между запросами — секунды
 # Достаточно подождать. ValidationError — Steam ответил не так, как мы ждём
 PASSING_ERRORS = (RequestException, ApiException, TooManyRequests, ConfirmationExpected, OrderRefused, ValidationError)
@@ -75,6 +75,7 @@ def trade(
     """Входит в Steam и по кругу запускает включённых ботов, пока не остановят."""
     live.show(Step(NAME, 'Вхожу в Steam'))
     limiter = RateLimiter(settings.requests_per_minute, partial(wait_turn, stopper))
+    limiter.sit_out()
     steam, wallet = SteamAuthService().connect(account, limiter)
     log.info(
         'Всё запущено: вошёл в Steam, баланс %s, дешевле %s маркет не продаёт',
@@ -104,14 +105,15 @@ def trade(
     if change:
         helpers.sort(key=lambda bot: bot.name not in change.changed)
     inventories = InventoryService(account.id, steam, stopper, timedelta(minutes=settings.inventory_lifetime))
-    bots: list[BaseBot] = [HistoryBot(account.id, steam, DealService(), AccountService(), inventories)]
+    history = HistoryBot(account.id, steam, DealService(), AccountService(), inventories)
+    bots: list[BaseBot] = [history]
     if settings.seller.is_on:
         orders = OrderService(account.id)
         bots.append(SellerBot(account.id, steam, wallet, inventories, prices, IgnoredItemService(), LotService(), orders, settings.seller))
     else:
         log.warning('Продажа выключена, включить её можно в настройках продажи')
 
-    if settings.cancel_all_on_start and not is_resumed:
+    if settings.cancel_all_on_start and not change:
         CancelerBot(steam, OrderService(account.id)).process()
         saved = SettingsService().get_trade()  # пока снимали, владелец мог что-то поменять
         saved.cancel_all_on_start = False  # это просьба на один раз
@@ -125,6 +127,10 @@ def trade(
     threading.Thread(target=research, args=(make_researchers(guests), guests, guests_stopper), name='guests', daemon=True).start()
     live.next_round = change.next_round if change else None
     try:
+        if live.next_round and live.next_round > datetime.now(UTC):  # что успели купить до смены настроек, закупка узнаёт из сделок: иначе закажет второй раз
+            history.is_brief = True
+            run(history, steam)
+            history.is_brief = False
         while True:
             if live.next_round is None or live.next_round <= datetime.now(UTC):
                 live.queue = [bot.name for bot in get_busy()]
@@ -141,8 +147,8 @@ def trade(
             if not (helper and run(helper, steam)):
                 reason, cause = ('Отдыхаю после сбоя', 'crash') if helper else ('Всё сделано, отдыхаю', 'done')
                 live.next_round = datetime.now(UTC) + timedelta(seconds=LOOP_PAUSE)
-                with live.rest(reason, LOOP_PAUSE, cause):
-                    stopper.pause(LOOP_PAUSE)
+                live.show_rest(reason, LOOP_PAUSE, cause)
+                stopper.pause(LOOP_PAUSE)
                 live.next_round = None  # и после сбоя первым идёт продавец
     finally:
         guests_stopper.stop()
@@ -152,8 +158,8 @@ def research(bots: list[BaseBot], guests: GuestPool, stopper: Stopper) -> None:
     """Пока аккаунт торгует, маркет читают гости через прокси: это идёт отдельно и никому не мешает."""
     for bot in bots:
         bot.board = live.aside
-    try:
-        while True:
+    while not stopper.is_stopped:
+        try:
             guests.refresh()
             busy = [bot for bot in bots if bot.has_work()] if guests.is_ready else []
             live.aside.queue = [bot.name for bot in busy[1:]]
@@ -162,8 +168,12 @@ def research(bots: list[BaseBot], guests: GuestPool, stopper: Stopper) -> None:
             if not (busy and run(busy[0])):
                 live.aside.stop()
                 stopper.pause(RESEARCH_PAUSE)
-    except StopRequested:
-        live.aside.stop()
+        except StopRequested:
+            break
+        except Exception:  # например, база на секунду пропала
+            log.exception('Сбой при чтении через прокси, попробую ещё раз')
+            stopper.wait(RESEARCH_PAUSE)
+    live.aside.stop()
 
 
 def note_guest(response: Response, **_) -> None:

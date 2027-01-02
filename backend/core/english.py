@@ -99,7 +99,6 @@ ENGLISH: dict[str, str] = {
 
     # Снять всё при запуске: bots/canceler.py
     'Снимаю с маркета всё, что стоит': 'Taking everything off the market',
-    'Снимаю всё с маркета: лотов %d, заявок %d': 'Taking everything off the market: listings %d, buy orders %d',
     'Готово, не снялось: %d': 'Done, not taken down: %d',
 
     # Сделки: bots/history.py
@@ -233,8 +232,8 @@ ENGLISH: dict[str, str] = {
     'Проверь формат': 'Check the format',
     'Нужно целое число': 'Enter a whole number',
     'Должно быть больше нуля': 'Must be greater than zero',
-    'Слишком мало': 'Too low',
-    'Слишком много': 'Too high',
+    'Не меньше %s': 'At least %s',
+    'Не больше %s': 'At most %s',
     'это не похоже на секрет из maFile': 'this does not look like a secret from a maFile',
     'Игра %s': 'Game %s',
     'Такого аккаунта нет': 'No such account',
@@ -254,6 +253,11 @@ ENGLISH: dict[str, str] = {
     'Этого подтверждения уже нет': 'This confirmation no longer exists',
     'Steam не принял ответ': 'Steam did not accept the answer',
     'Работают %d из %d': '%d of %d work',
+    'Этого прокси уже нет в списке': 'This proxy is no longer on the list',
+    'Не вышло перезапустить торговлю, пробую ещё раз': 'Failed to restart trading, trying again',
+    'Сбой при чтении через прокси, попробую ещё раз': 'Failure while reading through the proxies, will try again',
+    'Снимаю с маркета лоты: %d': 'Cancelling listings: %d',
+    'Снимаю заявки: %d': 'Cancelling orders: %d',
     'Steam не назвал цену': 'Steam did not tell the price',
     'Не узнал курс': 'Could not find out the exchange rate',
     'Прокси больше не отвечают': 'The proxies do not answer any more',

@@ -316,6 +316,7 @@ export interface Bargain {
   income: number
   profit: number
   margin: number
+  chance: number | null // вероятность, что карточки окупят цену, null — ещё не известна
   precision: 'rough' | 'lots' | 'sales' // примерная цена, цены лотов, настоящие продажи
   is_pending: boolean // бот ещё уточнит цены карточек
   games: BargainGame[]

@@ -1,3 +1,5 @@
+from collections.abc import Callable, Iterable
+
 from bots.base import BaseBot
 from services.order import OrderService
 from steam.client import SteamClient
@@ -16,16 +18,27 @@ class CancelerBot(BaseBot):
     def process(self) -> None:
         self.show('Снимаю с маркета всё, что стоит')
         lots = self.steam.market.get_my_lots()
-        mine = {order.order_id for order in self.orders.get_standing()}
-        orders = [order for order in self.steam.market.get_my_orders()[0] if order.order_id not in mine]
-        self.log.info('Снимаю всё с маркета: лотов %d, заявок %d', len(lots), len(orders))
+        self.log.info('Снимаю с маркета лоты: %d', len(lots))
+        refused = self._cancel(self.steam.market.cancel_lot, (lot.listing_id for lot in lots))
+        seen = {order.order_id for order in self.orders.get_standing()}
+        is_whole = False
+        while not is_whole:  # за раз Steam показывает не все заявки
+            orders, is_whole = self.steam.market.get_my_orders()
+            fresh = [order.order_id for order in orders if order.order_id not in seen]
+            if not fresh:
+                break
+            self.log.info('Снимаю заявки: %d', len(fresh))
+            refused += self._cancel(self.steam.market.cancel_order, fresh)
+            seen.update(fresh)
+        self.log.info('Готово, не снялось: %d', refused)
+
+    @staticmethod
+    def _cancel(cancel: Callable[[str], None], numbers: Iterable[str]) -> int:
+        """Возвращает, сколько снять не вышло."""
         refused = 0
-        for cancel, number in (
-            *((self.steam.market.cancel_lot, lot.listing_id) for lot in lots),
-            *((self.steam.market.cancel_order, order.order_id) for order in orders),
-        ):
+        for number in numbers:
             try:
                 cancel(number)
             except ApiException:  # например, предмет только что купили
                 refused += 1
-        self.log.info('Готово, не снялось: %d', refused)
+        return refused

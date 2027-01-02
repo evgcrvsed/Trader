@@ -138,7 +138,7 @@ class MarketItemService:
             found = []
             for item, price in MarketItemRepository(session).get_priced(app_id, names):
                 shown = MarketItemRead.model_validate(item)
-                for field in ('buy_order', 'sell_order', 'orders_count', 'sellers_count', 'checked_at'):
+                for field in ('buy_order', 'sell_order', 'orders_count', 'sellers_count', 'checked_at', 'is_rough'):
                     setattr(shown, field, getattr(price, field))
                 found.append(shown)
             return found

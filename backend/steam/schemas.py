@@ -55,6 +55,7 @@ class OrderBook(SteamSchema):
     currency: int = Field(validation_alias='eCurrency')
     orders_count: int = Field(0, validation_alias='cBuyOrders')
     sellers_count: int = Field(0, validation_alias='cSellOrders')
+    is_rough: bool = False  # переведена из чужой валюты: для поиска годится, а торговать по ней нельзя
     # Начала обеих очередей: цена, сколько по ней лотов или заявок, следующая цена… В базе не хранятся
     sell_levels: list[int] = Field([], validation_alias='rgCompactSellOrders', exclude=True)
     buy_levels: list[int] = Field([], validation_alias='rgCompactBuyOrders', exclude=True)
@@ -71,8 +72,10 @@ class OrderBook(SteamSchema):
     def exchange(self, rate: float, currency: int) -> Self:
         """Тот же стакан в другой валюте. Очереди не переводим: нужны они только своим лотам и заявкам."""
         sell_order = round(self.sell_order * rate) if self.has_sellers else NO_SELLERS
-        update = {'buy_order': round(self.buy_order * rate), 'sell_order': sell_order, 'currency': currency, 'sell_levels': [], 'buy_levels': []}
-        return self.model_copy(update=update)
+        return self.model_copy(update={
+            'buy_order': round(self.buy_order * rate), 'sell_order': sell_order, 'currency': currency, 'is_rough': True,
+            'sell_levels': [], 'buy_levels': [],
+        })
 
     def get_cheapest_foreign(self, my_prices: Iterable[int]) -> int:
         """Самый дешёвый чужой лот: свои из очереди вычитаем."""
@@ -245,7 +248,7 @@ class FoundItem(SteamSchema):
 
     def exchange(self, rate: float, currency: int) -> Self:
         price = parse_price(self.price_text or '')
-        text = None if price is None else f'{price * rate / 100:.2f}'
+        text = None if price is None else f'{(price - 0.5) * rate / 100:.2f}'  # цента до целого не хватало: у дешёвых это заметно
         return self.model_copy(update={'price_text': text, 'currency': currency})
 
 

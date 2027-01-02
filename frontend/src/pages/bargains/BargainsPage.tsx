@@ -1,14 +1,19 @@
-import { BadgePercent, Layers } from 'lucide-react'
+import { useQueryClient } from '@tanstack/react-query'
+import { BadgePercent, Layers, RefreshCw } from 'lucide-react'
 
-import { useBargains, useSettings, type BargainsFilter } from '@/api/queries'
+import { request } from '@/api/client'
+import { useAction, useBargains, useSettings, type BargainsFilter } from '@/api/queries'
 import type { Bargain } from '@/api/types'
 import { useUrlFilters } from '@/app/useUrlFilters'
 import { defineTexts, en, ru, useFormat } from '@/i18n'
-import { Badge, Card, Empty, LinkButton, Note, NothingFound, Pager, Picker, Progress, QueryState, SearchField, Small, Stat, Stats, Table, Toolbar, type Column } from '@/ui'
+import { Badge, Button, Card, Empty, LinkButton, Note, NothingFound, Pager, Picker, Progress, QueryState, SearchField, Small, Stat, Stats, Table, Toolbar, useToast, type Column } from '@/ui'
 
 import { BargainDetails } from './BargainDetails'
 import { BargainsFrame } from './BargainsFrame'
 import css from './BargainsPage.module.css'
+
+const STEAM = '753' // карточки — предметы самого Steam
+const DAY = 24 * 60 * 60_000
 
 const useTexts = defineTexts(
   {
@@ -23,17 +28,23 @@ const useTexts = defineTexts(
     show: 'Показать',
     shows: { good: 'только выгодные', all: 'все проверенные' },
     sort: 'Порядок',
-    sorts: { profit: 'больше заработок', margin: 'больше процент', price: 'дешевле' },
+    sorts: { profit: 'больше заработок', chance: 'надёжнее', margin: 'больше процент', price: 'дешевле' },
     how: 'Нажми на игру, чтобы увидеть её карточки и расчёт. Купленную игру бот найдёт сам и выбьет из неё карточки',
     cardsOff: 'Покупать игры пока рано: выбивание карточек выключено',
     toCards: 'К карточкам',
+    sellingOff: 'Выпавшие карточки пока некому продать: в настройках продажи не отмечен Steam',
+    toSelling: 'К настройкам',
+    old: (when: string) => `Скидки прочитаны ${when}, часть из них могла закончиться`,
+    restart: 'Искать заново',
+    restarted: 'Читаю распродажу заново',
     game: 'Игра',
     pack: (count: number) => `набор, ${ru.count(count, 'игра', 'игры', 'игр')}`,
     price: 'Цена',
-    drops: 'Выпадет',
     cards: (count: number) => ru.count(count, 'карточка', 'карточки', 'карточек'),
     income: 'Придёт за них',
-    incomeHint: 'После комиссии Steam. Какие карточки выпадут, заранее не известно, поэтому считаем по средней',
+    incomeHint: 'В среднем и после комиссии Steam. Какие карточки выпадут, заранее не известно',
+    chance: 'Шанс окупиться',
+    chanceHint: 'Карточки выпадают случайно. Если дорогая в наборе одна, она может и не попасться, и тогда шанс меньше',
     profit: 'Заработок',
     pending: 'уточняю цены',
     rough: 'примерно',
@@ -54,17 +65,23 @@ const useTexts = defineTexts(
     show: 'Show',
     shows: { good: 'only worthwhile', all: 'all checked' },
     sort: 'Order',
-    sorts: { profit: 'more profit', margin: 'higher percent', price: 'cheaper' },
+    sorts: { profit: 'more profit', chance: 'safer', margin: 'higher percent', price: 'cheaper' },
     how: 'Click a game to see its cards and the arithmetic. The bot will find a game you bought and farm its cards by itself',
     cardsOff: 'Too early to buy games: card farming is turned off',
     toCards: 'To the cards',
+    sellingOff: 'Nobody will sell the dropped cards: Steam is not ticked in the selling settings',
+    toSelling: 'To the settings',
+    old: (when: string) => `The discounts were read ${when}, some of them may be over`,
+    restart: 'Search again',
+    restarted: 'Reading the sale again',
     game: 'Game',
     pack: (count: number) => `package, ${en.count(count, 'game', 'games')}`,
     price: 'Price',
-    drops: 'Will drop',
     cards: (count: number) => en.count(count, 'card', 'cards'),
     income: 'You get',
-    incomeHint: 'After the Steam fee. Nobody knows which cards will drop, so we count by the average',
+    incomeHint: 'On average and after the Steam fee. Nobody knows which cards will drop',
+    chance: 'Chance to pay off',
+    chanceHint: 'Cards drop at random. When only one card of the set is expensive, it may not drop, and the chance is lower',
     profit: 'Profit',
     pending: 'checking prices',
     rough: 'roughly',
@@ -82,7 +99,17 @@ export function BargainsPage() {
   const { values, set, reset } = useUrlFilters({ q: '', show: 'good', sort: 'profit', page: '1' })
   const page = Number(values.page)
   const bargains = useBargains({ q: values.q, sort: values.sort as BargainsFilter['sort'], is_all: values.show === 'all', page })
-  const switches = useSettings().data?.switches
+  const settings = useSettings().data
+  const switches = settings?.switches
+  const isSold = switches?.selling && settings?.selling.games.includes(STEAM)
+  const toast = useToast()
+  const client = useQueryClient()
+  const restart = useAction(() => request('POST', '/bargains/restart'), {
+    onSuccess: () => {
+      toast.show(t.restarted)
+      return client.invalidateQueries({ queryKey: ['bargains'] })
+    },
+  })
 
   const columns: Column<Bargain>[] = [
     {
@@ -104,8 +131,19 @@ export function BargainsPage() {
       ),
     },
     { key: 'price', title: t.price, isNumber: true, render: (bargain) => format.money(bargain.price) },
-    { key: 'drops', title: t.drops, isNumber: true, isWideOnly: true, render: (bargain) => t.cards(bargain.drops) },
-    { key: 'income', title: t.income, hint: t.incomeHint, isNumber: true, render: (bargain) => format.money(bargain.income) },
+    {
+      key: 'income',
+      title: t.income,
+      hint: t.incomeHint,
+      isNumber: true,
+      render: (bargain) => (
+        <>
+          {format.money(bargain.income)}
+          <Small>{t.cards(bargain.drops)}</Small>
+        </>
+      ),
+    },
+    { key: 'chance', title: t.chance, hint: t.chanceHint, isNumber: true, isWideOnly: true, render: (bargain) => (bargain.chance === null ? '—' : format.percent(bargain.chance * 100)) },
     {
       key: 'profit',
       title: t.profit,
@@ -113,7 +151,7 @@ export function BargainsPage() {
       render: (bargain) => (
         <>
           <strong>{format.profit(bargain.profit)}</strong>
-          <Small>{bargain.precision === 'sales' ? format.percent(bargain.margin) : bargain.is_pending ? t.pending : t.rough}</Small>
+          <Small>{bargain.precision === 'sales' ? format.percent(bargain.margin) : bargain.is_pending && switches?.bargains ? t.pending : t.rough}</Small>
         </>
       ),
     },
@@ -125,6 +163,7 @@ export function BargainsPage() {
         {(data) => {
           const isFiltered = values.q !== '' || values.show === 'all'
           const isSearching = data.total > data.known
+          const isOld = data.seen_at !== null && Date.now() - Date.parse(data.seen_at) > DAY
           const empty = !switches?.bargains ? t.off : !data.seen_at ? t.starting : isSearching ? t.nothingYet : t.nothing
           return (
             <>
@@ -140,6 +179,25 @@ export function BargainsPage() {
                   <p className={css.searching}>{t.searching}</p>
                   <Progress value={data.known} total={data.total} label={t.checked} color="var(--accent)" />
                 </Card>
+              )}
+              {isOld && (
+                <Note
+                  tone="warn"
+                  action={
+                    switches?.bargains && (
+                      <Button size="small" icon={RefreshCw} isBusy={restart.isPending} onClick={() => restart.mutate()}>
+                        {t.restart}
+                      </Button>
+                    )
+                  }
+                >
+                  {t.old(format.fromNow(data.seen_at!))}
+                </Note>
+              )}
+              {switches?.cards && !isSold && data.count > 0 && (
+                <Note tone="warn" action={<LinkButton to="/selling/settings" size="small">{t.toSelling}</LinkButton>}>
+                  {t.sellingOff}
+                </Note>
               )}
               {switches && !switches.cards && data.count > 0 && (
                 <Note tone="warn" action={<LinkButton to="/cards" size="small">{t.toCards}</LinkButton>}>
@@ -158,7 +216,7 @@ export function BargainsPage() {
                   label={t.sort}
                   value={values.sort}
                   onChange={set('sort')}
-                  options={(['profit', 'margin', 'price'] as const).map((value) => ({ value, label: t.sorts[value] }))}
+                  options={(['profit', 'chance', 'margin', 'price'] as const).map((value) => ({ value, label: t.sorts[value] }))}
                 />
               </Toolbar>
               {data.rows.length > 0 ? (

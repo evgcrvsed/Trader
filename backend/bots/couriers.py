@@ -4,6 +4,7 @@ from datetime import UTC, datetime, timedelta
 from functools import partial
 
 from bots.base import BaseBot
+from core.control import StopRequested
 from core.language import tr
 from core.telegram import IMPORTANT
 from domain.couriers import CourierDeal
@@ -132,7 +133,11 @@ class CourierBot(BaseBot):
         look = self.couriers.get_look(lot.courier)
         self.show('Покупаю за %s', format_rub(lot.price), item=ItemKey(APP_ID, lot.courier), look=look)
         self.couriers.add_bought(lot)
-        result = self._pay(lot.listing_id, lot.price, lot.fee)  # если тут оборвётся связь, запись о покупке останется
+        try:
+            result = self._pay(lot.listing_id, lot.price, lot.fee)  # если тут оборвётся связь, запись о покупке останется
+        except StopRequested:  # а если остановили торговлю, пока ждали своей очереди, то покупки не было
+            self.couriers.delete_bought(lot.listing_id)
+            raise
         if not result.is_bought:
             self.couriers.delete_bought(lot.listing_id)
             self.log.info('%s: купить не вышло. %s', lot.courier, result.message or 'Причину Steam не назвал', extra=IMPORTANT)
