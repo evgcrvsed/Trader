@@ -1,13 +1,14 @@
-import { Play, Power } from 'lucide-react'
+import { Power } from 'lucide-react'
 import { useEffect, type ReactNode } from 'react'
 
-import { useSettings, useStatus, useSwitch, useTradingSwitch } from '@/api/queries'
+import { useAccounts, useSettings, useStatus, useSwitch } from '@/api/queries'
 import { defineTexts } from '@/i18n'
 import { Button, Note, Switch, Tabs, type Tab } from '@/ui'
 
 import { EngineNow } from './EngineNow'
 import { ENGINES, type TaskName } from './engines'
 import css from './Page.module.css'
+import { StartButton } from './StartButton'
 
 interface PageProps {
   title: string
@@ -29,7 +30,6 @@ const useTexts = defineTexts(
     stopped: 'Бот остановлен, поэтому сейчас тут ничего не происходит',
     stoppedSelling: 'Бот остановлен: выставленные вещи продаются, но цены он не меняет и новое не выставляет',
     stoppedBuying: 'Бот остановлен, но заявки в Steam остаются, и по ним могут купить и без него',
-    start: 'Запустить бота',
   },
   {
     on: 'On',
@@ -39,7 +39,6 @@ const useTexts = defineTexts(
     stopped: 'The bot is stopped, so nothing is happening here now',
     stoppedSelling: 'The bot is stopped: listed items still sell, but it does not change prices or list anything new',
     stoppedBuying: 'The bot is stopped, but the orders stay in Steam and may buy without it',
-    start: 'Start the bot',
   },
 )
 
@@ -48,8 +47,8 @@ export function Page({ title, hint, engine, beforeSwitch, hasOwnState, tabs, act
   const t = useTexts()
   const status = useStatus().data
   const settings = useSettings().data
+  const hasOrders = useAccounts().data?.some((account) => account.standing_orders > 0)
   const change = useSwitch()
-  const trading = useTradingSwitch()
   const Icon = engine && ENGINES[engine].icon
   const isOn = engine && settings?.switches[engine]
   const isOffShown = engine && settings && !isOn && !hasOwnState
@@ -58,7 +57,7 @@ export function Page({ title, hint, engine, beforeSwitch, hasOwnState, tabs, act
   }
 
   useEffect(() => {
-    document.title = `${title} · Trader`
+    document.title = `${title} · ASFExtended`
   }, [title])
 
   return (
@@ -100,15 +99,8 @@ export function Page({ title, hint, engine, beforeSwitch, hasOwnState, tabs, act
         </Note>
       )}
       {isOn && status?.account && !status.is_on && !hasOwnState && (
-        <Note
-          tone="warn"
-          action={
-            <Button look="main" size="small" icon={Play} isBusy={trading.isPending} onClick={() => trading.mutate({ account: status.account!.id, isOn: true })}>
-              {t.start}
-            </Button>
-          }
-        >
-          {engine === 'selling' ? t.stoppedSelling : engine === 'buying' ? t.stoppedBuying : t.stopped}
+        <Note tone="warn" action={<StartButton size="small" />}>
+          {engine === 'selling' ? t.stoppedSelling : engine === 'buying' && hasOrders ? t.stoppedBuying : t.stopped}
         </Note>
       )}
       {children}

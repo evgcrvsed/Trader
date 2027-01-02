@@ -1,9 +1,10 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { BadgePercent, Layers, RefreshCw } from 'lucide-react'
+import { BadgePercent, Layers, RefreshCw, ShoppingCart } from 'lucide-react'
+import { useState } from 'react'
 
 import { request } from '@/api/client'
 import { useAction, useBargains, useSettings, type BargainsFilter } from '@/api/queries'
-import type { Bargain } from '@/api/types'
+import type { Bargain, GameToBuy } from '@/api/types'
 import { useUrlFilters } from '@/app/useUrlFilters'
 import { defineTexts, en, ru, useFormat } from '@/i18n'
 import { Badge, Button, Card, Empty, LinkButton, Note, NothingFound, Pager, Picker, Progress, QueryState, SearchField, Small, Stat, Stats, Table, Toolbar, useToast, type Column } from '@/ui'
@@ -11,7 +12,9 @@ import { Badge, Button, Card, Empty, LinkButton, Note, NothingFound, Pager, Pick
 import { BargainDetails } from './BargainDetails'
 import { BargainsFrame } from './BargainsFrame'
 import css from './BargainsPage.module.css'
-import { CartButton } from './CartButton'
+import { BuyDialog } from './BuyDialog'
+import { GameBuyingSwitch } from './GameBuyingSwitch'
+import { GameCell } from './GameCell'
 
 const STEAM = '753' // карточки — предметы самого Steam
 const DAY = 24 * 60 * 60_000
@@ -30,8 +33,8 @@ const useTexts = defineTexts(
     shows: { good: 'только выгодные', all: 'все проверенные' },
     sort: 'Порядок',
     sorts: { profit: 'больше заработок', chance: 'надёжнее', margin: 'больше процент', price: 'дешевле' },
-    how: 'Нажми на игру, чтобы увидеть её карточки и расчёт. Купленную игру бот найдёт сам и выбьет из неё карточки',
-    cartAll: (count: number, price: string) => `Все ${ru.number(count)} в корзину, ${price}`,
+    how: 'Нажми на игру, чтобы увидеть её карточки и расчёт. Из купленной бот сам выбьет карточки и продаст их',
+    buyAll: (count: number, price: string) => `Купить все ${ru.number(count)} за ${price}`,
     cardsOff: 'Покупать игры пока рано: выбивание карточек выключено',
     toCards: 'К карточкам',
     sellingOff: 'Выпавшие карточки пока некому продать: в настройках продажи не отмечен Steam',
@@ -69,8 +72,8 @@ const useTexts = defineTexts(
     shows: { good: 'only worthwhile', all: 'all checked' },
     sort: 'Order',
     sorts: { profit: 'more profit', chance: 'safer', margin: 'higher percent', price: 'cheaper' },
-    how: 'Click a game to see its cards and the arithmetic. The bot will find a game you bought and farm its cards by itself',
-    cartAll: (count: number, price: string) => `All ${en.number(count)} to the cart, ${price}`,
+    how: 'Click a game to see its cards and the arithmetic. Once a game is bought, the bot farms its cards and sells them by itself',
+    buyAll: (count: number, price: string) => `Buy all ${en.number(count)} for ${price}`,
     cardsOff: 'Too early to buy games: card farming is turned off',
     toCards: 'To the cards',
     sellingOff: 'Nobody will sell the dropped cards: Steam is not ticked in the selling settings',
@@ -107,6 +110,7 @@ export function BargainsPage() {
   const settings = useSettings().data
   const switches = settings?.switches
   const isSold = switches?.selling && settings?.selling.games.includes(STEAM)
+  const [chosen, setChosen] = useState<GameToBuy[] | null>(null) // что сейчас покупают
   const toast = useToast()
   const client = useQueryClient()
   const restart = useAction(() => request('POST', '/bargains/restart'), {
@@ -121,18 +125,10 @@ export function BargainsPage() {
       key: 'game',
       title: t.game,
       render: (bargain) => (
-        <div className={css.game}>
-          <img src={bargain.image} alt="" loading="lazy" />
-          <div>
-            <a href={bargain.url} target="_blank" rel="noreferrer">
-              {bargain.name}
-            </a>
-            <p>
-              <Badge tone="good">−{bargain.discount}%</Badge>
-              {bargain.games_count > 1 && <Badge icon={Layers}>{t.pack(bargain.games_count)}</Badge>}
-            </p>
-          </div>
-        </div>
+        <GameCell game={bargain}>
+          <Badge tone="good">−{bargain.discount}%</Badge>
+          {bargain.games_count > 1 && <Badge icon={Layers}>{t.pack(bargain.games_count)}</Badge>}
+        </GameCell>
       ),
     },
     {
@@ -219,6 +215,9 @@ export function BargainsPage() {
                   {t.cardsOff}
                 </Note>
               )}
+              <Card>
+                <GameBuyingSwitch spent={data.auto_spent} />
+              </Card>
               <Toolbar>
                 <SearchField value={values.q} onChange={set('q')} placeholder={t.search} />
                 <Picker
@@ -238,9 +237,13 @@ export function BargainsPage() {
                 <>
                   <div className={css.how}>
                     <p>{t.how}</p>
-                    {data.to_buy.length > 1 && <CartButton ids={data.to_buy}>{t.cartAll(data.to_buy.length, format.money(data.to_buy_price))}</CartButton>}
+                    {data.to_buy.length > 1 && (
+                      <Button icon={ShoppingCart} onClick={() => setChosen(data.to_buy)}>
+                        {t.buyAll(data.to_buy.length, format.money(data.to_buy.reduce((sum, game) => sum + game.price, 0)))}
+                      </Button>
+                    )}
                   </div>
-                  <Table columns={columns} rows={data.rows} getKey={(bargain) => bargain.id} renderDetails={(bargain) => <BargainDetails bargain={bargain} />} isStale={bargains.isPlaceholderData} />
+                  <Table columns={columns} rows={data.rows} getKey={(bargain) => bargain.id} renderDetails={(bargain) => <BargainDetails bargain={bargain} onBuy={() => setChosen([bargain])} />} isStale={bargains.isPlaceholderData} />
                   <Pager page={page} size={data.page_size} count={data.count} onChange={(next) => set('page')(String(next))} />
                 </>
               ) : isFiltered ? (
@@ -254,6 +257,7 @@ export function BargainsPage() {
           )
         }}
       </QueryState>
+      {chosen && <BuyDialog games={chosen} onClose={() => setChosen(null)} />}
     </BargainsFrame>
   )
 }

@@ -1,5 +1,7 @@
 .filters {
+  container-type: inline-size;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--s2);
   margin-top: var(--s2);
   scroll-margin-top: 72px; /* на телефоне сверху висит шапка */
@@ -18,13 +20,14 @@
   display: none;
 }
 
-@media (max-width: 760px) {
+/* Шести кнопкам в ряд нужно 690 точек. На телефоне и рядом с меню столько нет, там они списком */
+@container (max-width: 700px) {
   .wide {
     display: none;
   }
 
   .narrow {
     display: grid;
-    flex: 1 1 100%;
+    flex: 1 1 260px;
   }
 }

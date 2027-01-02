@@ -54,12 +54,30 @@
   color: var(--good);
 }
 
+.doubt {
+  border-style: solid;
+  border-color: rgb(242 184 75 / 0.45);
+  background: var(--warn-soft);
+}
+
+.doubt > svg {
+  color: var(--warn);
+}
+
 .wrong {
   border-color: var(--bad);
 }
 
-.error {
+.error,
+.warning {
   margin-top: 6px;
-  color: var(--bad);
   font-size: var(--small);
+}
+
+.error {
+  color: var(--bad);
+}
+
+.warning {
+  color: var(--warn);
 }

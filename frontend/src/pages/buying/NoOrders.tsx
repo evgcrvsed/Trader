@@ -1,11 +1,12 @@
 import { Hourglass, PackageSearch, ShoppingCart } from 'lucide-react'
 
-import { useParsedGames, useSettings, useStatus } from '@/api/queries'
+import { useSettings, useStatus } from '@/api/queries'
 import type { Orders } from '@/api/types'
 import { defineTexts } from '@/i18n'
 import { Empty, LinkButton } from '@/ui'
 
 import { HowItWorks } from './HowItWorks'
+import { useMissingPrices } from './useMissingPrices'
 
 const useTexts = defineTexts(
   {
@@ -18,8 +19,9 @@ const useTexts = defineTexts(
     all: 'Всё подходящее уже стоит',
     allText: 'Найдётся новое, и бот поставит его сам',
     unknown: 'Бот ещё не знает, что выгодно купить',
-    left: (games: string) => `Цены собраны не везде, осталось: ${games}. Найдётся выгодное, и бот поставит его сам`,
+    coming: (games: string) => `Цены собраны не везде, осталось: ${games}. Найдётся выгодное, и бот поставит его сам`,
     toParser: 'Открыть парсер цен',
+    lost: 'Новые заявки появятся, когда парсер соберёт цены',
     unsuitable: 'Пока ничего не подходит',
     unsuitableText: 'В выбранных играх нет предметов с таким заработком. Можно добавить игру или смягчить условия',
     toSettings: 'Открыть настройки',
@@ -31,11 +33,12 @@ const useTexts = defineTexts(
     queue: 'See what will be placed',
     full: 'The queue is empty',
     fullText: 'The bot has to sell something first, then it will place new orders',
-    all: 'Everything suitable is already standing',
-    allText: 'When something new is found, the bot will place it itself',
+    all: 'Everything suitable is already ordered',
+    allText: 'When something new turns up, the bot will order it on its own',
     unknown: 'The bot does not know yet what is worth buying',
-    left: (games: string) => `Not all prices are collected, still to do: ${games}. When a good deal is found, the bot will place it itself`,
+    coming: (games: string) => `Not all prices are collected yet, still to go: ${games}. When a good deal turns up, the bot will order it on its own`,
     toParser: 'Open the price scanner',
+    lost: 'New orders will appear when the scanner has collected the prices',
     unsuitable: 'Nothing fits yet',
     unsuitableText: 'There are no items with such a profit in the chosen games. You can add a game or loosen the conditions',
     toSettings: 'Open the settings',
@@ -47,8 +50,8 @@ export function NoOrders({ orders, isStanding }: { orders: Orders; isStanding: b
   const t = useTexts()
   const settings = useSettings().data
   const status = useStatus().data
-  const games = useParsedGames().data
-  if (!settings || !status || !games) return null
+  const missing = useMissingPrices(settings?.buying.games ?? [])
+  if (!settings || !status || !missing) return null
 
   if (isStanding && !settings.switches.buying) return <HowItWorks hasPlan={orders.waiting > 0} />
   if (isStanding && orders.waiting > 0) {
@@ -66,12 +69,11 @@ export function NoOrders({ orders, isStanding }: { orders: Orders; isStanding: b
     )
   }
 
-  const isCollected = (appId: string) => games.some((game) => game.app_id === appId && game.parsed_at)
-  const left = settings.games.filter((game) => settings.buying.games.includes(game.app_id) && !isCollected(game.app_id)).map((game) => game.title)
-  if (left.length > 0) {
+  const { coming, lost } = missing
+  if (coming.length > 0 || lost.length > 0) {
     return (
-      <Empty icon={PackageSearch} title={orders.standing > 0 ? t.all : t.unknown} action={<LinkButton to="/finds">{t.toParser}</LinkButton>}>
-        {t.left(left.join(', '))}
+      <Empty icon={PackageSearch} title={orders.standing > 0 ? t.all : t.unknown} action={coming.length > 0 && <LinkButton to="/finds">{t.toParser}</LinkButton>}>
+        {coming.length > 0 ? t.coming(coming.join(', ')) : t.lost}
       </Empty>
     )
   }

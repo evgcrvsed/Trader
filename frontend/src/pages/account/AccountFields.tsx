@@ -1,5 +1,5 @@
 import { ChevronDown } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 
 import { useProxies } from '@/api/queries'
 import type { Account, AccountForm } from '@/api/types'
@@ -8,7 +8,7 @@ import { FieldGrid, PasswordField, SelectField, Switch, TextField } from '@/ui'
 
 import css from './AccountFields.module.css'
 import { GuardFile } from './GuardFile'
-import type { SteamFile } from './steamFile'
+import type { GuardKeys, Transfer } from './steamFile'
 import type { AccountErrors } from './useAccountForm'
 
 const useTexts = defineTexts(
@@ -17,6 +17,7 @@ const useTexts = defineTexts(
     guardHint: 'По ним бот сам вводит код при входе и подтверждает продажи. Телефон для этого не нужен',
     keysReady: (login: string) => (login ? `Ключи на месте, аккаунт ${login}` : 'Ключи на месте'),
     keysSaved: 'Ключи уже сохранены',
+    otherLogin: (login: string) => `Это ключи другого аккаунта, а логин ниже: ${login}. Выбери его файл или поправь логин`,
     where: 'Где взять этот файл',
     whereSteps: [
       'Он появляется, если Steam Guard подключён через программу Steam Desktop Authenticator на компьютере.',
@@ -30,6 +31,7 @@ const useTexts = defineTexts(
     loginHint: 'То, с чем ты входишь в Steam, а не ник',
     password: 'Пароль',
     passwordKept: 'Сохранён. Впиши новый, только если сменился',
+    passwordDoubt: 'Сохранён, но войти с ним ещё не получилось. Если ошибся, впиши заново',
     manual: 'Ввести ключи вручную',
     shared: 'Ключ для кодов',
     sharedHint: 'В файле это shared_secret',
@@ -48,6 +50,7 @@ const useTexts = defineTexts(
     guardHint: 'With them the bot enters the code and confirms sales itself. No phone needed',
     keysReady: (login: string) => (login ? `The keys are here, account ${login}` : 'The keys are here'),
     keysSaved: 'The keys are already saved',
+    otherLogin: (login: string) => `These are the keys of another account, and the login below is ${login}. Choose its file or correct the login`,
     where: 'Where to find this file',
     whereSteps: [
       'It exists if Steam Guard is connected through the program Steam Desktop Authenticator on your computer.',
@@ -61,6 +64,7 @@ const useTexts = defineTexts(
     loginHint: 'What you sign in to Steam with, not your nickname',
     password: 'Password',
     passwordKept: 'Saved. Enter a new one only if it has changed',
+    passwordDoubt: 'Saved, but no sign-in has worked with it yet. If it is wrong, enter it again',
     manual: 'Enter the keys by hand',
     shared: 'Key for codes',
     sharedHint: 'shared_secret in the file',
@@ -81,13 +85,17 @@ interface AccountFieldsProps {
   set: (changes: Partial<AccountForm>) => void
   errors: AccountErrors
   saved?: Account
-  onTransfer?: (file: Extract<SteamFile, { kind: 'transfer' }>) => void
+  onTransfer?: (file: Transfer) => void
 }
 
 /** Строка, за которой спрятано то, что нужно редко. */
 function More({ title, isOpen, children }: { title: string; isOpen?: boolean; children: ReactNode }) {
+  const details = useRef<HTMLDetailsElement>(null)
+  useLayoutEffect(() => {
+    if (isOpen) details.current!.open = true // только открываем: закрывшись само, оно спрятало бы поле, в котором печатают
+  }, [isOpen])
   return (
-    <details className={css.more} open={isOpen || undefined}>
+    <details className={css.more} ref={details}>
       <summary>
         {title}
         <ChevronDown size={18} />
@@ -103,10 +111,13 @@ export function AccountFields({ form, set, errors, saved, onTransfer }: AccountF
   const proxies = useProxies().data?.proxies ?? []
   const hasKeys = Boolean(form.shared_secret && form.identity_secret)
   const hasKeyErrors = Boolean(errors.shared_secret || errors.identity_secret || errors.steam_id)
+  const [owner, setOwner] = useState('') // чьи ключи, по словам самого файла
+  const login = form.login.trim()
+  const isOther = hasKeys && owner !== '' && login !== '' && owner.toLowerCase() !== login.toLowerCase()
 
-  const take = (file: Extract<SteamFile, { kind: 'guard' | 'transfer' }>) => {
-    if (file.kind === 'transfer') return onTransfer?.(file)
-    set({ shared_secret: file.shared_secret, identity_secret: file.identity_secret, steam_id: file.steam_id || form.steam_id, login: form.login || file.login })
+  const take = (keys: GuardKeys) => {
+    setOwner(keys.login)
+    set({ shared_secret: keys.shared_secret, identity_secret: keys.identity_secret, steam_id: keys.steam_id || form.steam_id, login: login || keys.login })
   }
 
   return (
@@ -114,7 +125,12 @@ export function AccountFields({ form, set, errors, saved, onTransfer }: AccountF
       <fieldset>
         <legend>{t.guard}</legend>
         <p>{t.guardHint}</p>
-        <GuardFile onRead={take} done={hasKeys ? t.keysReady(form.login) : saved ? t.keysSaved : undefined} />
+        <GuardFile
+          onKeys={take}
+          onTransfer={onTransfer}
+          done={hasKeys ? t.keysReady(owner) : saved ? t.keysSaved : undefined}
+          doubt={isOther ? t.otherLogin(login) : undefined}
+        />
         <More title={t.where}>
           <ol className={css.steps}>
             {t.whereSteps.map((step) => (
@@ -138,7 +154,7 @@ export function AccountFields({ form, set, errors, saved, onTransfer }: AccountF
           <TextField label={t.login} hint={t.loginHint} error={errors.login} value={form.login} onChange={(value) => set({ login: value })} autoCapitalize="none" spellCheck={false} />
           <PasswordField
             label={t.password}
-            hint={saved && t.passwordKept}
+            hint={saved && (saved.is_logged_in ? t.passwordKept : t.passwordDoubt)}
             error={errors.password}
             autoComplete="new-password"
             value={form.password ?? ''}

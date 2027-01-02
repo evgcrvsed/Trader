@@ -1,5 +1,6 @@
 import time
 from collections.abc import Callable
+from contextlib import suppress
 from datetime import UTC, datetime, timedelta
 from functools import partial
 from itertools import count
@@ -8,7 +9,7 @@ from typing import Any
 from bots.base import BaseBot
 from core.steam_tools import SteamToolsError, get_card_averages
 from core.telegram import IMPORTANT
-from domain.bargains import STEAM, Precision
+from domain.bargains import STEAM, Bargain, choose_to_buy
 from domain.pricing import format_rub
 from schemas.bargain import SaleState
 from schemas.market_item import ItemKey
@@ -16,8 +17,10 @@ from schemas.settings import BargainSettings
 from services.bargain import BargainService
 from services.market_item import MarketItemService
 from services.price import PriceService
+from services.purchase import PurchaseService
 from services.settings import SettingsService
 from steam.client import SteamClient
+from steam.exceptions import ApiException, PurchaseRefused, PurchaseUnclear, TooManyRequests
 from steam.market import BY_NAME
 from steam.models import Currency
 from steam.readers import AccountReader, Reader, unwrap
@@ -28,52 +31,71 @@ STORE_PAUSE = 3  # секунд между страницами магазина
 GAMES_AT_ONCE = 100  # карточки стольких игр маркет показывает одним списком, это около двадцати запросов
 CARDS_AT_ONCE = 30  # столько карточек на странице маркета
 DETAILS_AT_ONCE = 100
-SALES_LIFETIME = timedelta(days=3)
+FRESH_TIME = timedelta(hours=1)  # перед покупкой цены карточек узнаём заново: за три дня они могли и упасть
 RETRY_PAUSE = 30 * 60
 # Обычные карточки: без значков, фонов и блестящих карточек
 CARDS = {'item_class': ['item_class_2'], 'cardborder': ['cardborder_0']}
 
 
 class BargainBot(BaseBot):
-    """Ищет на распродаже Steam игры, карточки из которых стоят дороже самой игры. Покупает их владелец сам."""
+    """Ищет на распродаже Steam игры, карточки из которых стоят дороже самой игры. Если владелец разрешил, сам их и покупает."""
 
     name = 'Распродажа'
 
     def __init__(
-        self, steam: SteamClient, reader: Reader, items: MarketItemService, bargains: BargainService, settings: BargainSettings,
-        pause: Callable[[float], None],
+        self, steam: SteamClient, reader: Reader, items: MarketItemService, bargains: BargainService, purchases: PurchaseService,
+        settings: BargainSettings, pause: Callable[[float], None],
     ) -> None:
         super().__init__(steam)
         self.reader = reader
         self.items = items
         self.bargains = bargains
+        self.purchases = purchases
         self.settings = settings
         self.pause = pause
         self.memory = SettingsService()
         self.lifetime = timedelta(hours=settings.every)
         self.resume_at = 0.0
+        self.refused: set[str] = set()  # эти игры Steam не продал, второй раз не пробуем
 
     def has_work(self) -> bool:
         return time.monotonic() >= self.resume_at and self._get_step() is not None
 
     def process(self) -> None:
-        """Один шаг: список скидок, цены карточек или продажи карточек самых многообещающих игр."""
+        """Один шаг: список скидок, цены карточек, продажи карточек самых многообещающих игр или покупка одной из них."""
         self.resume_at = time.monotonic() + RETRY_PAUSE  # если шаг сорвётся, пусть пока поработают другие
-        self._get_step()()
-        self.resume_at = 0.0
+        step = self._get_step()
+        if step is None or step() is not False:  # дела могло уже и не стать: покупку успел сделать владелец
+            self.resume_at = 0.0
         state = self.memory.get_sale()
-        if not state.is_told and self._get_step() is None:
+        if not state.is_told and self._get_search_step() is None:
             self._announce()
             self.memory.save_sale(state.model_copy(update={'is_told': True}))
 
-    def _get_step(self) -> Callable[[], None] | None:
-        now = datetime.now(UTC)
-        if self.bargains.is_list_old(now - self.lifetime, self.settings.max_price):
+    def _get_step(self) -> Callable[[], bool | None] | None:
+        """Что делать дальше. Шаг, который вернул False, не удался: повторять его сразу незачем."""
+        return self._get_search_step() or (self._get_buying_step() if self.settings.buy else None)
+
+    def _get_buying_step(self) -> Callable[[], bool | None] | None:
+        """Сначала игры, где рубль принесёт больше, и пока хватает денег на неделю."""
+        if self.purchases.has_doubts():
+            return None
+        money = self.purchases.get_allowance(self.settings.week_limit)
+        good = [bargain for bargain in self.bargains.get_recommended(self.settings) if bargain.offer.id not in self.refused]
+        bargain = next(iter(choose_to_buy(good, money)), None)
+        if bargain is None:
+            return None
+        cards = {card.card.name for game in bargain.games for card in game.cards}
+        old = cards - self.items.get_with_sales(STEAM, datetime.now(UTC) - FRESH_TIME)
+        return partial(self._check_cards, sorted(old)) if old else partial(self._buy, bargain)
+
+    def _get_search_step(self) -> Callable[[], None] | None:
+        max_price = self.settings.max_price
+        if self.bargains.is_list_old(datetime.now(UTC) - self.lifetime, max_price):
             return self._load_offers
-        if games := self.bargains.get_unknown_games(now - self.lifetime, GAMES_AT_ONCE * (self.reader.pages // 4 or 1)):
+        if games := self.bargains.get_unknown_games(max_price, GAMES_AT_ONCE * (self.reader.pages // 4 or 1)):
             return partial(self._load_cards, games)
-        limit, since = CARDS_AT_ONCE * self.reader.pages, now - SALES_LIFETIME
-        if cards := self.bargains.get_unchecked_cards(self.settings.max_price, self.settings.min_profit, since, limit):
+        if cards := self.bargains.get_unchecked_cards(max_price, self.settings.min_profit, CARDS_AT_ONCE * self.reader.pages):
             return partial(self._check_cards, cards)
         return None
 
@@ -91,6 +113,8 @@ class BargainBot(BaseBot):
             pages = [unwrap(page) for _, page in self.reader.read(lambda reader, start: reader.store.get_discounts(start), starts)]
             offers += [offer for page in pages for offer in page.offers if 0 < offer.price <= self.settings.max_price]
             start, total = starts[-1] + size, pages[0].total
+            if not total:  # скидки в Steam есть всегда. Поверить пустому ответу значит забыть всё, что нашли
+                raise ApiException('Магазин Steam отдал пустой список скидок')
             # Список идёт от дешёвых к дорогим, но отдельные строки Steam ставит не на место
             if all(offer.price > self.settings.max_price for page in pages for offer in page.offers):
                 break
@@ -103,9 +127,10 @@ class BargainBot(BaseBot):
         """Добавляет, до какого времени скидка и как положить игру в корзину. Не узнали — не страшно, покажем и так."""
         details: dict[str, dict[str, Any]] = {}
         parts = [[offer.id for offer in offers[start:start + DETAILS_AT_ONCE]] for start in range(0, len(offers), DETAILS_AT_ONCE)]
-        for _, answer in self.reader.read(lambda reader, part: reader.store.get_details(part), parts):
-            if not isinstance(answer, Exception):
-                details |= answer
+        with suppress(ApiException, TooManyRequests):
+            for _, answer in self.reader.read(lambda reader, part: reader.store.get_details(part), parts):
+                if not isinstance(answer, Exception):
+                    details |= answer
         return [offer.model_copy(update=details.get(offer.id, {})) for offer in offers]
 
     def _load_averages(self) -> None:
@@ -135,7 +160,7 @@ class BargainBot(BaseBot):
         for _, answer in self.reader.read(load, rest):
             found += unwrap(answer).items
         self.bargains.save_cards(games, found, Currency.RUB)
-        known, every = self.bargains.get_counts()
+        known, every = self.bargains.get_counts(self.settings.max_price)
         self.log.info('Понятно, окупятся ли карточками, по играм: %d из %d', known, every)
 
     def _check_cards(self, names: list[str]) -> None:
@@ -153,11 +178,20 @@ class BargainBot(BaseBot):
                 PriceService.save(STEAM, name, page.book)
                 self.items.save_history(STEAM, name, page.history, page.book)
 
+    def _buy(self, bargain: Bargain) -> bool:
+        offer = bargain.offer
+        self.show('Покупаю %s за %s', offer.name, format_rub(offer.price))
+        try:
+            self.purchases.buy(self.steam, offer, is_auto=True)
+        except (PurchaseRefused, PurchaseUnclear) as error:
+            self.refused.add(offer.id)
+            self.log.warning('%s: купить не вышло. %s', offer.name, error)
+            return False
+        self.log.info('Купил %s за %s, карточек придёт примерно на %s', offer.name, format_rub(offer.price), format_rub(bargain.income), extra=IMPORTANT)
+        return True
+
     def _announce(self) -> None:
-        good = [
-            bargain for bargain in self.bargains.get_bargains(self.settings.max_price)
-            if bargain.precision is Precision.SALES and bargain.is_good(self.settings.min_profit)
-        ]
+        good = self.bargains.get_recommended(self.settings)
         if not good:
             self.log.info('Распродажу просмотрел, игр, которые окупятся карточками, не нашёл')
             return

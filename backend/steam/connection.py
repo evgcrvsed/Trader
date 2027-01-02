@@ -31,7 +31,7 @@ from steam.session import USER_AGENT, ProxyAdapter, open_tunnel
 PROTOCOL = 65580
 PROTOBUF = 0x80000000  # отметка в номере сообщения: дальше protobuf
 LINUX = -203
-DEVICE = 'Trader'  # под этим именем бот виден в списке устройств аккаунта
+DEVICE = 'ASFExtended'  # под этим именем бот виден в списке устройств аккаунта
 LOGIN_ID = 0x54524144  # у каждого подключения своё, иначе Steam сочтёт нас и клиент владельца одним и выкинет кого-то из двух
 STEAM_CLIENT, DEVICE_CODE = 1, 3  # вид входа и вид кода Steam Guard
 REFUND_TIME = timedelta(days=14)

@@ -81,5 +81,5 @@ def get_current_game(settings: ParserSettings) -> dict | None:
 
 def get_bargains_summary(trade: TradeSettings, account: AccountRead | None) -> dict:
     """Расчёт по всем играм распродажи небыстрый, поэтому для главной хватает счёта."""
-    known, total = BargainService(account.id).get_counts() if account else (0, 0)
+    known, total = BargainService(account.id).get_counts(trade.bargains.max_price) if account else (0, 0)
     return {'is_on': trade.bargains.is_on, 'known': known, 'total': total}

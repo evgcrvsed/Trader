@@ -39,7 +39,7 @@ const useTexts = defineTexts(
   },
   {
     language: 'Language',
-    languageHint: 'The cabinet, the log and the messages in Telegram. Changes at once',
+    languageHint: 'The dashboard, the log and the messages in Telegram. Changes at once',
     pace: 'How often the bot asks Steam',
     paceHint: 'Steam allows few requests, so the bot makes them one at a time and remembers the answers for a while. These numbers are proven, you do not have to change them',
     requests: 'Requests to Steam per minute',

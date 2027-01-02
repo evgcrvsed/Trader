@@ -69,7 +69,6 @@ export function DealsFilters({ kind, q, onKind, onSearch, ref }: DealsFiltersPro
   return (
     <div className={css.filters} ref={ref}>
       <Toolbar>
-        {/* Шесть вариантов в ряд на телефон не помещаются, там они списком */}
         <div className={css.wide}>
           <Segmented {...choice} />
         </div>

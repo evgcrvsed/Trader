@@ -33,6 +33,14 @@ class OrderRefused(TranslatedError):
     """Steam не принял заявку, и дело не в предмете, а в аккаунте: остальные пробовать незачем."""
 
 
+class PurchaseRefused(TranslatedError):
+    """Steam не продал игру. Деньги остались на балансе."""
+
+
+class PurchaseUnclear(TranslatedError):
+    """Оплату отправили, а чем она кончилась, Steam не сказал. Повторять нельзя: можно заплатить дважды."""
+
+
 class PlayingElsewhere(ApiException):
     """Владелец сел играть сам, и Steam отключил нас."""
 

@@ -5,7 +5,7 @@
 
 .lane {
   display: grid;
-  grid-template-columns: 138px minmax(0, 1fr) 92px;
+  grid-template-columns: 138px minmax(0, 1fr) 108px;
   align-items: center;
   gap: var(--s3);
 }
@@ -89,7 +89,7 @@
 .axis {
   display: flex;
   justify-content: space-between;
-  margin: -2px 104px 0 150px;
+  margin: -2px 120px 0 150px;
   color: var(--faint);
   font-size: 12px;
 }

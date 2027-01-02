@@ -1,5 +1,6 @@
 import json
 import logging
+import threading
 from urllib.parse import urlsplit
 
 from requests import Response
@@ -26,11 +27,17 @@ TARGETS = {
 class SteamAuthService:
     """Вход в Steam. Cookies хранятся в базе, чтобы не входить заново при каждом запуске."""
 
+    _lock = threading.Lock()  # код Steam Guard одноразовый: двое сразу с одним и тем же не войдут
+
     def __init__(self) -> None:
         self.accounts = AccountService()
         self.proxies = ProxyService()
 
     def connect(self, account: AccountRead, limiter: RateLimiter | None = None) -> tuple[SteamClient, WalletInfo]:
+        with self._lock:
+            return self._connect(self.accounts.get(account.id) or account, limiter)  # пока ждали своей очереди, мог войти другой
+
+    def _connect(self, account: AccountRead, limiter: RateLimiter | None) -> tuple[SteamClient, WalletInfo]:
         proxy = self._pick_proxy(account)
         client = SteamClient(
             username=account.login,

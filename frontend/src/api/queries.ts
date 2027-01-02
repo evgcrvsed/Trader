@@ -27,13 +27,27 @@ const get = <Data>(path: string) => () => request<Data>('GET', path)
 
 // Вход
 
-export const useSession = () => useQuery({ queryKey: ['session'], queryFn: get<T.Session>('/session'), staleTime: Infinity })
+/** База могла ещё не подняться, поэтому, пока ответа нет, спрашиваем по кругу: кабинет откроется сам. */
+export const useSession = () =>
+  useQuery({
+    queryKey: ['session'],
+    queryFn: get<T.Session>('/session'),
+    staleTime: Infinity,
+    retry: false,
+    refetchInterval: (query) => (query.state.data ? false : 3 * SECOND),
+  })
+
+/** Вошли или вышли. Загруженное раньше забываем: старый отказ «нужно войти» выкинул бы того, кто только что вошёл. */
+const changeSession = (client: QueryClient, session: T.Session) => {
+  client.removeQueries({ predicate: (query) => query.queryKey[0] !== 'session' }) // за session следит App, её не трогаем
+  client.setQueryData(['session'], session)
+}
 
 export function useLogin() {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: (form: { password: string; timezone: string; language: string }) => request<T.Session>('POST', '/session', form),
-    onSuccess: (session) => client.setQueryData(['session'], session),
+    mutationFn: (form: { password: string; timezone: string; language?: T.Session['language'] }) => request<T.Session>('POST', '/session', form),
+    onSuccess: (session) => changeSession(client, session),
   })
 }
 
@@ -41,10 +55,7 @@ export function useLogout() {
   const client = useQueryClient()
   return useMutation({
     mutationFn: () => request<T.Session>('DELETE', '/session'),
-    onSuccess: (session) => {
-      client.clear()
-      client.setQueryData(['session'], session)
-    },
+    onSuccess: (session) => changeSession(client, session),
   })
 }
 
@@ -129,6 +140,8 @@ export interface BargainsFilter {
 export const useBargains = (filter: BargainsFilter) =>
   useQuery({ queryKey: ['bargains', filter], queryFn: get<T.Bargains>(withQuery('/bargains', { ...filter })), refetchInterval: MINUTE, placeholderData: keepPreviousData })
 
+export const useBoughtGames = () => useQuery({ queryKey: ['bargains', 'bought'], queryFn: get<T.BoughtGames>('/bargains/bought'), refetchInterval: MINUTE })
+
 // Настройки
 
 /** Перечитываем и без нажатий: закупка при сбое выключает себя сама. */
@@ -150,7 +163,9 @@ export const useGuardCode = (account: number | undefined) =>
       return { code, until: Date.now() + seconds_left * SECOND }
     },
     enabled: account !== undefined,
-    refetchInterval: (query) => Math.max((query.state.data?.until ?? 0) - Date.now(), 0) + 300, // новый код, как только кончится старый
+    retry: false,
+    // Новый код берём, как только кончится старый. Если кабинет не ответил, не торопим его
+    refetchInterval: ({ state }) => (state.status === 'error' ? 10 * SECOND : Math.max((state.data?.until ?? 0) - Date.now(), 0) + 300),
   })
 
 /** Отвечает сам Steam, а частых вопросов он не любит: спрашиваем, только когда открыли страницу или нажали кнопку. */
@@ -164,14 +179,18 @@ export const useConfirmations = (account: number) =>
     refetchOnReconnect: false,
   })
 
+/** Запоминает настройки из ответа на правку и обновляет то, что от них зависит. */
+async function keepSettings(client: QueryClient, settings: T.Settings, related: string[]) {
+  await client.cancelQueries({ queryKey: ['settings'] }) // иначе ответ, который уже в пути, вернул бы всё как было
+  client.setQueryData(['settings'], settings)
+  for (const key of related) client.invalidateQueries({ queryKey: [key] })
+}
+
 /** Включить или выключить часть бота. */
 export function useSwitch() {
   const client = useQueryClient()
   return useAction((choice: { name: T.Switchable; isOn: boolean }) => request<T.Settings>('PUT', `/switches/${choice.name}`, { is_on: choice.isOn }), {
-    onSuccess: (settings) => {
-      client.setQueryData(['settings'], settings)
-      for (const key of ['home', 'live', 'cards', 'orders', 'status']) client.invalidateQueries({ queryKey: [key] })
-    },
+    onSuccess: (settings) => keepSettings(client, settings, ['home', 'live', 'cards', 'orders', 'status', 'bargains']),
   })
 }
 
@@ -180,10 +199,7 @@ export function useSaveSettings<Part extends keyof T.SettingsParts>(part: Part) 
   const client = useQueryClient()
   return useMutation<T.Settings, Error, T.SettingsParts[Part]>({
     mutationFn: (form) => request('PUT', `/settings/${part}`, form),
-    onSuccess: (settings) => {
-      client.setQueryData(['settings'], settings)
-      for (const key of ['home', 'orders', 'cards', 'finds', 'games']) client.invalidateQueries({ queryKey: [key] })
-    },
+    onSuccess: (settings) => keepSettings(client, settings, ['home', 'orders', 'cards', 'finds', 'games', 'bargains']),
   })
 }
 

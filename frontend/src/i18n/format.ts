@@ -9,7 +9,10 @@ const NBSP = '\u00a0'
 
 type Forms = Partial<Record<Intl.LDMLPluralRule, string>> & { other: string }
 
-function createFormat(locale: string, units: { minute: string; hour: string; day: string }) {
+/** Полночь этого дня: по ней видно, сколько дней между двумя датами */
+const getMidnight = (value: string | number | Date) => new Date(value).setHours(0, 0, 0, 0)
+
+function createFormat(locale: string, words: { minute: string; hour: string; day: string; justNow: string; soon: string }) {
   const numbers = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 })
   const cents = new Intl.NumberFormat(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
   const whole = new Intl.NumberFormat(locale, { maximumFractionDigits: 0 })
@@ -42,22 +45,23 @@ function createFormat(locale: string, units: { minute: string; hour: string; day
   const moment = (value: string | Date) =>
     new Date(value).toDateString() === new Date().toDateString() ? time(value) : `${date(value)}, ${time(value)}`
 
-  /** «5 мин назад», «через 2 ч» */
+  /** «только что», «5 мин назад», «через 2 ч». От суток и дальше считаем дни календаря: иначе послезавтрашнее утро было бы «завтра» */
   const fromNow = (value: string | Date, now = Date.now()) => {
     const left = new Date(value).getTime() - now
     const size = Math.abs(left)
+    if (size < MINUTE) return left > 0 ? words.soon : words.justNow
     if (size < HOUR) return relative.format(Math.trunc(left / MINUTE), 'minute')
     if (size < DAY) return relative.format(Math.trunc(left / HOUR), 'hour')
-    return relative.format(Math.trunc(left / DAY), 'day')
+    return relative.format(Math.round((getMidnight(value) - getMidnight(now)) / DAY), 'day')
   }
 
   /** «3 ч 20 мин» */
   const duration = (milliseconds: number) => {
     const minutes = Math.max(0, Math.round(milliseconds / MINUTE))
-    if (minutes < 60) return `${minutes}${NBSP}${units.minute}`
+    if (minutes < 60) return `${minutes}${NBSP}${words.minute}`
     const hours = Math.floor(minutes / 60)
-    if (hours >= 48) return `${Math.round(hours / 24)}${NBSP}${units.day}`
-    return `${hours}${NBSP}${units.hour}${minutes % 60 ? ` ${minutes % 60}${NBSP}${units.minute}` : ''}`
+    if (hours >= 48) return `${Math.round(hours / 24)}${NBSP}${words.day}`
+    return `${hours}${NBSP}${words.hour}${minutes % 60 ? ` ${minutes % 60}${NBSP}${words.minute}` : ''}`
   }
 
   /** Слово в нужной форме: plural(5, { one: 'лот', few: 'лота', many: 'лотов' }) → «лотов» */
@@ -66,8 +70,8 @@ function createFormat(locale: string, units: { minute: string; hour: string; day
   return { number, money, bigMoney, profit, percent, time, timeWithSeconds, date, fullDate, moment, fromNow, duration, plural, NBSP }
 }
 
-const russian = createFormat('ru-RU', { minute: 'мин', hour: 'ч', day: 'дн.' })
-const english = createFormat('en-GB', { minute: 'min', hour: 'h', day: 'd' })
+const russian = createFormat('ru-RU', { minute: 'мин', hour: 'ч', day: 'дн.', justNow: 'только что', soon: 'вот-вот' })
+const english = createFormat('en-GB', { minute: 'min', hour: 'h', day: 'd', justNow: 'just now', soon: 'any moment now' })
 
 /** ru.count(5, 'лот', 'лота', 'лотов') → «5 лотов» */
 export const ru = {

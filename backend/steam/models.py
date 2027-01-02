@@ -125,11 +125,15 @@ class ConfirmationType(IntEnum):
     PURCHASE = 12
 
 
+COUNTRY = 'RU'  # страна аккаунта: в каких ценах с ним разговаривает магазин
+
+
 class SteamUrl:
     API_URL = 'https://api.steampowered.com'
     COMMUNITY_URL = 'https://steamcommunity.com'
     STORE_URL = 'https://store.steampowered.com'
     LOGIN_URL = 'https://login.steampowered.com'
+    CHECKOUT_URL = 'https://checkout.steampowered.com'
 
 
 class Endpoints:

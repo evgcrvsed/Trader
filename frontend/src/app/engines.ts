@@ -3,8 +3,12 @@ import { BadgePercent, BotMessageSquare, Brush, Coffee, Gem, ReceiptText, ScanSe
 import type { Engine, Switchable } from '@/api/types'
 import { defineTexts } from '@/i18n'
 
+/** Номера игр, с которыми у частей бота свои дела. Карточки и фоны — предметы самого Steam. */
+export const STEAM = '753'
+export const DOTA = '570'
+
 /** То, что включают и выключают. */
-export type TaskName = Exclude<Switchable, 'courier_buying'>
+export type TaskName = Exclude<Switchable, 'courier_buying' | 'bargain_buying'>
 
 export const TASKS: TaskName[] = ['selling', 'buying', 'parser', 'couriers', 'cards', 'bargains']
 
@@ -67,7 +71,7 @@ export const useEngineHints = defineTexts<Record<TaskName, string>>(
     parser: 'Собирает цены и ищет, что выгодно купить. Отсюда закупка берёт, что заказывать',
     couriers: 'Ищет необычных курьеров, у которых гемы внутри дороже самого курьера',
     cards: 'Выбивает карточки: Steam думает, что игра запущена. Скачивать её не нужно',
-    bargains: 'Ищет на распродаже Steam игры, карточки из которых стоят дороже самой игры. Покупаешь ты, а выбивает и продаёт бот',
+    bargains: 'Ищет на распродаже Steam игры, карточки из которых стоят дороже самой игры. Купить их можно прямо тут, а карточки бот выбьет и продаст сам',
   },
   {
     selling: 'Lists items from your inventory one kopeck below the cheapest listing and moves them when somebody undercuts',
@@ -75,6 +79,6 @@ export const useEngineHints = defineTexts<Record<TaskName, string>>(
     parser: 'Collects prices and looks for what is worth buying. Buying takes its orders from here',
     couriers: 'Looks for unusual couriers whose gems cost more than the courier itself',
     cards: 'Farms trading cards: Steam thinks the game is running. You do not need to install it',
-    bargains: 'Looks through the Steam sale for games whose cards cost more than the game itself. You buy, the bot farms and sells',
+    bargains: 'Looks through the Steam sale for games whose cards cost more than the game itself. Buy them right here, and the bot will farm and sell the cards',
   },
 )

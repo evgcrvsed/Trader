@@ -31,9 +31,9 @@ const useTexts = defineTexts(
     on: 'Turn buying on',
     offTitle: 'Turn buying off?',
     offText: (count: number, time: string) =>
-      `The bot will cancel ${en.count(count, 'order', 'orders')}, it takes about ${time}. While they stand, they may still buy something.\n\nIf you turn it on again, they will have to be placed anew.`,
+      `The bot will cancel ${en.count(count, 'order', 'orders')}, it takes about ${time}. Until then they may still buy something.\n\nIf you turn it on again, they will have to be placed anew.`,
     offStopped: (count: number) =>
-      `${en.count(count, 'order is', 'orders are')} standing in Steam. The bot is stopped, so it will cancel them only when you start it. Until then they may buy something.`,
+      `${en.count(count, 'order is', 'orders are')} still active in Steam. The bot is stopped, so it will cancel them only when you start it. Until then they may buy something.`,
     off: 'Turn buying off',
   },
 )

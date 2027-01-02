@@ -1,15 +1,13 @@
-import { Tag } from 'lucide-react'
 import type { ReactNode } from 'react'
 
 import { useCouriers, useSettings } from '@/api/queries'
-import { useEngineHints, useEngineNames } from '@/app/engines'
+import { DOTA, useEngineHints, useEngineNames } from '@/app/engines'
 import { Page } from '@/app/Page'
+import { SellButton } from '@/app/SellButton'
 import { defineTexts } from '@/i18n'
-import { LinkButton, Note } from '@/ui'
+import { Note } from '@/ui'
 
 import { useBuyingQuestion } from './useBuyingQuestion'
-
-const DOTA = '570'
 
 const useTexts = defineTexts(
   {
@@ -18,15 +16,13 @@ const useTexts = defineTexts(
     notSold: 'Гемы сами не продаются',
     notTicked: 'Dota 2 не отмечена в настройках продажи, поэтому гемы останутся лежать в инвентаре',
     notSelling: 'Продажа выключена, поэтому гемы останутся лежать в инвентаре',
-    toSelling: 'Настроить продажу',
   },
   {
     good: 'Worth buying',
     settings: 'Settings',
-    notSold: 'Gems do not sell themselves',
+    notSold: 'Gems are not sold automatically',
     notTicked: 'Dota 2 is not ticked in the selling settings, so the gems will stay in the inventory',
     notSelling: 'Selling is off, so the gems will stay in the inventory',
-    toSelling: 'Set up selling',
   },
 )
 
@@ -53,15 +49,7 @@ export function CouriersFrame({ children }: { children: ReactNode }) {
       ]}
     >
       {switches && !isSold && (switches.couriers || Boolean(good?.bought.length)) && (
-        <Note
-          tone="warn"
-          title={t.notSold}
-          action={
-            <LinkButton to="/selling/settings" size="small" icon={Tag}>
-              {t.toSelling}
-            </LinkButton>
-          }
-        >
+        <Note tone="warn" title={t.notSold} action={<SellButton games={[DOTA]} />}>
           {switches.selling ? t.notTicked : t.notSelling}
         </Note>
       )}

@@ -281,8 +281,8 @@ a.node:hover {
   }
 }
 
-/* На узком экране: сверху то, что происходит, под ним куда идут запросы, дальше дела */
-@media (max-width: 860px) {
+/* Тесно: сверху то, что происходит, под ним дела, а куда идут запросы, в конце, на это не нажать. От 900 до 1000 место занимает ещё и меню */
+@media (max-width: 1000px) {
   .scheme {
     grid-template-columns: minmax(0, 1fr);
     gap: var(--s4);
@@ -293,7 +293,7 @@ a.node:hover {
   }
 
   .center {
-    order: -2;
+    order: -1;
     grid-template-columns: auto minmax(0, 1fr);
     justify-items: start;
     align-items: center;
@@ -317,7 +317,6 @@ a.node:hover {
   }
 
   .places {
-    order: -1;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 6px;
   }

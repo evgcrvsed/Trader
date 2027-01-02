@@ -59,7 +59,7 @@ function SkippedList({ rows }: { rows: Skipped[] }) {
   // Сверху курьеры, которые ждут владельца: с остальным бот справится сам
   const found = rows.filter((row) => isFound(row.item, filters.values)).sort((one, other) => Number(other.has_gems) - Number(one.has_gems))
   const last = Math.ceil(found.length / PAGE_SIZE)
-  const page = Math.max(1, Math.min(last, Number(filters.values.page) || 1))
+  const page = Math.max(1, Math.min(last, Number(filters.values.page)))
 
   return (
     <>

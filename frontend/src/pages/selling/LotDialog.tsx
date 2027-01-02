@@ -33,7 +33,7 @@ const useTexts = defineTexts(
     unwatched: 'The bot does not watch this listing: its game is not in the selling settings',
     settings: 'To the selling settings',
     demand: 'Demand',
-    speed: { hot: 'It should sell soon.', warm: 'It will take a while to sell.', cold: 'It may stay on sale for long.' } as Record<Demand, string>,
+    speed: { hot: 'It should sell soon.', warm: 'It will take a while to sell.', cold: 'It may stay on sale for a long time.' } as Record<Demand, string>,
     offers: (best: string, share: string, count: number) =>
       `The best offer for such an item is ${best} now, ${share} of your price. ${en.count(count, 'buy order', 'buy orders')} in all.`,
     noOffers: 'There are no buy orders now.',

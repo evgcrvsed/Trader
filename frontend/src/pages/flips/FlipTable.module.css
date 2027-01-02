@@ -9,13 +9,6 @@
   margin-bottom: -5px;
 }
 
-/* Рядом с меню колонкам тесно: подписи переносятся */
-@media (max-width: 1100px) {
-  .table :is(th, td) span {
-    white-space: normal;
-  }
-}
-
 /* Пятой колонке места уже нет, но то же число есть в подробностях */
 @media (min-width: 761px) and (max-width: 1000px) {
   .withYear :is(th, td):nth-child(5) {

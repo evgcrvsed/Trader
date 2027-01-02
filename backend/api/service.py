@@ -79,7 +79,7 @@ def save_telegram(form: TelegramForm):
     saved = service.get_telegram()
     try:
         settings = TelegramSettings(token=form.token or (saved.token if saved else ''), chat_id=form.chat_id)
-        send(settings, tr('Trader подключён. Сюда будут приходить продажи, запуск, остановка и ошибки.'))
+        send(settings, tr('ASFExtended подключён. Сюда будут приходить продажи, запуск, остановка и ошибки.'))
     except ValidationError:
         raise HTTPException(400, tr('Проверь токен и номер чата: они не похожи на настоящие')) from None
     except TelegramError as error:

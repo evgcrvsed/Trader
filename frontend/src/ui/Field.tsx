@@ -1,5 +1,5 @@
 import { ChevronDown, Eye, EyeOff } from 'lucide-react'
-import { useEffect, useId, useState, type ComponentProps, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from 'react'
 
 import { defineTexts } from '@/i18n'
 
@@ -17,12 +17,14 @@ interface ShellProps extends FieldProps {
   children: ReactNode
 }
 
+/** Ошибка подсказку не прячет: в ней как раз сказано, что сюда вписать. */
 function Shell({ id, label, hint, error, className, children }: ShellProps) {
   return (
     <div className={[css.field, error && css.wrong, className].filter(Boolean).join(' ')}>
       <label htmlFor={id}>{label}</label>
       <div className={css.control}>{children}</div>
-      {error ? <p className={css.error}>{error}</p> : hint && <p className={css.hint}>{hint}</p>}
+      {error && <p className={css.error}>{error}</p>}
+      {hint && <p className={css.hint}>{hint}</p>}
     </div>
   )
 }
@@ -65,38 +67,52 @@ export function PasswordField({ label, hint, error, className, value, onChange, 
 
 type NumberFieldProps = FieldProps & {
   value: number | null
-  onChange: (value: number | null) => void // null — поле пустое или в нём не число
+  onChange: (value: number | null) => void // null — поле пустое. О непонятном тексте поле говорит само и сохранить его не даёт
   unit?: string
   scale?: number // во сколько раз хранимое число больше показанного: 100 для денег
   placeholder?: string
 }
 
+const useNumberTexts = defineTexts(
+  { whole: 'Нужно целое число', money: 'Нужна сумма в рублях, например 15,50' },
+  { whole: 'Enter a whole number', money: 'Enter an amount in roubles, for example 15.50' },
+)
+
 /** Число. Пока печатают, показываем ровно то, что напечатано. */
 export function NumberField({ label, hint, error, className, value, onChange, unit, scale = 1, placeholder }: NumberFieldProps) {
   const id = useId()
-  const show = (number: number | null) => (number === null || Number.isNaN(number) ? '' : String(number / scale).replace('.', ','))
+  const t = useNumberTexts()
+  const input = useRef<HTMLInputElement>(null)
+  const show = (number: number | null) => (number === null ? '' : String(number / scale).replace('.', ','))
+  /** undefined — непонятно, что за число. «1,5» там, где нужно целое, не округляем молча. */
   const read = (text: string) => {
-    const number = Number(text.replace(/\s/g, '').replace(',', '.'))
-    const whole = Math.round(number * scale)
-    return text.trim() && Math.abs(number * scale - whole) < 1e-6 ? whole : null // «1,5» там, где нужно целое, не округляем молча
+    const digits = text.replace(/\s/g, '').replace(',', '.')
+    const number = Number(digits) * scale
+    const whole = Math.round(number)
+    return !digits ? null : Math.abs(number - whole) < 1e-6 ? whole : undefined
   }
   const [text, setText] = useState(() => show(value))
   useEffect(() => {
     if (read(text) !== value) setText(show(value)) // значение поменяли снаружи, например отменили правки
   }, [value])
+  const unclear = read(text) === undefined ? (scale === 1 ? t.whole : t.money) : ''
+  useEffect(() => input.current?.setCustomValidity(unclear), [unclear]) // с ним форма не отправится
+  const mistake = unclear || error
 
   return (
-    <Shell {...{ id, label, hint, error, className }}>
+    <Shell {...{ id, label, hint, error: mistake, className }}>
       <input
+        ref={input}
         id={id}
         inputMode="decimal"
         autoComplete="off"
         placeholder={placeholder}
         value={text}
-        aria-invalid={Boolean(error)}
+        aria-invalid={Boolean(mistake)}
         onChange={(event) => {
           setText(event.target.value)
-          onChange(read(event.target.value))
+          const number = read(event.target.value)
+          if (number !== undefined) onChange(number)
         }}
       />
       {unit && <span className={css.unit}>{unit}</span>}

@@ -2,7 +2,7 @@ import { SettingsForm } from '@/app/SettingsForm'
 import { defineTexts } from '@/i18n'
 import { Card, FieldGrid, MoneyField, NumberField } from '@/ui'
 
-import { BuyingSwitch } from './BuyingSwitch'
+import { CourierBuyingSwitch } from './CourierBuyingSwitch'
 import { CouriersFrame } from './CouriersFrame'
 
 const useTexts = defineTexts(
@@ -14,14 +14,14 @@ const useTexts = defineTexts(
     minutes: 'мин',
     everyHint: 'Выгодных быстро разбирают, поэтому лучше почаще. Но один обход занимает около минуты, и остальные дела в это время ждут',
     buying: 'Покупки без твоего участия',
-    minMargin: 'Выгода не меньше',
+    minMargin: 'Заработок не меньше',
     minMarginHint: 'Сколько останется от самого дорогого гема, когда вычтем курьера, молот и комиссию Steam. Процент от потраченного',
     perDay: 'Покупать в день не больше',
     perDayHint: 'Гемы из каждого вынимать тебе, поэтому начни с одного',
     pieces: 'шт.',
   },
   {
-    search: 'What couriers to look for',
+    search: 'Which couriers to look for',
     maxPrice: 'Price at most',
     maxPriceHint: 'The bot does not look at more expensive couriers and does not buy them',
     every: 'Look for new ones every',
@@ -51,7 +51,7 @@ export function CouriersSettingsPage() {
               </FieldGrid>
             </Card>
             <Card title={t.buying}>
-              <BuyingSwitch />
+              <CourierBuyingSwitch />
               <FieldGrid>
                 <NumberField label={t.minMargin} unit="%" hint={t.minMarginHint} error={errors.min_margin} value={form.min_margin} onChange={set('min_margin')} />
                 <NumberField label={t.perDay} unit={t.pieces} hint={t.perDayHint} error={errors.per_day} value={form.per_day} onChange={set('per_day')} />

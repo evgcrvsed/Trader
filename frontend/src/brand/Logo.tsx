@@ -18,7 +18,7 @@ interface LogoProps {
 /** Большой логотип: колос и надпись. */
 export function Logo({ width, isAssembling }: LogoProps) {
   return (
-    <svg className={`${css.logo} ${isAssembling ? css.assembling : ''}`} viewBox="-122 -24 444 548" width={width} role="img" aria-label="Trader">
+    <svg className={`${css.logo} ${isAssembling ? css.assembling : ''}`} viewBox="-122 -24 444 548" width={width} role="img" aria-label="ASFExtended">
       <defs>
         <clipPath id="ear">
           {PARTS.map((part, index) => (

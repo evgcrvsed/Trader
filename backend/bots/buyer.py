@@ -1,9 +1,11 @@
 import time
 from collections.abc import Callable, Iterator
 from contextlib import suppress
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from functools import partial
 from itertools import islice
+from typing import ClassVar
 
 from bots.base import STEAM_ERRORS, BaseBot
 from core.control import StopRequested
@@ -37,10 +39,24 @@ CONFIRM_ATTEMPTS = 3
 BIG_NEWS = 50  # о мелких перестановках в Telegram не пишем
 
 
+@dataclass
+class Memory:
+    """Что закупка знает о своих заявках. После смены настроек бот уже новый, а заявки в Steam прежние."""
+
+    synced_at: datetime = datetime.min.replace(tzinfo=UTC)
+    next_sync: datetime = datetime.min.replace(tzinfo=UTC)
+    skipped: dict[ItemKey, datetime] = field(default_factory=dict)  # предмет -> до какого времени его не трогаем
+    is_proven: bool = False  # видели в Steam нашу заявку с правильной ценой
+    trial: tuple[ItemKey | None, str] = (None, '')  # предмет, на котором это проверяем, и номер заявки
+    balance: int = 0
+    limit: int | None = None  # на какую сумму можно поставить нам. Узнаём, когда Steam откажет
+
+
 class BuyerBot(BaseBot):
     """Держит заявки намного дешевле обычной цены предметов. Купленное выставит продавец."""
 
     name = 'Закупка'
+    _memories: ClassVar[dict[int, Memory]] = {}  # по аккаунтам
 
     def __init__(
         self, steam: SteamClient, prices: PriceService, items: MarketItemService, orders: OrderService, settings: SettingsService,
@@ -51,16 +67,16 @@ class BuyerBot(BaseBot):
         self.orders = orders
         self.settings = settings
         self.resume_at = 0.0
-        self.synced_at = self.next_sync = datetime.min.replace(tzinfo=UTC)
-        self.skipped: dict[ItemKey, datetime] = {}  # предмет -> до какого времени его не трогаем
-        self.is_proven = False  # видели в Steam нашу заявку с правильной ценой
-        self.trial: tuple[ItemKey | None, str] = (None, '')  # предмет, на котором это проверяем, и номер заявки
+        self.memory = self._memories.setdefault(orders.account_id, Memory())
         self.was_on = False  # была ли закупка включена в прошлый проход
         self.is_stopping = False  # закупку выключили, снимаем заявки
         self.is_swept = False  # сняли все, и Steam это подтвердил
-        self.balance = 0
-        self.limit: int | None = None  # на какую сумму можно поставить нам. Узнаём, когда Steam откажет
         self.placed = 0
+
+    @classmethod
+    def forget(cls, account_id: int) -> None:
+        """Торговлю запустили заново: пока она стояла, с заявками могло случиться что угодно."""
+        cls._memories.pop(account_id, None)
 
     def has_work(self) -> bool:
         """Выключатель действует сразу, даже если бот отдыхает после сбоя."""
@@ -78,7 +94,7 @@ class BuyerBot(BaseBot):
             return
         elif not self.is_stopping:  # только что выключили: снимаем всё, что стоит, даже если с ним не выходило
             for order in standing:
-                self.skipped.pop(order.key, None)
+                self.memory.skipped.pop(order.key, None)
         if not is_on and not standing or self._is_sync_needed(standing):  # выключили: убеждаемся, что в Steam ничего не осталось
             try:
                 self._sync()
@@ -87,24 +103,28 @@ class BuyerBot(BaseBot):
                     raise  # а снять то, о чём знаем, можно и без сверки
             standing = self.orders.get_standing()
 
-        settings, limit = self._get_settings(), self.limit
-        paused = {key for key, until in self.skipped.items() if until > datetime.now(UTC)}
-        plan = self.orders.get_plan(settings, self.balance, limit, paused) if settings.is_on else []
+        settings, limit = self._get_settings(), self.memory.limit
+        paused = {key for key, until in self.memory.skipped.items() if until > datetime.now(UTC)}
+        plan = self.orders.get_plan(settings, self.memory.balance, limit, paused) if settings.is_on else []
         done = 0
         # Переставляем, только если новую примут: снять легко, а взамен Steam может ничего не разрешить
         can_move = self.orders.get_unsold_money() < settings.max_unsold and (limit is None or self._get_total() <= limit)
         for key, task in islice(self._get_tasks(plan, standing, paused, can_move), STEP):
             done += 1
-            self.skipped[key] = datetime.now(UTC) + FAIL_PAUSE
-            with self.patience.attempt(key.name):
-                if task():
-                    del self.skipped[key]
-            if settings.is_on and (self.trial[1] or not self.is_proven) and self.orders.get_standing():
+            self.memory.skipped[key] = datetime.now(UTC) + FAIL_PAUSE
+            try:
+                with self.patience.attempt(key.name):
+                    if task():
+                        del self.memory.skipped[key]
+            except StopRequested:  # остановили мы сами, предмет ни при чём
+                self.memory.skipped.pop(key, None)
+                raise
+            if settings.is_on and (self.memory.trial[1] or not self.memory.is_proven) and self.orders.get_standing():
                 self._prove()
-            if self.limit != limit:
+            if self.memory.limit != limit:
                 break  # план теперь другой: невыгодное уступит место выгодному
         if not settings.is_on and not standing:
-            self.is_swept, self.is_proven = True, False  # включат снова — первую заявку опять проверим
+            self.is_swept, self.memory.is_proven = True, False  # включат снова — первую заявку опять проверим
             if self.is_stopping:
                 self.log.info('Закупка выключена, заявок в Steam не осталось', extra=IMPORTANT)
         else:
@@ -164,25 +184,25 @@ class BuyerBot(BaseBot):
 
     def _is_sync_needed(self, standing: list[OrderRead]) -> bool:
         return (
-            self.next_sync <= datetime.now(UTC)
-            or any(order.order_id is None and order.placed_at > self.synced_at for order in standing)  # ответ Steam потерялся
-            or bool(standing and not self.is_proven)
-            or any(trade.purchase.made_at > self.synced_at for trade in self.orders.get_purchases())
+            self.memory.next_sync <= datetime.now(UTC)
+            or any(order.order_id is None and order.placed_at > self.memory.synced_at for order in standing)  # ответ Steam потерялся
+            or bool(standing and not self.memory.is_proven)
+            or any(trade.purchase.made_at > self.memory.synced_at for trade in self.orders.get_purchases())
         )
 
     def _sync(self) -> None:
         """Заявку могли исполнить или снять без нас. Заодно проверяем, что Steam понимает наши цены так же, как мы."""
         self.show('Сверяю свои заявки со Steam')
         now = datetime.now(UTC)
-        before, self.balance = self.balance, self._load_balance()
-        if self.limit is not None:  # предел меняется вместе с балансом
-            self.limit = self.limit * self.balance // before if before else None
+        before, self.memory.balance = self.memory.balance, self._load_balance()
+        if self.memory.limit is not None:  # предел меняется вместе с балансом
+            self.memory.limit = self.memory.limit * self.memory.balance // before if before else None
         rows, is_whole = self.steam.market.get_my_orders()
         found = {order.order_id: order for order in rows}
         gone, unseen = self.orders.match(rows, is_whole)
         # Покупка появится в сделках не сразу, до этого второй раз не заказываем
-        self.skipped |= dict.fromkeys(gone, now + GONE_PAUSE) | dict.fromkeys(unseen, now + GRACE)
-        self.synced_at, self.next_sync = now, now + (GRACE if unseen else SYNC_EVERY)
+        self.memory.skipped |= dict.fromkeys(gone, now + GONE_PAUSE) | dict.fromkeys(unseen, now + GRACE)
+        self.memory.synced_at, self.memory.next_sync = now, now + (GRACE if unseen else SYNC_EVERY)
 
         mine = {order.order_id: order for order in self.orders.get_standing() if order.order_id in found}
         wrong = [order for order in mine.values() if order.price != found[order.order_id].price]
@@ -195,15 +215,15 @@ class BuyerBot(BaseBot):
             for order in wrong:
                 self._cancel(order)
         elif mine:
-            self.is_proven = True
-        elif not self.is_proven and self.trial[0] in gone:  # до самого дешёвого лота ей было далеко, значит, Steam мог понять цену иначе
+            self.memory.is_proven = True
+        elif not self.memory.is_proven and self.memory.trial[0] in gone:  # до самого дешёвого лота ей было далеко, значит, Steam мог понять цену иначе
             self._switch_off()
             self.log.error(
                 '%s: первая заявка пропала раньше, чем я увидел её в Steam. Выключаю закупку. Посмотри в «Сделках», не купил ли её Steam дороже',
-                self.trial[0].name,
+                self.memory.trial[0].name,
             )
             with suppress(ApiException):  # вдруг она стоит, а список её не показал
-                self.steam.market.cancel_order(self.trial[1])
+                self.steam.market.cancel_order(self.memory.trial[1])
 
     def _load_balance(self) -> int:
         wallet = self.steam.get_wallet_info()
@@ -219,18 +239,18 @@ class BuyerBot(BaseBot):
     def _prove(self) -> None:
         """На самой первой заявке убеждаемся, что Steam понял цену так же, как мы, и что заявку можно снять. Потом ставим её снова."""
         self._sync()
-        if not self.is_proven:
+        if not self.memory.is_proven:
             raise ApiException('Проверить первую заявку в Steam не вышло, остальные пока не ставлю')
         for order in self.orders.get_standing():
             try:
                 if not self._cancel(order):  # её успели исполнить, и умеем ли мы снимать, ещё не известно
-                    self.is_proven = False
+                    self.memory.is_proven = False
                     return
             except ApiException:
                 self._switch_off()
                 self.log.error('%s: первая заявка стоит, но снять её не вышло. Выключаю закупку, сними заявку на сайте', order.name)
                 raise
-        self.trial = None, ''
+        self.memory.trial = None, ''
         self.log.info('Первая заявка встала с правильной ценой и снялась, ставлю остальные', extra=IMPORTANT)
 
     # Заявки
@@ -247,15 +267,15 @@ class BuyerBot(BaseBot):
         if result.code == BuyOrderResult.OK and result.order_id:
             self.orders.accept(id_, result.order_id)
             self.placed += 1
-            if not self.is_proven:
-                self.trial = flip.item.key, result.order_id
+            if not self.memory.is_proven:
+                self.memory.trial = flip.item.key, result.order_id
             return True
 
         if result.code == BuyOrderResult.LIMIT_EXCEEDED and result.limit is not None:
             self.orders.forget(id_)
             foreign = max(0, result.outstanding - self._get_total())  # заявки, которые поставил сам владелец
-            known, self.limit, self.balance = self.limit, result.limit - foreign, self._load_balance()
-            return self.limit != known  # план теперь другой, и место для этой заявки может найтись
+            known, self.memory.limit, self.memory.balance = self.memory.limit, result.limit - foreign, self._load_balance()
+            return self.memory.limit != known  # план теперь другой, и место для этой заявки может найтись
         if result.code in BuyOrderResult.ALREADY_ORDERED:
             self.orders.forget(id_)
             self.log.info('%s: на него уже стоит заявка, которую поставил не бот', name)
@@ -295,7 +315,7 @@ class BuyerBot(BaseBot):
         if self.steam.market.is_order_standing(order.order_id):
             return False
         self.orders.close(order.id)
-        self.skipped[order.key] = datetime.now(UTC) + GONE_PAUSE
+        self.memory.skipped[order.key] = datetime.now(UTC) + GONE_PAUSE
         return True
 
     def _get_total(self) -> int:
@@ -304,7 +324,7 @@ class BuyerBot(BaseBot):
     def _report(self, done: int) -> None:
         count = len(self.orders.get_standing())
         total = format_rub(self._get_total())
-        if self.limit is not None:
+        if self.memory.limit is not None:
             total = tr('%s, больше Steam не разрешает', total)
         if done:
             self.log.info('Заявок стоит: %d на %s', count, total)

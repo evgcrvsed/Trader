@@ -1,9 +1,10 @@
-import { CircleCheck, CirclePause, Coffee, Gamepad2, Gift, LoaderCircle, Play, Power, PowerOff, RefreshCw, SearchX, TriangleAlert, type LucideIcon } from 'lucide-react'
+import { CircleCheck, CirclePause, Coffee, Gamepad2, Gift, LoaderCircle, Power, PowerOff, RefreshCw, SearchX, TriangleAlert, type LucideIcon } from 'lucide-react'
 import { useState } from 'react'
 
-import { useSwitch, useTradingSwitch } from '@/api/queries'
+import { useSwitch } from '@/api/queries'
 import type { CardGame, Cards, Status } from '@/api/types'
 import { ENGINES } from '@/app/engines'
+import { StartButton } from '@/app/StartButton'
 import { useNow } from '@/app/useNow'
 import { defineTexts, en, ru, useFormat } from '@/i18n'
 import { Button, Dot, GameImage, LinkButton, Progress } from '@/ui'
@@ -54,7 +55,6 @@ const useTexts = defineTexts(
     log: 'Что случилось',
     play: 'Захочешь поиграть, просто играй: бот уступит и продолжит потом',
     turnOn: 'Включить',
-    start: 'Запустить бота',
     findGames: 'Найти выгодные игры',
     pauses: {
       off: { title: 'Выключено, карточки не выбиваются', text: 'Steam даёт карточки за время в игре, и их можно продать. Включи, и бот наберёт это время за тебя' },
@@ -74,29 +74,28 @@ const useTexts = defineTexts(
     hoursInMany: (count: number) => `Building up hours in ${en.count(count, 'game', 'games')} at once`,
     untilCards: (hours: number, time: string) => `Cards usually start dropping after ${en.count(hours, 'hour', 'hours')} in a game, that is in about ${time}`,
     isEnough: 'There are enough hours now. After the next check I will farm the cards, one game at a time',
-    speed: (left: number, time: string) => `A card drops about every half an hour, ${left === 1 ? 'this is the last one' : `the remaining ${en.number(left)} will take about ${time}`}`,
+    speed: (left: number, time: string) => `Cards drop about once every half hour, ${left === 1 ? 'only one is left' : `the remaining ${en.number(left)} will take about ${time}`}`,
     left: (count: number) => `${en.count(count, 'card', 'cards')} left`,
     hours: (played: string, needed: number) => `${played} of ${needed} h`,
     hoursLabel: 'How many hours are played',
     dropped: (dropped: number, total: number) => `${en.number(dropped)} of ${en.number(total)} dropped`,
     droppedLabel: 'How many cards have already dropped',
     more: (count: number) => `Show ${en.count(count, 'more game', 'more games')}`,
-    look: (when: string) => `I will check what has dropped ${when}`,
-    lookNow: 'Checking what has dropped',
+    look: (when: string) => `I will look for dropped cards ${when}`,
+    lookNow: 'Looking for dropped cards',
     lastDrop: (game: string, when: string) => `The last card dropped ${when}, ${game}`,
     log: 'What happened',
     play: 'Want to play? Just play: the bot steps aside and goes on later',
     turnOn: 'Turn on',
-    start: 'Start the bot',
     findGames: 'Find worthwhile games',
     pauses: {
       off: { title: 'Turned off, no cards are being farmed', text: 'Steam gives cards for time spent in a game, and you can sell them. Turn it on and the bot will put in that time for you' },
       stopped: { title: 'The bot is stopped, no cards are being farmed', text: 'Start it and the cards will go on from the same place' },
-      starting: { title: 'About to start', text: 'Connecting to Steam and looking where cards are left. This usually takes less than a minute' },
-      waiting: { title: 'A pause, no cards are being farmed yet', text: '' },
+      starting: { title: 'About to start', text: 'Connecting to Steam and checking where cards are left. This usually takes less than a minute' },
+      waiting: { title: 'Paused, no cards are being farmed for now', text: '' },
       nothing: { title: 'Nothing to farm for now', text: 'The remaining games are turned off or put aside: each one below says why' },
-      done: { title: 'All the cards are farmed', text: 'When a new game with cards appears, the bot will find it itself' },
-      empty: { title: 'No games with cards were found', text: 'Not every game has cards. When one appears on the account, the bot will find it itself' },
+      done: { title: 'All the cards are farmed', text: 'When a new game with cards appears, the bot will find it on its own' },
+      empty: { title: 'No games with cards were found', text: 'Not every game has cards. When one appears on the account, the bot will find it on its own' },
     },
   },
 )
@@ -114,14 +113,13 @@ function getPause(cards: Cards, isRunning: boolean): Pause | null {
 /** Отвечает на главный вопрос: выбиваются ли карточки прямо сейчас, а если нет, то почему. */
 export function RightNow({ cards, status }: { cards: Cards; status: Status }) {
   const pause = getPause(cards, status.is_on)
-  return pause ? <Paused pause={pause} cards={cards} account={status.account?.id} /> : <Playing cards={cards} />
+  return pause ? <Paused pause={pause} cards={cards} /> : <Playing cards={cards} />
 }
 
-function Paused({ pause, cards, account }: { pause: Pause; cards: Cards; account?: number }) {
+function Paused({ pause, cards }: { pause: Pause; cards: Cards }) {
   const t = useTexts()
   const ask = useCardsQuestion()
   const change = useSwitch()
-  const trading = useTradingSwitch()
   const { title, text } = t.pauses[pause]
   const Icon = ICONS[pause]
   const isWorking = pause !== 'off' && pause !== 'stopped'
@@ -146,11 +144,7 @@ function Paused({ pause, cards, account }: { pause: Pause; cards: Cards; account
           {t.turnOn}
         </Button>
       )}
-      {pause === 'stopped' && account !== undefined && (
-        <Button look="main" icon={Play} isBusy={trading.isPending} onClick={() => trading.mutate({ account, isOn: true })}>
-          {t.start}
-        </Button>
-      )}
+      {pause === 'stopped' && <StartButton />}
       {(pause === 'done' || pause === 'empty') && (
         <LinkButton to={ENGINES.bargains.path} icon={ENGINES.bargains.icon}>
           {t.findGames}

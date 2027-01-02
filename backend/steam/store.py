@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
 from steam.exceptions import ApiException
-from steam.models import SteamUrl
+from steam.models import COUNTRY, SteamUrl
 from steam.parsers import get_offers
 from steam.schemas import Cart, OffersPage
 
@@ -15,7 +15,8 @@ if TYPE_CHECKING:
 
 WITH_CARDS = 29  # так в магазине отмечены игры с коллекционными карточками
 GAMES = 998
-COUNTRY = 'RU'  # чьи цены показывать
+KINDS = ('app', 'sub', 'bundle')  # игра, пакет и набор пакетов: так они стоят в адресе магазина, место — номер вида
+KIND_FIELDS = {'app': 'appid', 'sub': 'packageid', 'bundle': 'bundleid'}
 
 
 class SteamStore:
@@ -43,9 +44,8 @@ class SteamStore:
 
         offer_ids — как в адресе магазина: app/357070 или sub/66335.
         """
-        kinds = {'app': 'appid', 'sub': 'packageid', 'bundle': 'bundleid'}
         query = {
-            'ids': [{kinds[kind]: int(number)} for kind, number in (offer_id.split('/') for offer_id in offer_ids) if kind in kinds],
+            'ids': [{KIND_FIELDS[kind]: int(number)} for kind, number in (offer_id.split('/') for offer_id in offer_ids) if kind in KINDS],
             'context': {'language': 'russian', 'country_code': COUNTRY, 'steam_realm': 1},
             'data_request': {'include_basic_info': False},
         }
@@ -56,7 +56,7 @@ class SteamStore:
         for item in response.json()['response'].get('store_items', []):
             option = item.get('best_purchase_option', {})
             ends = [discount['discount_end_date'] for discount in option.get('active_discounts') or [] if discount.get('discount_end_date')]
-            details[item['store_url_path'].split('/')[0] + f'/{item["id"]}'] = {
+            details[f'{KINDS[item.get("item_type", 0)]}/{item["id"]}'] = {
                 'ends_at': datetime.fromtimestamp(min(ends), UTC) if ends else None, 'package_id': option.get('packageid'),
             }
         return details
@@ -67,8 +67,10 @@ class SteamStore:
         return self._ask_cart('GetCart', {}, is_change=False)
 
     def add_to_cart(self, package_ids: Iterable[int]) -> Cart:
-        """Кладёт игры в корзину аккаунта. Деньги это не тратит: оплачивает корзину владелец сам."""
         return self._ask_cart('AddItemsToCart', {'items': [{'packageid': package_id} for package_id in package_ids]}, is_change=True)
+
+    def remove_from_cart(self, line_id: str) -> None:
+        self._ask_cart('RemoveItemFromCart', {'line_item_id': line_id}, is_change=True)
 
     def _ask_cart(self, action: str, query: dict[str, Any], is_change: bool) -> Cart:
         url, token = f'{SteamUrl.API_URL}/IAccountCartService/{action}/v1/', {'access_token': self.session.access_token}

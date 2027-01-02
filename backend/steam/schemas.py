@@ -280,15 +280,26 @@ class Offer(SteamSchema):
     package_id: int | None = None  # по этому номеру её кладут в корзину
 
 
+class CartLine(SteamSchema):
+    id: str = Field(validation_alias='line_item_id')
+    package_id: int | None = Field(None, validation_alias='packageid')  # None — набор из нескольких пакетов
+    is_gift: bool = Field(False, validation_alias=AliasPath('flags', 'is_gift'))
+    is_private: bool = Field(False, validation_alias=AliasPath('flags', 'is_private'))  # друзья о такой покупке не узнают
+
+    @property
+    def is_simple(self) -> bool:
+        """Такую строку можно убрать из корзины и потом вернуть точно такой же."""
+        return self.package_id is not None and not self.is_gift and not self.is_private
+
+
 class Cart(SteamSchema):
     """Корзина аккаунта в магазине."""
 
-    total: int = Field(0, validation_alias=AliasPath('subtotal', 'amount_in_cents'))
-    lines: list[dict] = Field([], validation_alias='line_items')
+    lines: list[CartLine] = Field([], validation_alias='line_items')
 
     @property
-    def package_ids(self) -> set[int]:
-        return {line['packageid'] for line in self.lines if 'packageid' in line}
+    def package_ids(self) -> set[int | None]:
+        return {line.package_id for line in self.lines}
 
 
 class OffersPage(SteamSchema):

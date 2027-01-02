@@ -3,10 +3,9 @@ import type { ReactNode } from 'react'
 
 import type { Couriers } from '@/api/types'
 import { defineTexts, useFormat } from '@/i18n'
-import { Fold } from '@/pages/cards/Fold'
-import { Card, LinkButton } from '@/ui'
+import { Card, Fold, LinkButton } from '@/ui'
 
-import { BuyingSwitch } from './BuyingSwitch'
+import { CourierBuyingSwitch } from './CourierBuyingSwitch'
 import css from './HowItWorks.module.css'
 
 const useTexts = defineTexts(
@@ -69,7 +68,7 @@ export function HowItWorks({ hammer, isBuying }: { hammer: Couriers['hammer']; i
         </ol>
       </Fold>
       <div className={css.buying}>
-        <BuyingSwitch />
+        <CourierBuyingSwitch />
         <LinkButton to="/couriers/settings" size="small" icon={SlidersHorizontal}>
           {t.limits}
         </LinkButton>

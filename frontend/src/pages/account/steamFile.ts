@@ -1,9 +1,21 @@
+/** Ключи Steam Guard из .maFile. */
+export interface GuardKeys {
+  kind: 'guard'
+  login: string // '' — в файле его нет
+  shared_secret: string
+  identity_secret: string
+  steam_id: string
+}
+
+/** Файл переноса из кабинета на другом компьютере: аккаунт и все настройки. */
+export interface Transfer {
+  kind: 'transfer'
+  login: string
+  content: unknown
+}
+
 /** Что удалось взять из файла, который выбрал владелец. */
-export type SteamFile =
-  | { kind: 'guard'; login: string; shared_secret: string; identity_secret: string; steam_id: string }
-  | { kind: 'transfer'; login: string; content: unknown } // файл переноса из кабинета на другом компьютере
-  | { kind: 'encrypted' }
-  | { kind: 'unknown' }
+export type SteamFile = GuardKeys | Transfer | { kind: 'encrypted' } | { kind: 'unknown' }
 
 /** Разбирает .maFile из Steam Desktop Authenticator и файл переноса. */
 export function readSteamFile(text: string): SteamFile {

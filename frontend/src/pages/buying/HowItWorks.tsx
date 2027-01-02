@@ -22,7 +22,7 @@ const useTexts = defineTexts(
     queue: 'See what will be placed',
     steps: [
       { title: 'The bot places an order', text: 'For example: I will pay 5 ₽ for what people usually buy for 9 ₽. The money stays on the balance for now' },
-      { title: 'Somebody is in a hurry to sell', text: 'And gives the item away at your price. Then Steam takes the money, and the item comes to you' },
+      { title: 'Somebody is in a hurry to sell', text: 'And accepts your price. Then Steam takes the money, and the item comes to you' },
       { title: 'The bot sells what it bought', text: 'At the usual price. The difference minus the Steam fee is yours' },
     ],
   },

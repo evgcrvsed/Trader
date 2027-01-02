@@ -1,4 +1,5 @@
 .frame {
+  container-type: inline-size; /* тесно таблице или нет, видно по рамке: на экране той же ширины рядом бывает и меню */
   border: 1px solid var(--line);
   border-radius: var(--radius);
   background: var(--panel);
@@ -117,6 +118,28 @@
   color: var(--warn);
 }
 
+/* Тесно: отступы меньше, подписи переносятся, а столбцы, которые есть и в подробностях, уходят */
+@container (max-width: 860px) {
+  .table :is(th, td) {
+    padding-inline: var(--s2);
+  }
+
+  .table :is(th, .small) {
+    white-space: normal;
+  }
+
+  .table .wide {
+    display: none;
+  }
+}
+
+/* Совсем тесно: длинное слово в названии лучше разорвать, чем вытолкнуть таблицу за рамку */
+@container (max-width: 640px) {
+  .table td:first-child {
+    overflow-wrap: anywhere;
+  }
+}
+
 /* На телефоне каждая строка — карточка: сверху предмет, под ним цифры с подписями */
 @media (max-width: 760px) {
   .frame {
@@ -175,15 +198,6 @@
 
   .table .number {
     text-align: left;
-  }
-
-  .table .wide {
-    display: none;
-  }
-
-  /* колонки тут узкие, поэтому вторая строка переносится */
-  .small {
-    white-space: normal;
   }
 
   .table .action {

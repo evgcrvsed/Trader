@@ -64,3 +64,20 @@ class OwnedGame(Base):
 
     account_id: Mapped[int] = mapped_column(ForeignKey('accounts.id', ondelete='CASCADE'), primary_key=True)
     app_id: Mapped[str] = mapped_column(String(10), primary_key=True)
+
+
+class GamePurchase(Base):
+    """Игры, которые купили ради карточек."""
+
+    __tablename__ = 'game_purchases'
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    account_id: Mapped[int] = mapped_column(ForeignKey('accounts.id', ondelete='CASCADE'))
+    offer_id: Mapped[str] = mapped_column(Text)
+    name: Mapped[str] = mapped_column(Text)
+    image: Mapped[str] = mapped_column(Text)
+    app_ids: Mapped[list[str]] = mapped_column(ARRAY(Text))  # только те, которых до покупки не было
+    price: Mapped[int]
+    bought_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    is_auto: Mapped[bool]  # бот купил сам, а не по кнопке владельца
+    is_paid: Mapped[bool]  # False — оплату отправили, а Steam не сказал, прошла ли она

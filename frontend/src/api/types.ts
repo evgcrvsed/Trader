@@ -6,7 +6,7 @@ export type Demand = 'hot' | 'warm' | 'cold'
 
 /** Части бота. cleaning и bot бывают только в журнале и на схеме, rest — отдых */
 export type Engine = 'selling' | 'buying' | 'parser' | 'couriers' | 'deals' | 'cards' | 'bargains' | 'cleaning' | 'bot' | 'rest'
-export type Switchable = 'selling' | 'buying' | 'parser' | 'couriers' | 'courier_buying' | 'cards' | 'bargains'
+export type Switchable = 'selling' | 'buying' | 'parser' | 'couriers' | 'courier_buying' | 'cards' | 'bargains' | 'bargain_buying'
 
 export interface Session {
   is_owner: boolean
@@ -337,15 +337,32 @@ export interface Bargains extends Page<Bargain> {
   good: number // окупятся точно
   maybe: number // похоже, что окупятся
   seen_at: string | null
-  to_buy: string[] // что стоит купить прямо сейчас
-  to_buy_price: number
+  to_buy: GameToBuy[] // что стоит купить прямо сейчас, если брать всё сразу
+  auto_spent: number // сколько бот потратил на игры сам за неделю
 }
 
-/** Корзина в магазине Steam после того, как туда положили игры. */
-export interface Cart {
-  count: number
-  total: number
-  balance: number | null
+export type GameToBuy = Pick<Bargain, 'id' | 'name' | 'price'>
+
+/** Игра, купленная ради карточек. */
+export interface BoughtGame {
+  id: number
+  name: string
+  url: string
+  image: string
+  price: number
+  bought_at: string
+  is_auto: boolean // бот купил сам, а не по кнопке
+  is_paid: boolean // false — Steam не сказал, прошла ли оплата
+  dropped: number
+  drops_left: number | null // null — до этой игры бот ещё не дошёл
+  sold: number // сколько карточек продали
+  income: number // и сколько за них пришло
+}
+
+export interface BoughtGames {
+  rows: BoughtGame[]
+  spent: number
+  income: number
 }
 
 // Настройки
@@ -387,6 +404,7 @@ export interface BargainsSettings {
   max_price: number
   min_profit: number
   every: number
+  week_limit: number // больше этого за неделю бот сам не потратит
 }
 
 export interface GeneralSettings {

@@ -68,8 +68,30 @@
   border-top: 1px solid var(--line);
 }
 
+.code {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2) var(--s3);
+}
+
+.code button {
+  font: 700 16px/1 var(--mono);
+  letter-spacing: 0.08em;
+}
+
+.code small {
+  color: var(--muted);
+  font-size: var(--small);
+}
+
 .buttons {
   display: flex;
   flex-wrap: wrap;
   gap: var(--s2);
+}
+
+.buttons > button {
+  padding-block: 6px;
+  white-space: normal; /* на узком телефоне длинная подпись в одну строку не помещается */
 }

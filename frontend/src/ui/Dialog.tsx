@@ -1,5 +1,5 @@
 import { X } from 'lucide-react'
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 
 import { defineTexts } from '@/i18n'
 
@@ -19,12 +19,19 @@ interface DialogProps {
 export function Dialog({ title, onClose, children, actions }: DialogProps) {
   const t = useTexts()
   const dialog = useRef<HTMLDialogElement>(null)
-  useEffect(() => {
-    if (!dialog.current?.open) dialog.current?.showModal()
+  useLayoutEffect(() => {
+    const opened = dialog.current!
+    opened.showModal()
+    return () => opened.close() // закрытое окно возвращает фокус на кнопку, с которой его открыли, а просто убранное нет
   }, [])
 
   return (
-    <dialog ref={dialog} className={css.dialog} onClose={onClose} onClick={(event) => event.target === dialog.current && dialog.current.close()}>
+    <dialog
+      ref={dialog}
+      className={css.dialog}
+      onClose={() => !dialog.current?.open && onClose()} // при разработке React убирает и ставит окно дважды, и это событие приходит уже к открытому
+      onClick={(event) => event.target === dialog.current && dialog.current.close()}
+    >
       <div className={css.body}>
         <header>
           <h2>{title}</h2>

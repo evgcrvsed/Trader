@@ -1,0 +1,43 @@
+.game {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  min-width: 0;
+}
+
+.game img {
+  flex: none;
+  width: 123px;
+  height: 46px;
+  border-radius: 6px;
+  background: var(--raised);
+  object-fit: cover;
+}
+
+.game div {
+  min-width: 0;
+}
+
+.game a {
+  font-weight: 550;
+  text-decoration: none;
+}
+
+.game a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.game p {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+@media (max-width: 760px) {
+  .game img {
+    width: 96px;
+    height: 36px;
+  }
+}

@@ -1,3 +1,10 @@
+.content,
+.columns > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s4);
+}
+
 .columns {
   display: grid;
   grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
@@ -5,10 +12,15 @@
   gap: var(--s4);
 }
 
-.columns > div {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--s4);
+/* Связи нет, и всё это уже могло измениться. Бегущие линии останавливаем: чем бот занят сейчас, мы не знаем */
+.lost {
+  opacity: 0.4;
+  transition: opacity 0.3s;
+}
+
+.lost *,
+.lost *::before {
+  animation-play-state: paused !important;
 }
 
 @media (max-width: 1020px) {

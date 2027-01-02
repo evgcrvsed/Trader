@@ -57,7 +57,7 @@ class HttpSession(requests.Session):
     TIMEOUT = 30
     MARKET_URL = f'{SteamUrl.COMMUNITY_URL}/market'
     # У них лимит свой, остальному маркету он не мешает
-    OWN_LIMITS = (f'{SteamUrl.COMMUNITY_URL}/inventory/', SteamUrl.STORE_URL, SteamUrl.API_URL, f'{MARKET_URL}/priceoverview')
+    OWN_LIMITS = (f'{SteamUrl.COMMUNITY_URL}/inventory/', SteamUrl.STORE_URL, SteamUrl.API_URL, SteamUrl.CHECKOUT_URL, f'{MARKET_URL}/priceoverview')
 
     def __init__(self, limiter: RateLimiter | None = None) -> None:
         super().__init__()
@@ -97,6 +97,7 @@ class SteamSession:
     @property
     def access_token(self) -> str:
         login_cookies = [cookie for cookie in self.http.cookies if cookie.name == 'steamLoginSecure']
+        login_cookies.sort(key=lambda cookie: 'steamcommunity' not in cookie.domain)  # у страницы оплаты он свой, для других она не годится
         parts = urlparse.unquote(login_cookies[0].value).split('||')
         if len(parts) < 2:
             raise ValueError('Access token not found in steamLoginSecure cookie')

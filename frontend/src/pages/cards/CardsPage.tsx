@@ -1,17 +1,14 @@
-import { Tag } from 'lucide-react'
-
 import { useCards, useSettings, useStatus } from '@/api/queries'
-import { useEngineHints, useEngineNames } from '@/app/engines'
+import { STEAM, useEngineHints, useEngineNames } from '@/app/engines'
 import { Page } from '@/app/Page'
+import { SellButton } from '@/app/SellButton'
 import { defineTexts, en, ru } from '@/i18n'
-import { LinkButton, Note, QueryState, Stat, Stats } from '@/ui'
+import { Note, QueryState, Stat, Stats } from '@/ui'
 
 import { Games } from './Games'
 import { KeepRefunds } from './KeepRefunds'
 import { RightNow } from './RightNow'
 import { useCardsQuestion } from './useCardsQuestion'
-
-const STEAM = '753' // карточки — предметы самого Steam
 
 const useTexts = defineTexts(
   {
@@ -23,18 +20,16 @@ const useTexts = defineTexts(
     notSold: 'Карточки сами не продаются',
     notTicked: 'Steam не отмечен в настройках продажи, поэтому карточки останутся лежать в инвентаре',
     notSelling: 'Продажа выключена, поэтому карточки останутся лежать в инвентаре',
-    toSelling: 'Настроить продажу',
   },
   {
     left: 'Left to farm',
     inGames: (count: number) => `in ${en.count(count, 'game', 'games')}`,
     dropped: 'Already farmed',
-    sells: 'the bot lists them for sale itself',
+    sells: 'the bot puts them up for sale',
     keeps: 'the bot does not sell them, they are in the inventory',
-    notSold: 'Cards do not sell themselves',
+    notSold: 'Cards are not sold automatically',
     notTicked: 'Steam is not ticked in the selling settings, so the cards will stay in the inventory',
     notSelling: 'Selling is off, so the cards will stay in the inventory',
-    toSelling: 'Set up selling',
   },
 )
 
@@ -58,15 +53,7 @@ export function CardsPage() {
             <>
               <RightNow cards={loaded} status={status} />
               {loaded.is_on && loaded.left > 0 && !isSold && (
-                <Note
-                  tone="warn"
-                  title={t.notSold}
-                  action={
-                    <LinkButton to="/selling/settings" size="small" icon={Tag}>
-                      {t.toSelling}
-                    </LinkButton>
-                  }
-                >
+                <Note tone="warn" title={t.notSold} action={<SellButton games={[STEAM]} />}>
                   {settings.switches.selling ? t.notTicked : t.notSelling}
                 </Note>
               )}

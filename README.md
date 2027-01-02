@@ -1,4 +1,4 @@
-# Trader
+# ASFExtended
 
 Бот для торговли на маркете Steam. Управляется из кабинета в браузере, на компьютере и на телефоне, по-русски и по-английски.
 
@@ -44,6 +44,7 @@ Steam разрешает мало запросов к маркету, поэто
 | Что сделать | Команда |
 | --- | --- |
 | Остановить | `docker compose stop` |
+| Сменить пароль кабинета, если забыл его | `docker compose exec bot python main.py set-password`, потом впиши новый, от 10 символов, и нажми Enter |
 | Перенести в базу старый `.env` и собранные игры (`backend/data/<номер игры>.json`) | `docker compose run --rm -v ./.env:/.env:ro -v ./backend/data:/old:ro bot import-old /old` |
 
 ## База

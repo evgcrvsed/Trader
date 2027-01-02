@@ -1,11 +1,10 @@
-import { ExternalLink } from 'lucide-react'
+import { ExternalLink, ShoppingCart } from 'lucide-react'
 
 import type { Bargain, BargainGame, TradingCard } from '@/api/types'
 import { defineTexts, en, ru, useFormat } from '@/i18n'
-import { Badge, ItemImage, LinkButton } from '@/ui'
+import { Badge, Button, ItemImage, LinkButton } from '@/ui'
 
 import css from './BargainDetails.module.css'
-import { CartButton } from './CartButton'
 import { PriceHistory } from './PriceHistory'
 
 const useTexts = defineTexts(
@@ -24,7 +23,7 @@ const useTexts = defineTexts(
     usual: (price: string) => `обычно берут за ${price}`,
     lots: (count: number) => ru.count(count, 'лот', 'лота', 'лотов'),
     sold: (count: number) => `${ru.count(count, 'покупка', 'покупки', 'покупок')} за месяц`,
-    cart: (price: string) => `В корзину за ${price}`,
+    buy: (price: string) => `Купить за ${price}`,
     store: 'Страница в магазине',
   },
   {
@@ -42,13 +41,13 @@ const useTexts = defineTexts(
     usual: (price: string) => `usually sells for ${price}`,
     lots: (count: number) => en.count(count, 'listing', 'listings'),
     sold: (count: number) => `${en.count(count, 'sale', 'sales')} a month`,
-    cart: (price: string) => `Add to cart for ${price}`,
+    buy: (price: string) => `Buy for ${price}`,
     store: 'Store page',
   },
 )
 
 /** Карточки игры с картинками и ценами и расчёт, сколько на них выйдет. */
-export function BargainDetails({ bargain }: { bargain: Bargain }) {
+export function BargainDetails({ bargain, onBuy }: { bargain: Bargain; onBuy: () => void }) {
   const t = useTexts()
   const format = useFormat()
   const without = bargain.games_count - bargain.owned - bargain.games.length // в этих играх карточек нет
@@ -65,7 +64,9 @@ export function BargainDetails({ bargain }: { bargain: Bargain }) {
         {bargain.chance !== null && <p>{t.chance(format.percent(bargain.chance * 100))}</p>}
         {bargain.precision !== 'sales' && <p>{bargain.is_pending ? t.pending : t.rough}</p>}
         <div className={css.buttons}>
-          <CartButton ids={[bargain.id]}>{t.cart(format.money(bargain.price))}</CartButton>
+          <Button look="main" icon={ShoppingCart} onClick={onBuy}>
+            {t.buy(format.money(bargain.price))}
+          </Button>
           <LinkButton to={bargain.url} target="_blank" rel="noreferrer" icon={ExternalLink}>
             {t.store}
           </LinkButton>

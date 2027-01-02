@@ -22,12 +22,37 @@
   box-shadow: var(--pop);
 }
 
+.forgot {
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.forgot summary {
+  width: fit-content;
+  margin: 0 auto;
+  cursor: pointer;
+  list-style: none;
+}
+
+.forgot summary::-webkit-details-marker {
+  display: none;
+}
+
+.forgot summary:hover {
+  color: var(--text);
+}
+
+.forgot p {
+  margin-top: var(--s2);
+}
+
 .form code {
   display: block;
   margin-top: var(--s2);
   padding: var(--s2) var(--s3);
   border-radius: var(--radius-s);
   background: var(--bg);
+  color: var(--text);
   font: 13px/1.5 var(--mono);
   user-select: all;
 }

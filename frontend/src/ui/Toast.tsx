@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useMemo, useState, type ReactNo
 import { defineTexts } from '@/i18n'
 
 import { Button } from './Button'
+import { useErrorText } from './errors'
 import css from './Toast.module.css'
 
 const SHOWN = 5000
@@ -20,14 +21,12 @@ interface Toasts {
 }
 
 const ToastContext = createContext<Toasts | null>(null)
-const useTexts = defineTexts(
-  { close: 'Закрыть', failed: 'Не получилось. Кабинет не отвечает, проверь, запущен ли Docker' },
-  { close: 'Close', failed: 'That did not work. The cabinet is not answering, check that Docker is running' },
-)
+const useTexts = defineTexts({ close: 'Закрыть', failed: 'Не получилось' }, { close: 'Close', failed: 'That did not work' })
 
 /** Короткие сообщения поверх страницы: что получилось, а что нет. */
 export function ToastProvider({ children }: { children: ReactNode }) {
   const t = useTexts()
+  const getText = useErrorText()
   const [messages, setMessages] = useState<Message[]>([])
   const remove = useCallback((id: number) => setMessages((all) => all.filter((message) => message.id !== id)), [])
 
@@ -37,8 +36,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       setMessages((all) => [...all.filter((message) => message.text !== text), { id, text, isError }])
       setTimeout(() => remove(id), isError ? SHOWN * 2 : SHOWN)
     }
-    return { show: (text) => add(text, false), showError: (error) => add(error.message || t.failed, true) }
-  }, [remove, t])
+    return { show: (text) => add(text, false), showError: (error) => add(error.message || `${t.failed}. ${getText(error)}`, true) }
+  }, [remove, t, getText])
 
   return (
     <ToastContext value={toasts}>

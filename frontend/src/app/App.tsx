@@ -1,14 +1,30 @@
 import { useQueryClient } from '@tanstack/react-query'
+import { CloudOff, RefreshCw } from 'lucide-react'
 import { lazy, Suspense, useEffect } from 'react'
 import { Navigate, Route, Routes } from 'react-router'
 
 import { ApiError } from '@/api/client'
 import { useAccounts, useSession } from '@/api/queries'
 import type { Session } from '@/api/types'
-import { useLanguage } from '@/i18n'
+import { defineTexts, useLanguage } from '@/i18n'
 import { LoginPage } from '@/pages/login/LoginPage'
+import { Button, Empty } from '@/ui'
 
 import { Layout } from './Layout'
+import css from './Layout.module.css'
+
+const useTexts = defineTexts(
+  {
+    silent: 'Кабинет не отвечает',
+    silentHint: 'Как только сможет, он откроется сам. Если это надолго, проверь, запущен ли Docker Desktop, и открой start.bat',
+    retry: 'Повторить',
+  },
+  {
+    silent: 'The dashboard is not answering',
+    silentHint: 'It will open by itself as soon as it can. If that takes long, check that Docker Desktop is running and open start.bat',
+    retry: 'Try again',
+  },
+)
 
 const page = <Name extends string>(load: () => Promise<Record<Name, React.ComponentType>>, name: Name) =>
   lazy(async () => ({ default: (await load())[name] }))
@@ -28,6 +44,7 @@ const CouriersPage = page(() => import('@/pages/couriers/CouriersPage'), 'Courie
 const CouriersSettingsPage = page(() => import('@/pages/couriers/CouriersSettingsPage'), 'CouriersSettingsPage')
 const CardsPage = page(() => import('@/pages/cards/CardsPage'), 'CardsPage')
 const BargainsPage = page(() => import('@/pages/bargains/BargainsPage'), 'BargainsPage')
+const BoughtPage = page(() => import('@/pages/bargains/BoughtPage'), 'BoughtPage')
 const BargainsSettingsPage = page(() => import('@/pages/bargains/BargainsSettingsPage'), 'BargainsSettingsPage')
 const JournalPage = page(() => import('@/pages/journal/JournalPage'), 'JournalPage')
 const AccountPage = page(() => import('@/pages/settings/AccountPage'), 'AccountPage')
@@ -47,14 +64,35 @@ export function App() {
     if (isOwner && language) setLanguage(language)
   }, [isOwner, language, setLanguage])
 
-  if (!session.data) return null // заставка ещё на экране
+  if (!session.data) return session.errorUpdateCount > 0 ? <Silent /> : null // заставка ещё на экране
   if (!isOwner) return <LoginPage session={session.data} />
   return <Cabinet />
 }
 
+/** Кабинет не смог ответить, например база ещё поднимается. Спрашиваем снова сами, но и ждать молча не заставляем. */
+function Silent() {
+  const t = useTexts()
+  const session = useSession()
+  return (
+    <main className={css.alone}>
+      <Empty
+        icon={CloudOff}
+        title={t.silent}
+        action={
+          <Button icon={RefreshCw} isBusy={session.isFetching} onClick={() => session.refetch()}>
+            {t.retry}
+          </Button>
+        }
+      >
+        {t.silentHint}
+      </Empty>
+    </main>
+  )
+}
+
 function Cabinet() {
   const accounts = useAccounts()
-  if (!accounts.data && !accounts.isError) return null
+  if (!accounts.data && accounts.errorUpdateCount === 0) return null // не isError: на время новой попытки он сбрасывается, и кабинет бы моргал
   return (
     <Routes>
       <Route
@@ -80,6 +118,7 @@ function Cabinet() {
         <Route path="couriers/settings" element={<CouriersSettingsPage />} />
         <Route path="cards" element={<CardsPage />} />
         <Route path="bargains" element={<BargainsPage />} />
+        <Route path="bargains/bought" element={<BoughtPage />} />
         <Route path="bargains/settings" element={<BargainsSettingsPage />} />
         <Route path="journal" element={<JournalPage />} />
         <Route path="settings" element={<AccountPage />} />

@@ -44,6 +44,10 @@
   white-space: pre-line;
 }
 
+.content > p + p {
+  margin-top: var(--s3);
+}
+
 .body footer {
   display: flex;
   flex-wrap: wrap;

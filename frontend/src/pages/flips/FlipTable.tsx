@@ -27,7 +27,7 @@ const useTexts = defineTexts(
   },
   {
     item: 'Item',
-    since: (time: string) => `standing since ${time}`,
+    since: (time: string) => `placed ${time}`,
     order: 'Our order',
     orderHint:
       'What we pay to somebody who agrees to sell right away. Usually it is one kopeck above the highest order of others. In TF2 it may be lower: then ours waits until the higher ones are filled',
@@ -39,7 +39,7 @@ const useTexts = defineTexts(
       'The usual price of the item over a month or a year, whichever is lower. If there are cheaper listings now, we go by them.\n\nBelow the price is the demand: hot items are bought every day, warm ones at least once a week, cold ones less often',
     profit: 'Profit',
     profitHint: 'What is left when somebody buys the item. The purchase price and the Steam fee are already taken off, the percent is of the money put in',
-    year: 'Last year would bring',
+    year: 'Last year estimate',
     yearHint:
       'A check on the past: the bot would keep one such order all year and resell at the usual price. Others place orders too, so in real life only a part of it comes to us, sometimes a small one',
     trades: (count: number) => (count ? en.count(count, 'deal', 'deals') : 'no deals'),

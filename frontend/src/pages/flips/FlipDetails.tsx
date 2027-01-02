@@ -1,9 +1,6 @@
-import type { ReactNode } from 'react'
-
 import type { Flip } from '@/api/types'
 import { defineTexts, en, ru, useFormat } from '@/i18n'
-
-import css from './FlipDetails.module.css'
+import { Part, Parts } from '@/ui'
 
 const useTexts = defineTexts(
   {
@@ -49,19 +46,10 @@ const useTexts = defineTexts(
     sum: (income: string, cost: string, profit: string) => `${income} − ${cost} = ${profit}`,
     past: 'Last year',
     trades: (count: number, profit: string) =>
-      `If such an order had stood all year, it would have made ${en.count(count, 'deal', 'deals')} and earned ${profit}. Others place orders too, so in real life only a part of it comes to us.`,
+      `If such an order had been active all year, it would have made ${en.count(count, 'deal', 'deals')} and earned ${profit}. Others place orders too, so in real life only a part of it comes to us.`,
     noTrades: 'At the past prices there would have been no deals at all: it is rarely sold this cheap. The wait may be long.',
   },
 )
-
-function Part({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section>
-      <h3>{title}</h3>
-      {children}
-    </section>
-  )
-}
 
 /** Откуда взялись цифры в строке, словами. */
 export function FlipDetails({ flip }: { flip: Flip }) {
@@ -82,7 +70,7 @@ export function FlipDetails({ flip }: { flip: Flip }) {
   }
 
   return (
-    <div className={css.parts}>
+    <Parts>
       <Part title={t.buy(money(flip.cost))}>
         <p>{describeOrder()}</p>
       </Part>
@@ -101,6 +89,6 @@ export function FlipDetails({ flip }: { flip: Flip }) {
           <p>{flip.trades ? t.trades(flip.trades, money(flip.trades_profit ?? 0)) : t.noTrades}</p>
         </Part>
       )}
-    </div>
+    </Parts>
   )
 }

@@ -32,7 +32,7 @@ const useTexts = defineTexts(
     firstTitle: 'The bot is going through your inventory',
     first: 'It looks up the price of every item, this takes a few minutes. Whatever it lists appears here at once',
     nothingTitle: 'Nothing to sell yet',
-    nothing: (minutes: number) => `The bot looks for new items in your inventory every ${en.count(minutes, 'minute', 'minutes')} and lists them itself`,
+    nothing: (minutes: number) => `The bot looks for new items in your inventory every ${en.count(minutes, 'minute', 'minutes')} and lists them on its own`,
     skipped: (count: number) => `. ${en.count(count, 'more item is', 'more items are')} too cheap, it does not list ${count === 1 ? 'it' : 'them'} yet`,
     showSkipped: 'See these items',
   },

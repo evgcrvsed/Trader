@@ -32,7 +32,7 @@ const useTexts = defineTexts(
     boughtHint: 'What was paid on the market, fee included',
     sold: 'Sold',
     soldHint: 'What came to the wallet. The buyer pays more: Steam and the game usually take 13%, and a bigger share of cheap items. What is not sold yet is grey',
-    profit: 'Earned',
+    profit: 'Profit',
     profitHint: 'What came in minus what was paid. Grey is what you will earn if the item is bought at today’s price',
     willCome: (sum: string) => `you get ${sum}`,
     onSale: (price: string) => `on sale for ${price}`,

@@ -1,0 +1,59 @@
+.content {
+  display: grid;
+  gap: var(--s3);
+  white-space: normal;
+}
+
+.games {
+  display: grid;
+  gap: var(--s2);
+  max-height: 40dvh;
+  overflow-y: auto;
+  color: var(--text);
+}
+
+.games li {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s3);
+}
+
+.games li > div {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.games li p {
+  color: var(--bad);
+  font-size: var(--small);
+}
+
+.games strong {
+  white-space: nowrap;
+}
+
+.games svg,
+.mark {
+  flex: none;
+  align-self: center;
+  width: 18px;
+}
+
+.good {
+  color: var(--good);
+}
+
+.bad {
+  color: var(--bad);
+}
+
+.spinner {
+  animation: spin 0.9s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

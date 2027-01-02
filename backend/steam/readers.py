@@ -17,7 +17,7 @@ from steam.exceptions import ApiException, InvalidCredentials, TooManyRequests
 from steam.limiter import RateLimiter
 from steam.market import Priced, SteamMarket
 from steam.models import GameOptions
-from steam.schemas import ItemPage, OrderBook, SearchPage
+from steam.schemas import ItemPage, SearchPage
 from steam.session import SteamSession
 from steam.store import SteamStore
 
@@ -92,7 +92,8 @@ class Rates:
             rate, known_at = self._rates.get(currency, (0.0, 0.0))
             if not rate or time.monotonic() - known_at > RATE_LIFETIME:
                 try:
-                    rate = market.get_lowest_price(*REFERENCE, self.currency) / market.get_foreign_price(*REFERENCE)
+                    # Обе цены из одного места и с названной валютой: поиск и страница предмета отвечают гостю в разных
+                    rate = market.get_lowest_price(*REFERENCE, self.currency) / market.get_lowest_price(*REFERENCE, currency)
                 except TooManyRequests:  # цену в рублях этому адресу не дают, а остальное он прочитать может
                     raise ApiException('Не узнал курс') from None
                 self._rates[currency] = rate, time.monotonic()
@@ -111,10 +112,6 @@ class GuestMarket(SteamMarket):
         if priced.currency in (self.currency, None):
             return priced
         return priced.exchange(self.rates.get(priced.currency, self), self.currency)
-
-    def get_foreign_price(self, app_id: str, name: str) -> int:
-        """Самый дешёвый лот в той валюте, в какой Steam отвечает этому гостю."""
-        return OrderBook.model_validate(self._query('/market/orderbook', 'Load', int(app_id), name)['data']).sell_order
 
     def get_item(self, app_id: str, name: str) -> ItemPage:
         """Самый дешёвый лот узнаём отдельно и точно, в рублях. Заявки и продажи гостю так не отдают."""
@@ -203,6 +200,7 @@ class GuestPool(Reader):
                 except StopRequested:
                     return
                 except TooManyRequests:  # этот адрес отдыхает, дело достанется другому
+                    guest.resume_at = time.monotonic() + REST  # после отказа магазина ограничитель маркета паузу не держит
                     tasks.appendleft((thing, number))
                 except (*FAILURES, InvalidCredentials) as error:
                     guest.note_failure()

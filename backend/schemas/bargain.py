@@ -39,6 +39,22 @@ class OfferPriceRead(BaseModel):
     discount: int
 
 
+class GamePurchaseRead(BaseModel):
+    """Игра, которую купили ради карточек."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    offer_id: str
+    name: str
+    image: str
+    app_ids: list[str]
+    price: int
+    bought_at: datetime
+    is_auto: bool
+    is_paid: bool
+
+
 class SaleState(BaseModel):
     """Что бот помнит о распродаже между запусками."""
 

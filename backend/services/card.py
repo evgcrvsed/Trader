@@ -2,6 +2,7 @@ from datetime import UTC, datetime
 
 from db.session import get_db
 from models import CardGame
+from repositories.bargain import GamePurchaseRepository
 from repositories.card_game import CardGameRepository
 from schemas.card import CardGameRead
 from steam.schemas import CardDrops
@@ -41,12 +42,14 @@ class CardService:
         with get_db() as session:
             repo = CardGameRepository(session, self.account_id)
             known = {game.app_id: game for game in repo.get_own()}
+            bought = {app_id for row in GamePurchaseRepository(session, self.account_id).get_own() for app_id in row.app_ids}
             for row in found:
                 game = known.get(row.app_id)
                 if game is None and not row.drops_left:  # выбита ещё до нас
                     continue
                 if game is None:
                     game = repo.add(CardGame(account_id=self.account_id, app_id=row.app_id, dropped=0, drops_left=row.drops_left))
+                    game.is_allowed = row.app_id in bought or None  # купили ради карточек: беречь право вернуть деньги незачем
                 if row.drops_left < game.drops_left:
                     news[row.app_id] = game.drops_left - row.drops_left
                     game.dropped += news[row.app_id]

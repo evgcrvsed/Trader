@@ -61,7 +61,7 @@ def get_version() -> str:
 
 
 def create_app(trading: TradingManager, farm: CardManager, proxies: ProxyWatch, config: CabinetSettings) -> FastAPI:
-    app = FastAPI(title='Trader', docs_url=None, redoc_url=None, openapi_url=None)
+    app = FastAPI(title='ASFExtended', docs_url=None, redoc_url=None, openapi_url=None)
     app.state.trading = trading
     app.state.cards = farm
     app.state.proxies = proxies

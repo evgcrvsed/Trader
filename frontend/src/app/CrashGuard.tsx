@@ -1,14 +1,14 @@
-import { RefreshCw, TriangleAlert } from 'lucide-react'
-import { Component, useEffect, useRef, type ReactNode } from 'react'
-import { useLocation } from 'react-router'
+import { CloudOff, RefreshCw, TriangleAlert } from 'lucide-react'
+import { Component, useEffect, useRef, useState, type ReactNode } from 'react'
 
-import { useStatus } from '@/api/queries'
+import { queryClient, useStatus } from '@/api/queries'
 import { defineTexts } from '@/i18n'
-import { Button, Empty } from '@/ui'
+import { Button, Empty, Skeleton } from '@/ui'
 
 const TRY_EVERY = 1000
 const LAST_TRY = 'reloaded-at'
 const ENOUGH = 20_000 // если только что уже открывали заново и не помогло, по кругу не ходим
+const TYPING = 'input:not([type=checkbox]), textarea, select'
 
 const useTexts = defineTexts(
   {
@@ -16,35 +16,44 @@ const useTexts = defineTexts(
     crashedHint: 'Бот при этом работает дальше. Обычно помогает обновить страницу',
     updated: 'Кабинет обновился',
     updatedHint: 'Открываю новую версию, это пара секунд',
+    silent: 'Кабинет не отвечает',
+    silentHint: 'Проверь, запущен ли Docker Desktop, и открой start.bat. Как только кабинет ответит, страница откроется сама',
     reload: 'Обновить',
   },
   {
     crashed: 'The page has crashed',
     crashedHint: 'The bot keeps working. Reloading the page usually helps',
-    updated: 'The cabinet was updated',
+    updated: 'The dashboard was updated',
     updatedHint: 'Opening the new version, it takes a couple of seconds',
+    silent: 'The dashboard is not answering',
+    silentHint: 'Check that Docker Desktop is running and open start.bat. As soon as the dashboard answers, the page will open by itself',
     reload: 'Reload',
   },
 )
 
-/** Кабинет обновили, пока вкладка была открыта: она живёт старыми страницами, а недостающих на сервере уже нет. */
+/** Кусок кабинета не загрузился: или его обновили, пока вкладка была открыта, и старых файлов на сервере уже нет, или сервер молчит. */
 let isOutdated = false
 window.addEventListener('vite:preloadError', () => {
   isOutdated = true
 })
 
-/** Открытую вкладку после обновления открываем заново, когда владелец переходит на другую страницу: так не пропадут несохранённые правки. */
+/** Владелец что-то вписывает, решает или ждёт ответа на кнопку. Открыть страницу заново значит всё это потерять. */
+const isBusy = () =>
+  document.querySelector('[data-save-bar], dialog[open]') !== null || Boolean(document.activeElement?.matches(TYPING)) || queryClient.isMutating() > 0
+
+/** Кабинет обновили, пока вкладка была открыта: открываем её заново сразу или как только владелец закончит начатое. */
 export function useFreshVersion() {
   const version = useStatus().data?.version
-  const { pathname } = useLocation()
-  const opened = useRef({ version, pathname })
+  const opened = useRef(version)
   useEffect(() => {
-    const isMoved = opened.current.pathname !== pathname
-    opened.current = { version: opened.current.version ?? version, pathname }
-    if (!version || version === opened.current.version) return
+    opened.current ??= version
+    if (!version || version === opened.current) return
     isOutdated = true
-    if (isMoved) location.reload()
-  }, [version, pathname])
+    const reopen = () => isBusy() || location.reload()
+    reopen()
+    const timer = setInterval(reopen, TRY_EVERY)
+    return () => clearInterval(timer)
+  }, [version])
 }
 
 /** Сломалась одна страница: меню и остальной кабинет продолжают работать. */
@@ -61,30 +70,48 @@ export class CrashGuard extends Component<{ children: ReactNode }, { isCrashed: 
 }
 
 function Crashed() {
-  const t = useTexts()
-  const isReopening = isOutdated && Date.now() - Number(sessionStorage.getItem(LAST_TRY)) > ENOUGH
-  useEffect(() => {
-    if (!isReopening) return
-    const timer = setInterval(async () => {
-      const answer = await fetch('/api/session').catch(() => null) // пока контейнер перезапускается, не отвечает
-      if (!answer?.ok) return
-      sessionStorage.setItem(LAST_TRY, String(Date.now()))
-      location.reload()
-    }, TRY_EVERY)
-    return () => clearInterval(timer)
-  }, [isReopening])
+  const [isReopening] = useState(() => isOutdated && Date.now() - Number(sessionStorage.getItem(LAST_TRY)) > ENOUGH)
+  return isReopening ? <Reopening /> : <Broken />
+}
 
+function Broken() {
+  const t = useTexts()
   return (
     <Empty
-      icon={isReopening ? RefreshCw : TriangleAlert}
-      title={isReopening ? t.updated : t.crashed}
+      icon={TriangleAlert}
+      title={t.crashed}
       action={
         <Button icon={RefreshCw} onClick={() => location.reload()}>
           {t.reload}
         </Button>
       }
     >
-      {isReopening ? t.updatedHint : t.crashedHint}
+      {t.crashedHint}
+    </Empty>
+  )
+}
+
+/** Открывает страницу заново, как только кабинет ответит. Пока контейнер перезапускается или остановлен, он молчит. */
+function Reopening() {
+  const t = useTexts()
+  const [isAnswering, setIsAnswering] = useState<boolean>() // пока не спросили, не знаем, что случилось
+  useEffect(() => {
+    const ask = async () => {
+      const answer = await fetch('/api/session').catch(() => null)
+      setIsAnswering(Boolean(answer?.ok))
+      if (!answer?.ok) return
+      sessionStorage.setItem(LAST_TRY, String(Date.now()))
+      location.reload()
+    }
+    ask()
+    const timer = setInterval(ask, TRY_EVERY)
+    return () => clearInterval(timer)
+  }, [])
+
+  if (isAnswering === undefined) return <Skeleton lines={6} />
+  return (
+    <Empty icon={isAnswering ? RefreshCw : CloudOff} title={isAnswering ? t.updated : t.silent}>
+      {isAnswering ? t.updatedHint : t.silentHint}
     </Empty>
   )
 }

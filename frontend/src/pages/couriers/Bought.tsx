@@ -26,7 +26,7 @@ const useTexts = defineTexts(
     bought: (time: string, price: string) => `Bought ${time} for ${price}`,
     takeOut: 'What is inside',
     done: 'The gems are out',
-    askTitle: 'Are the gems out and with you?',
+    askTitle: 'Are the gems already out and in your inventory?',
     askText: (courier: string) => `If ${courier} is still in your inventory, the bot will sell it together with the gems, and there is no way to get them back.`,
     removed: 'Done, the courier is off the list',
   },

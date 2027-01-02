@@ -19,11 +19,11 @@ from services.trading import TradingManager
 from steam.models import GameOptions
 
 AppId = Annotated[str, Field(pattern=r'^\d+$')]
-Switch = Literal['selling', 'buying', 'parser', 'couriers', 'courier_buying', 'cards', 'bargains']
+Switch = Literal['selling', 'buying', 'parser', 'couriers', 'courier_buying', 'cards', 'bargains', 'bargain_buying']
 # Кого перезапустить, чтобы заработали новые настройки. Закупка и карточки перечитывают свои сами
 BOTS = {
     'selling': SellerBot.name, 'parser': ParserBot.name, 'couriers': CourierBot.name, 'courier_buying': CourierBot.name,
-    'bargains': BargainBot.name,
+    'bargains': BargainBot.name, 'bargain_buying': BargainBot.name,
 }
 
 router = APIRouter()
@@ -66,6 +66,7 @@ class Bargains(BaseModel):
     max_price: PositiveInt
     min_profit: PositiveInt
     every: Annotated[int, Field(ge=6)]  # чаще незачем: полный проход без прокси длится часами
+    week_limit: PositiveInt
 
 
 class General(BaseModel):
@@ -84,6 +85,11 @@ class SwitchChoice(BaseModel):
     is_on: bool
 
 
+def pick(form: type[BaseModel], values: dict[str, Any]) -> dict[str, Any]:
+    """Значения для формы. Не проверяем: пределы могли с тех пор стать строже, а показать сохранённое всё равно надо."""
+    return {name: values[name] for name in form.model_fields}
+
+
 def show(trade: TradeSettings) -> dict[str, Any]:
     seller, parser = trade.seller, trade.parser
     return {
@@ -91,17 +97,18 @@ def show(trade: TradeSettings) -> dict[str, Any]:
         'switches': {
             'selling': seller.is_on, 'buying': trade.buyer.is_on, 'parser': parser.is_on, 'couriers': parser.couriers,
             'courier_buying': parser.couriers_buy, 'cards': trade.cards.is_on, 'bargains': trade.bargains.is_on,
+            'bargain_buying': trade.bargains.buy,
         },
-        'selling': Selling(**seller.model_dump(), sell_every=trade.sell_every),
-        'buying': Buying(**trade.buyer.model_dump()),
-        'parser': Parser(**parser.model_dump()),
-        'couriers': Couriers(
-            max_price=parser.couriers_max_price, every=parser.couriers_every, min_margin=parser.couriers_min_margin,
-            per_day=parser.couriers_per_day,
-        ),
-        'cards': Cards(**trade.cards.model_dump()),
-        'bargains': Bargains(**trade.bargains.model_dump()),
-        'general': General(**trade.model_dump()),
+        'selling': pick(Selling, seller.model_dump() | {'sell_every': trade.sell_every}),
+        'buying': pick(Buying, trade.buyer.model_dump()),
+        'parser': pick(Parser, parser.model_dump()),
+        'couriers': {
+            'max_price': parser.couriers_max_price, 'every': parser.couriers_every, 'min_margin': parser.couriers_min_margin,
+            'per_day': parser.couriers_per_day,
+        },
+        'cards': pick(Cards, trade.cards.model_dump()),
+        'bargains': pick(Bargains, trade.bargains.model_dump()),
+        'general': pick(General, trade.model_dump()),
         'games': [
             {'app_id': game.app_id, 'title': game.title, 'can_buy': game.app_id in APP_IDS} for game in GameOptions.all()
         ],
@@ -127,7 +134,7 @@ def switch(name: Switch, choice: SwitchChoice, trading: Trading, farm: Farm):
     part, field = {
         'selling': (trade.seller, 'is_on'), 'buying': (trade.buyer, 'is_on'), 'parser': (trade.parser, 'is_on'),
         'couriers': (trade.parser, 'couriers'), 'courier_buying': (trade.parser, 'couriers_buy'), 'cards': (trade.cards, 'is_on'),
-        'bargains': (trade.bargains, 'is_on'),
+        'bargains': (trade.bargains, 'is_on'), 'bargain_buying': (trade.bargains, 'buy'),
     }[name]
     setattr(part, field, choice.is_on)
     shown = save(trade, trading, name)

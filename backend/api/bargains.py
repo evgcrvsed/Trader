@@ -1,20 +1,28 @@
 """Игры со скидкой, которые окупятся карточками."""
 
+import logging
 from datetime import datetime
 from typing import Annotated, Self
 
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
+from requests.exceptions import RequestException
 
 from api.accounts import connect
 from api.common import PAGE_SIZE, Farm, get_page, pick_account
+from bots.bargains import BargainBot
 from core.language import tr
-from domain.bargains import STEAM, Bargain, Card, GameCards, Precision, get_usual_price
+from core.telegram import IMPORTANT
+from domain.bargains import STEAM, Bargain, Card, GameCards, Precision, choose_to_buy, get_usual_price
 from domain.links import make_url
+from domain.pricing import format_rub
 from schemas.bargain import OfferPriceRead, SaleState
 from services.bargain import BargainService
+from services.card import CardService
+from services.deal import DealService
+from services.purchase import PurchaseService
 from services.settings import SettingsService
-from steam.exceptions import ApiException
+from steam.exceptions import ApiException, PurchaseRefused, PurchaseUnclear, TooManyRequests
 
 STORE_URL = 'https://store.steampowered.com'
 SORTS = {
@@ -24,6 +32,7 @@ SORTS = {
     'chance': lambda bargain: bargain.chance or 0,
 }
 
+log = logging.getLogger(BargainBot.name)
 router = APIRouter(prefix='/bargains')
 
 
@@ -98,8 +107,26 @@ class BargainView(BaseModel):
         )
 
 
-class CartChoice(BaseModel):
-    ids: list[str]  # как в адресе магазина: app/357070 или sub/66335
+class GameChoice(BaseModel):
+    id: str  # как в адресе магазина: app/357070 или sub/66335
+    price: int  # сколько показывала страница
+
+
+class PurchaseView(BaseModel):
+    """Игра, которую купили ради карточек."""
+
+    id: int
+    name: str
+    url: str
+    image: str
+    price: int
+    bought_at: datetime
+    is_auto: bool
+    is_paid: bool
+    dropped: int  # сколько карточек уже выпало
+    drops_left: int | None  # сколько ещё выпадет. None — до этой игры бот ещё не дошёл
+    sold: int  # сколько карточек продали
+    income: int  # и сколько за них пришло
 
 
 def is_pending(bargain: Bargain, min_profit: int) -> bool:
@@ -113,16 +140,16 @@ def is_pending(bargain: Bargain, min_profit: int) -> bool:
 def get_bargains(q: str = '', sort: str = 'profit', is_all: bool = False, page: Annotated[int, Query(ge=1)] = 1):
     account = pick_account()
     if account is None:
-        return {'rows': [], 'count': 0, 'page_size': PAGE_SIZE, 'known': 0, 'total': 0, 'good': 0, 'maybe': 0, 'seen_at': None, 'to_buy': [], 'to_buy_price': 0}
+        return {'rows': [], 'count': 0, 'page_size': PAGE_SIZE, 'known': 0, 'total': 0, 'good': 0, 'maybe': 0, 'seen_at': None, 'to_buy': [], 'auto_spent': 0}
     service, settings = BargainService(account.id), SettingsService().get_trade().bargains
     bargains, owned, min_profit = service.get_bargains(settings.max_price), service.get_owned(), settings.min_profit
     text = q.strip().lower()
     good = [bargain for bargain in bargains if bargain.is_good(min_profit)]
-    sure = sum(bargain.precision is Precision.SALES for bargain in good)
+    sure = [bargain for bargain in good if bargain.precision is Precision.SALES]
     found = [bargain for bargain in (bargains if is_all else good) if text in bargain.offer.name.lower()]
     found.sort(key=SORTS.get(sort, SORTS['profit']), reverse=True)
     found.sort(key=lambda bargain: bargain.precision is not Precision.SALES)  # сначала те, чей заработок проверен
-    known, total = service.get_counts()
+    known, total = service.get_counts(settings.max_price)
     shown = get_page(found, page)
     service.load_cards(shown)
     history = service.get_price_history([bargain.offer.id for bargain in shown])
@@ -132,38 +159,53 @@ def get_bargains(q: str = '', sort: str = 'profit', is_all: bool = False, page: 
         'page_size': PAGE_SIZE,
         'known': known,  # про сколько игр уже понятно, окупятся ли они
         'total': total,
-        'good': sure,  # окупятся точно: цены сверены с продажами
-        'maybe': len(good) - sure,  # похоже, что окупятся
+        'good': len(sure),  # окупятся точно: цены сверены с продажами
+        'maybe': len(good) - len(sure),  # похоже, что окупятся
         'seen_at': SettingsService().get_sale().read_at,
-        'to_buy': [bargain.offer.id for bargain in good if bargain.precision is Precision.SALES],  # что стоит купить прямо сейчас
-        'to_buy_price': sum(bargain.offer.price for bargain in good if bargain.precision is Precision.SALES),
+        # Что стоит купить прямо сейчас, если брать всё сразу
+        'to_buy': [{'id': bargain.offer.id, 'name': bargain.offer.name, 'price': bargain.offer.price} for bargain in choose_to_buy(sure)],
+        'auto_spent': PurchaseService(account.id).get_auto_spent(),  # сколько бот потратил сам за неделю
     }
 
 
-@router.post('/cart')
-def add_to_cart(choice: CartChoice):
-    """Кладёт игры в корзину Steam. Оплачивает её владелец сам: деньги кабинет не тратит."""
+@router.post('/buy')
+def buy(choice: GameChoice, farm: Farm):
+    """Покупает одну игру с баланса Steam: владелец нажал «Купить» и видел цену."""
     account = pick_account()
-    packages = BargainService(account.id).get_packages(choice.ids) if account else []
-    if not packages:
-        raise HTTPException(400, tr('Эту игру в корзину не положить, открой её в магазине'))
-    store = connect(account).store
+    offer = BargainService(account.id).get_offer(choice.id) if account else None
+    if offer is None or offer.price != choice.price:
+        raise HTTPException(409, tr('Цена уже другая, обнови страницу'))
     try:
-        cart = store.get_cart()
-        if fresh := [package_id for package_id in packages if package_id not in cart.package_ids]:
-            cart = store.add_to_cart(fresh)
-    except ApiException as error:
-        raise HTTPException(502, str(error)) from None
-    return {'count': len(cart.lines), 'total': cart.total, 'balance': account.balance}
-
-
-@router.post('/bought')
-def note_purchase(farm: Farm):
-    """Владелец оплатил корзину: сразу смотрим, что он купил, и беремся за карточки."""
-    if account := pick_account():
-        BargainService(account.id).save_owned(connect(account).store.get_owned_games())
-        farm.wake()
+        PurchaseService(account.id).buy(connect(account), offer, is_auto=False)
+    except (PurchaseRefused, ApiException, TooManyRequests) as error:
+        raise HTTPException(409, str(error)) from None
+    except PurchaseUnclear as error:
+        log.warning('%s: %s', offer.name, error)
+        raise HTTPException(502, tr('%s. Загляни в историю покупок Steam, прежде чем покупать снова', error)) from None
+    except RequestException:
+        raise HTTPException(502, tr('Нет связи со Steam, игра не куплена')) from None
+    log.info('Куплено по твоей просьбе: %s за %s', offer.name, format_rub(offer.price), extra=IMPORTANT)
+    farm.wake()
     return {'ok': True}
+
+
+@router.get('/bought')
+def get_bought():
+    """Что купили ради карточек и сколько карточки уже принесли."""
+    account = pick_account()
+    purchases = PurchaseService(account.id).get_all() if account else []
+    farmed = {game.app_id: game for game in CardService(account.id).get_all()} if purchases else {}
+    sales = DealService().get_card_sales(account.id, {app_id for purchase in purchases for app_id in purchase.app_ids}) if purchases else []
+    rows = []
+    for purchase in purchases:
+        games = [farmed[app_id] for app_id in purchase.app_ids if app_id in farmed]
+        sold = [money for app_id, made_at, money in sales if app_id in purchase.app_ids and made_at >= purchase.bought_at]
+        rows.append(PurchaseView(
+            **purchase.model_dump(exclude={'app_ids', 'offer_id'}), url=f'{STORE_URL}/{purchase.offer_id}',
+            dropped=sum(game.dropped for game in games), drops_left=sum(game.drops_left for game in games) if games else None,
+            sold=len(sold), income=sum(sold),
+        ))
+    return {'rows': rows, 'spent': sum(row.price for row in rows if row.is_paid), 'income': sum(row.income for row in rows)}
 
 
 @router.post('/restart')

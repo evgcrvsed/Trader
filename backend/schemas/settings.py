@@ -42,12 +42,14 @@ class ParserSettings(BaseModel):
 
 
 class BargainSettings(BaseModel):
-    """Какие игры со скидкой окупятся карточками. Только ищет, покупает их владелец сам."""
+    """Какие игры со скидкой окупятся карточками."""
 
     is_on: bool = False
     max_price: PositiveInt = 10_000  # дороже карточками почти не окупаются
     min_profit: PositiveInt = 1000
     every: PositiveInt = 24  # часов: цены карточек за день меняются мало
+    buy: bool = False  # тратить деньги бот начинает, только когда владелец сам это включит
+    week_limit: PositiveInt = 30_000  # больше этого за неделю сам не потратит
 
 
 class CardSettings(BaseModel):

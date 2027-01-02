@@ -33,7 +33,7 @@ const useTexts = defineTexts(
     demand: {
       hot: 'The demand is hot, it should sell soon.',
       warm: 'The demand is warm, it will take a while to sell.',
-      cold: 'The demand is cold, it may stay on sale for long.',
+      cold: 'The demand is cold, it may stay on sale for a long time.',
     } as Record<Demand, string>,
     notListed: 'Not listed on the market yet. In some games a bought item can be sold only a week later.',
     own: 'It was not bought by the bot and is not on sale now, so we take it as bought for yourself. Such an item is not counted in the earnings or in “Invested in goods”.',

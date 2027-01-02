@@ -1,4 +1,4 @@
-import { CircleCheck, CircleX, ScrollText, Send, TriangleAlert } from 'lucide-react'
+import { CircleCheck, CircleX, ScrollText, Send, TriangleAlert, X } from 'lucide-react'
 
 import { useLog, useTelegram } from '@/api/queries'
 import type { Engine, LogEntry } from '@/api/types'
@@ -7,7 +7,7 @@ import { NothingYet } from '@/app/NothingYet'
 import { Page } from '@/app/Page'
 import { useUrlFilters } from '@/app/useUrlFilters'
 import { defineTexts, en, ru } from '@/i18n'
-import { Empty, LinkButton, NothingFound, Picker, QueryState, SearchField, Segmented, Toolbar } from '@/ui'
+import { Button, Empty, LinkButton, NothingFound, Picker, QueryState, SearchField, Segmented, Toolbar } from '@/ui'
 
 import { DayEntries } from './DayEntries'
 import { groupByDay } from './days'
@@ -36,6 +36,9 @@ const useTexts = defineTexts(
     last: (count: number) => `Это последние ${ru.count(count, 'запись', 'записи', 'записей')}, более старых тут нет`,
     calm: 'Проблем нет',
     calmHint: 'В последних записях ни одного сбоя',
+    calmHere: 'Тут проблем нет',
+    calmHereHint: 'Сбои были только у других частей бота',
+    showAll: 'Показать все',
   },
   {
     title: 'Log',
@@ -56,6 +59,9 @@ const useTexts = defineTexts(
     last: (count: number) => `These are the last ${en.count(count, 'entry', 'entries')}, there is nothing older here`,
     calm: 'No problems',
     calmHint: 'Not a single failure in the latest entries',
+    calmHere: 'No problems here',
+    calmHereHint: 'Only other parts of the bot had failures',
+    showAll: 'Show all',
   },
 )
 
@@ -150,12 +156,24 @@ function Journal({ entries }: { entries: LogEntry[] }) {
 
       {found.length > 0 ? (
         <p className={css.end}>{t.last(entries.length)}</p>
-      ) : show === 'problems' && !words ? (
+      ) : show === 'all' || words ? (
+        <NothingFound onReset={filters.reset} />
+      ) : problems.length === 0 ? (
         <Empty icon={CircleCheck} title={t.calm}>
           {t.calmHint}
         </Empty>
       ) : (
-        <NothingFound onReset={filters.reset} />
+        <Empty
+          icon={CircleCheck}
+          title={t.calmHere}
+          action={
+            <Button icon={X} onClick={() => filters.set('part')('')}>
+              {t.showAll}
+            </Button>
+          }
+        >
+          {t.calmHereHint}
+        </Empty>
       )}
     </>
   )

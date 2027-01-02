@@ -15,7 +15,7 @@ const useTexts = defineTexts(
     label: 'Leave alone the games that can still be refunded',
     hint: 'Steam refunds a game bought less than 14 days ago with less than two hours played, and the bot would go over those hours. You can allow a single game in the list',
     title: 'Farm recently bought games too?',
-    text: (games: string) => `The bot will take up ${games} as well. After two hours of playtime there is no refund any more.`,
+    text: (games: string) => `The bot will farm ${games} too. After two hours of playtime a refund is no longer possible.`,
     farm: 'Farm them',
   },
 )

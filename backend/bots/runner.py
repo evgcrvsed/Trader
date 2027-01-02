@@ -35,6 +35,7 @@ from services.market_item import MarketItemService
 from services.order import OrderService
 from services.price import PriceService
 from services.proxy import ProxyService
+from services.purchase import PurchaseService
 from services.settings import SettingsService
 from services.steam_auth import SteamAuthService
 from steam.client import SteamClient
@@ -50,6 +51,8 @@ from steam.limiter import RateLimiter
 from steam.readers import AccountReader, GuestPool, Reader
 
 LOOP_PAUSE = 5 * 60
+RETRY_PAUSE = 15 * 60
+LONGEST_PAUSE = 4 * 60 * 60
 RESEARCH_PAUSE = 20
 LONG_WAIT = 60  # обычная пауза между запросами — секунды
 # Достаточно подождать. ValidationError — Steam ответил не так, как мы ждём
@@ -90,14 +93,16 @@ def trade(
         """Те, кто только читает маркет: им всё равно, кто это делает, аккаунт или гости через прокси."""
         researchers: list[BaseBot] = []
         if settings.bargains.is_on:
-            bargains = BargainService(account.id)
-            researchers.append(BargainBot(steam, reader, MarketItemService(), bargains, settings.bargains, stopper.pause))
+            bargains, purchases = BargainService(account.id), PurchaseService(account.id)
+            researchers.append(BargainBot(steam, reader, MarketItemService(), bargains, purchases, settings.bargains, stopper.pause))
         if settings.parser.is_on:
             researchers.append(ParserBot(steam, reader, MarketItemService(), settings.parser))
         return researchers
 
     # Между кругами продажи работают помощники. Курьеры заняты редко и недолго, поэтому они вне очереди, остальные чередуются
     couriers = [CourierBot(steam, prices, MarketItemService(), CourierService(), settings.parser)] if settings.parser.couriers else []
+    if not change:
+        BuyerBot.forget(account.id)
     # Выключенной закупке тоже есть дело: снять заявки, которые она поставила
     buyer = BuyerBot(steam, prices, MarketItemService(), OrderService(account.id), SettingsService())
     researchers = make_researchers(AccountReader(steam))
@@ -113,7 +118,7 @@ def trade(
     else:
         log.warning('Продажа выключена, включить её можно в настройках продажи')
 
-    if settings.cancel_all_on_start and not change:
+    if settings.cancel_all_on_start and (not change or CancelerBot.is_interrupted):
         CancelerBot(steam, OrderService(account.id)).process()
         saved = SettingsService().get_trade()  # пока снимали, владелец мог что-то поменять
         saved.cancel_all_on_start = False  # это просьба на один раз
@@ -155,7 +160,10 @@ def trade(
 
 
 def research(bots: list[BaseBot], guests: GuestPool, stopper: Stopper) -> None:
-    """Пока аккаунт торгует, маркет читают гости через прокси: это идёт отдельно и никому не мешает."""
+    """Пока аккаунт торгует, маркет читают гости через прокси: это идёт отдельно и никому не мешает.
+
+    bots — по важности: распродажу смотрят раз в несколько дней и недолго, а парсер работает всё остальное время.
+    """
     for bot in bots:
         bot.board = live.aside
     while not stopper.is_stopped:
@@ -163,8 +171,6 @@ def research(bots: list[BaseBot], guests: GuestPool, stopper: Stopper) -> None:
             guests.refresh()
             busy = [bot for bot in bots if bot.has_work()] if guests.is_ready else []
             live.aside.queue = [bot.name for bot in busy[1:]]
-            if busy:
-                bots.append(bots.pop(bots.index(busy[0])))
             if not (busy and run(busy[0])):
                 live.aside.stop()
                 stopper.pause(RESEARCH_PAUSE)
@@ -205,6 +211,15 @@ def run(bot: BaseBot, steam: SteamClient | None = None) -> bool:
         bot.log.exception('Сбой, попробую в следующий раз')
         return False
     return True
+
+
+def get_pause(error: Exception, refusals: int) -> int:
+    """Через сколько секунд пробовать снова. Один и тот же неверный пароль Steam может принять за подбор, поэтому пробуем всё реже."""
+    if isinstance(error, TooManyRequests):
+        return RateLimiter.PENALTY
+    if isinstance(error, InvalidCredentials):
+        return min(RETRY_PAUSE * 2 ** refusals, LONGEST_PAUSE)
+    return RETRY_PAUSE
 
 
 def get_cause(error: Exception) -> str:

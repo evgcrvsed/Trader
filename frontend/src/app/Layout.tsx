@@ -84,11 +84,11 @@ export function Layout() {
   const isInMore = !SECTIONS.slice(0, MAIN_COUNT).some((section) => (section.path === '/' ? pathname === '/' : pathname.startsWith(section.path)))
 
   return (
-    <div className={css.layout}>
+    <div className={css.layout} onKeyDown={(event) => event.key === 'Escape' && setIsMoreOpen(false)}>
       <aside className={css.side}>
         <Link to="/" className={css.brand}>
           <Ear size={38} />
-          <span>Trader</span>
+          <span>ASFExtended</span>
         </Link>
         <StatusPill />
         <nav className={css.links} aria-label={t.menu}>
@@ -119,7 +119,7 @@ export function Layout() {
       <header className={css.top}>
         <Link to="/" className={css.brand}>
           <Ear size={30} />
-          <span>Trader</span>
+          <span>ASFExtended</span>
         </Link>
         <StatusPill />
       </header>
@@ -134,7 +134,8 @@ export function Layout() {
 
       {isMoreOpen && (
         <div className={css.sheet} onClick={() => setIsMoreOpen(false)}>
-          <div onClick={(event) => event.stopPropagation()}>
+          {/* Закрывает и ссылка: в том числе на раздел, который уже открыт */}
+          <div onClick={(event) => !(event.target as Element).closest('a') && event.stopPropagation()}>
             {SECTIONS.slice(MAIN_COUNT).map((section) => (
               <SectionLink key={section.path} section={section} name={names[section.name]} />
             ))}

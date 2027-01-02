@@ -35,7 +35,7 @@ export function HourLanes({ shifts }: { shifts: Shift[] }) {
   const names = useEngineNames()
   const format = useFormat()
   const now = useNow(5000)
-  const [chosen, setChosen] = useState<Shift | null>(null)
+  const [chosen, setChosen] = useState<string | null>(null) // когда начался отрезок: сами отрезки с каждым обновлением приходят новые
   const start = now - HOUR
 
   const lanes = LANES.map((engine) => {
@@ -51,6 +51,7 @@ export function HourLanes({ shifts }: { shifts: Shift[] }) {
       <div className={css.chart}>
         {lanes.map(({ engine, own, time, items }) => {
           const Icon = ENGINES[engine].icon
+          const pointed = own.find(({ shift }) => shift.started_at === chosen)?.shift
           return (
             <div key={engine} className={css.lane}>
               <span className={css.name}>
@@ -60,23 +61,23 @@ export function HourLanes({ shifts }: { shifts: Shift[] }) {
               <div className={css.track}>
                 {own.map(({ shift, from, to }) => (
                   <button
-                    key={shift.started_at}
+                    key={`${shift.started_at} ${shift.ended_at}`} // аккаунт и прокси могут начать одно дело в одно мгновение
                     type="button"
                     className={`${css.shift} ${shift.ended_at ? '' : css.current}`}
                     style={{ left: `${((from - start) / HOUR) * 100}%`, width: `${((to - from) / HOUR) * 100}%` }}
                     aria-label={`${names[engine]}, ${format.time(shift.started_at)}–${shift.ended_at ? format.time(shift.ended_at) : t.now}, ${t.items(shift.items)}`}
-                    onPointerEnter={() => setChosen(shift)}
+                    onPointerEnter={() => setChosen(shift.started_at)}
                     onPointerLeave={() => setChosen(null)}
-                    onFocus={() => setChosen(shift)}
+                    onFocus={() => setChosen(shift.started_at)}
                     onBlur={() => setChosen(null)}
                   />
                 ))}
-                {chosen && own.some(({ shift }) => shift === chosen) && (
-                  <span className={css.tip} style={{ left: `${Math.min(88, Math.max(12, ((new Date(chosen.started_at).getTime() - start) / HOUR) * 100))}%` }}>
+                {pointed && (
+                  <span className={css.tip} style={{ left: `${Math.min(88, Math.max(12, ((new Date(pointed.started_at).getTime() - start) / HOUR) * 100))}%` }}>
                     <strong>
-                      {format.time(chosen.started_at)}–{chosen.ended_at ? format.time(chosen.ended_at) : t.now}
+                      {format.time(pointed.started_at)}–{pointed.ended_at ? format.time(pointed.ended_at) : t.now}
                     </strong>
-                    {chosen.items > 0 && t.items(chosen.items)}
+                    {pointed.items > 0 && t.items(pointed.items)}
                   </span>
                 )}
               </div>

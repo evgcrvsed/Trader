@@ -11,13 +11,13 @@ import { useFlipSorts } from '@/pages/flips/useFlipSorts'
 import { Empty, NothingFound, Pager, Picker, QueryState, SearchField, Switch, Toolbar } from '@/ui'
 
 const DEMANDS: FindsFilter['demand'][] = ['any', 'warm', 'hot']
-const MARGINS = [30, 40, 70, 100] // меньший навар съест любая просадка цены, такого бэкенд и не отдаёт
+const MARGINS = [30, 40, 70, 100] // меньший заработок съест любая просадка цены, такого бэкенд и не отдаёт
 
 const useTexts = defineTexts(
   {
     demand: 'Спрос',
     demands: { any: 'любой', warm: 'не холодный', hot: 'горячий' },
-    margin: 'Навар',
+    margin: 'Заработок',
     from: (percent: string) => `от ${percent}`,
     sort: 'Порядок',
     tested: 'Окупались в прошлом году',
@@ -25,7 +25,7 @@ const useTexts = defineTexts(
     year: (profit: string, total: string) => `. За прошлый год вместе принесли бы ${profit}, на все заявки нужно ${total}`,
     yearHelp: 'Столько вышло бы, если бы каждая дешёвая продажа досталась нам. Другие тоже ставят заявки, поэтому на деле выйдет только часть, иногда маленькая.\n\n',
     priced: (count: number) =>
-      `Бот выбирает из ${ru.count(count, 'предмета', 'предметов', 'предметов')}, цены которых уже знает. Остальные он пропускает: их почти не покупают или перепродавать их не на чем.`,
+      `Бот выбирает из ${ru.count(count, 'предмета', 'предметов', 'предметов')}, цены которых уже знает. Остальные он пропускает: их почти не покупают или на них не заработать.`,
     soon: 'Пока показывать нечего',
     soonText: 'Выгодное появится тут само, как только бот узнает цены',
     nothing: 'Ничего выгодного не нашлось',
@@ -42,7 +42,7 @@ const useTexts = defineTexts(
     year: (profit: string, total: string) => `. Together they would have brought ${profit} last year, all the orders need ${total}`,
     yearHelp: 'That is how much it would be if every cheap sale had come to us. Others place orders too, so in real life only a part of it does, sometimes a small one.\n\n',
     priced: (count: number) =>
-      `The bot picks from ${en.count(count, 'item', 'items')} whose prices it already knows. It skips the rest: hardly anybody buys them, or there is no room for a resale.`,
+      `The bot picks from ${en.count(count, 'item', 'items')} whose prices it already knows. It skips the rest: hardly anybody buys them, or reselling them earns nothing.`,
     soon: 'Nothing to show yet',
     soonText: 'Good deals will appear here by themselves as soon as the bot knows the prices',
     nothing: 'No good deals found',
@@ -59,7 +59,7 @@ export function GameFinds({ game }: { game: ParsedGame }) {
   const filters = useUrlFilters({ q: '', demand: 'warm', margin: '30', sort: 'year', tested: 'yes', page: '1' })
   const { q, demand, margin, sort } = filters.values
   const isTested = filters.values.tested === 'yes'
-  const page = Math.max(1, Number(filters.values.page) || 1)
+  const page = Number(filters.values.page)
   const query = useFinds({
     game: game.app_id,
     q,

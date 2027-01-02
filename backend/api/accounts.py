@@ -1,5 +1,7 @@
 import logging
+import time
 from datetime import datetime
+from math import ceil
 from typing import Annotated, Self
 
 from fastapi import APIRouter, Body, HTTPException, Request
@@ -10,6 +12,7 @@ from requests.exceptions import RequestException
 from api.common import CurrentAccount, Farm, Trading
 from bots.runner import EXPECTED_ERRORS, NAME, explain
 from core.language import tr
+from core.live import live
 from core.logger import set_telegram
 from schemas.account import AccountCreate, AccountRead, AccountTransfer, AccountUpdate
 from services.account import AccountService, LoginTaken
@@ -20,7 +23,9 @@ from services.steam_auth import SteamAuthService
 from services.trading import AlreadyTrading
 from steam.client import SteamClient
 from steam.exceptions import ApiException, InvalidCredentials, ProxyConnectionError, TooManyRequests
+from steam.limiter import RateLimiter
 from steam.models import ConfirmationType
+from steam.session import DEFAULT_PER_MINUTE
 
 log = logging.getLogger('Кабинет')
 router = APIRouter(prefix='/accounts')
@@ -59,6 +64,10 @@ class AccountView(BaseModel):
 
 def connect(account: AccountRead) -> SteamClient:
     """Входит в Steam, а причину неудачи объясняет словами."""
+    limiter = RateLimiter(DEFAULT_PER_MINUTE)
+    if limiter.is_quiet:  # иначе кнопка крутилась бы до конца этой паузы
+        minutes = ceil((limiter.ready_at - time.monotonic()) / 60)
+        raise HTTPException(503, tr('Steam просит не частить, попробуй через %d мин', minutes))
     try:
         client, _ = SteamAuthService().connect(account)
         return client
@@ -90,7 +99,7 @@ def create_account(form: AccountCreate):
 
 
 @router.put('/{account_id}')
-def update_account(account: CurrentAccount, form: AccountUpdate, trading: Trading):
+def update_account(account: CurrentAccount, form: AccountUpdate, trading: Trading, farm: Farm):
     """Пустой пароль или ключ значит «оставить прежний»."""
     if form.proxy_id and ProxyService().get(form.proxy_id) is None:
         raise HTTPException(400, tr('Этого прокси уже нет в списке'))
@@ -100,6 +109,7 @@ def update_account(account: CurrentAccount, form: AccountUpdate, trading: Tradin
         raise HTTPException(409, tr('Такой аккаунт здесь уже есть')) from None
     if trading.account_id == account.id:
         trading.apply_settings(NAME)
+        farm.wake()
     return AccountView.of(AccountService().get(account.id))
 
 
@@ -120,7 +130,8 @@ def import_account(transfer: AccountTransfer):
         raise HTTPException(409, tr('Такой аккаунт здесь уже есть')) from None
     settings, here = transfer.settings, SettingsService().get_trade()
     # Тратить деньги и выбивать карточки на новом месте разрешают заново
-    settings.buyer, settings.parser.couriers_buy, settings.cards = here.buyer, here.parser.couriers_buy, here.cards
+    settings.buyer, settings.cards = here.buyer, here.cards
+    settings.parser.couriers_buy, settings.bargains.buy = here.parser.couriers_buy, here.bargains.buy
     SettingsService().save_trade(settings)
     if transfer.telegram:
         SettingsService().save_telegram(transfer.telegram)
@@ -137,7 +148,7 @@ def export_account(request: Request, account: CurrentAccount):
     secrets = AccountCreate(**account.model_dump(include={'login', 'password', 'shared_secret', 'identity_secret', 'steam_id'}))
     settings = SettingsService()
     transfer = AccountTransfer(account=secrets, settings=settings.get_trade(), telegram=settings.get_telegram())
-    headers = {'Content-Disposition': f'attachment; filename="trader-{account.login}.json"'}
+    headers = {'Content-Disposition': f'attachment; filename="asfextended-{account.login}.json"'}
     return Response(transfer.model_dump_json(indent=2), media_type='application/json', headers=headers)
 
 
@@ -161,8 +172,11 @@ def switch_trading(account: CurrentAccount, trading: Trading, farm: Farm, is_on:
 
 
 @router.post('/{account_id}/login')
-def check_login(account: CurrentAccount):
+def check_login(account: CurrentAccount, trading: Trading, farm: Farm):
     connect(account)
+    if live.step and live.step.cause == 'login':  # бот ещё отдыхает после отказа, а вход уже в порядке
+        trading.apply_settings(NAME)
+    farm.wake()
     return AccountView.of(AccountService().get(account.id))
 
 

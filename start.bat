@@ -1,7 +1,7 @@
 @echo off
 chcp 65001 >nul
 setlocal
-title Trader
+title ASFExtended
 cd /d "%~dp0"
 
 where git >nul 2>&1

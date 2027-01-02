@@ -4,7 +4,7 @@ from datetime import datetime, timedelta
 from typing import Any
 
 from bots.cards import CardFarmer
-from bots.runner import EXPECTED_ERRORS, explain
+from bots.runner import EXPECTED_ERRORS, RETRY_PAUSE, explain, get_pause
 from core.language import tr
 from schemas.account import AccountRead
 from schemas.settings import CardSettings
@@ -12,11 +12,9 @@ from services.account import AccountService
 from services.card import CardService
 from services.settings import SettingsService
 from services.steam_auth import SteamAuthService
-from steam.exceptions import PlayingElsewhere, TooManyRequests
-from steam.limiter import RateLimiter
+from steam.exceptions import InvalidCredentials, PlayingElsewhere
 
 LOOK_EVERY = 60 * 60  # вдруг купили новую игру с карточками
-RETRY_PAUSE = 15 * 60
 
 log = logging.getLogger(CardFarmer.name)
 
@@ -58,6 +56,7 @@ class CardManager:
         return min(AccountService().get_all(), key=lambda account: (not account.is_trading, account.id), default=None)
 
     def _work(self) -> None:
+        refusals = 0  # сколько раз подряд Steam не пустил
         while True:
             self._changed.clear()
             pause, self._note, self._cause = LOOK_EVERY, ('',), ''
@@ -65,6 +64,7 @@ class CardManager:
                 account = self.pick_account()
                 if account and account.is_trading:
                     self._farm(account)
+                    refusals = 0
                     if self._get_settings().is_on:
                         self._note = 'Новые игры проверю в %s', format_later(pause)
             except PlayingElsewhere:
@@ -72,7 +72,8 @@ class CardManager:
                 self._note, self._cause = ('Ты сейчас в игре. Вернусь к карточкам в %s', format_later(pause)), 'owner'
                 log.info('Владелец играет сам, вернусь через %d мин', pause // 60)
             except EXPECTED_ERRORS as error:
-                pause = RateLimiter.PENALTY if isinstance(error, TooManyRequests) else RETRY_PAUSE
+                pause = get_pause(error, refusals)
+                refusals = refusals + 1 if isinstance(error, InvalidCredentials) else 0
                 self._note, self._cause = ('%s. Попробую снова в %s', explain(error), format_later(pause)), 'failed'
                 log.warning('%s. Попробую снова через %d мин', explain(error), pause // 60)
             except Exception:

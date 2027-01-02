@@ -4,7 +4,7 @@ import time
 from collections.abc import Callable
 from contextlib import suppress
 
-from bots.runner import EXPECTED_ERRORS, NAME, NewSettings, explain, get_cause, trade
+from bots.runner import EXPECTED_ERRORS, NAME, RETRY_PAUSE, NewSettings, explain, get_cause, get_pause, trade
 from bots.seller import SellerBot
 from core.control import Stopper, StopRequested
 from core.live import live
@@ -12,10 +12,8 @@ from core.telegram import IMPORTANT
 from schemas.account import AccountRead
 from services.account import AccountService
 from services.settings import SettingsService
-from steam.exceptions import InvalidCredentials, TooManyRequests
-from steam.limiter import RateLimiter
+from steam.exceptions import InvalidCredentials
 
-RETRY_PAUSE = 15 * 60
 SETTLE_PAUSE = 1  # несколько настроек подряд — один перезапуск
 RESTART_PAUSE = 5
 CRASH_PAUSE = 30 * 60
@@ -131,6 +129,7 @@ class TradingManager:
             if self._rest and self._rest[0] > time.monotonic():  # новые настройки сбоя не чинят, срок прежний
                 until, reason, cause = self._rest
                 self._sleep(reason, until - time.monotonic(), cause, stopper)
+            refusals = 0  # сколько раз подряд Steam не пустил
             while True:
                 started_at = time.monotonic()
                 try:
@@ -138,8 +137,10 @@ class TradingManager:
                 except EXPECTED_ERRORS as error:
                     if isinstance(error, InvalidCredentials) and time.monotonic() - started_at > RETRY_PAUSE:
                         log.info('Вход в Steam закончился, он живёт сутки. Вхожу заново')
+                        refusals = 0
                     else:
-                        pause = RateLimiter.PENALTY if isinstance(error, TooManyRequests) else RETRY_PAUSE
+                        pause = get_pause(error, refusals)
+                        refusals = refusals + 1 if isinstance(error, InvalidCredentials) else 0
                         log.warning('%s. Попробую снова через %d мин', explain(error), pause // 60)
                         self._sleep(explain(error), pause, get_cause(error), stopper)
                 except Exception:

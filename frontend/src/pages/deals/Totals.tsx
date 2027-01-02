@@ -29,7 +29,7 @@ const useTexts = defineTexts(
     expected: 'Still to earn',
     expectedHint: 'if the items in demand are bought',
     doubtfulHint: (sum: string) => `and ${sum} more if somebody wants the items without demand`,
-    expectedHelp: 'What the items on sale will bring at today’s prices minus what was paid for them. Expensive items without demand may stay for long, so they are counted apart',
+    expectedHelp: 'What the items on sale will bring at today’s prices minus what was paid for them. Expensive items without demand may stay on sale for a long time, so they are counted separately',
     invested: 'Invested in goods',
     investedHint: 'what you bought for yourself is not counted',
     investedHelp:

@@ -39,7 +39,7 @@ export function DealsPage() {
   const filters = useUrlFilters({ kind: 'all', q: '', page: '1' })
   const { q } = filters.values
   const kind = KINDS.find((name) => name === filters.values.kind) ?? 'all'
-  const page = Math.max(1, Number(filters.values.page) || 1)
+  const page = Number(filters.values.page)
   const deals = useDeals({ kind, q, page })
   const list = useRef<HTMLDivElement>(null)
 

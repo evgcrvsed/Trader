@@ -30,7 +30,7 @@ const useTexts = defineTexts(
     telegram: ' and writes to Telegram at once',
     idle: 'The search is not running now, so no new ones will appear',
     showAll: 'Show all',
-    notFound: 'No such one among the good ones',
+    notFound: 'Nothing like that among the good ones',
     notFoundText: 'Search among all the couriers the bot has checked',
     searchAll: 'Search among all',
     empty: 'No couriers yet',

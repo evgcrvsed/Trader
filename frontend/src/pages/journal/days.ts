@@ -14,6 +14,14 @@ function toDate(day: string) {
   return found
 }
 
+/** День и время записи. Год узнаём по одной дате: если часы у бота чуть спешат, свежая запись не должна уехать в прошлый год. */
+export function toMoment({ day, time }: LogEntry) {
+  const [hours = 0, minutes = 0, seconds = 0] = time.split(':').map(Number)
+  const moment = toDate(day)
+  moment.setHours(hours, minutes, seconds)
+  return moment
+}
+
 /** Раскладывает записи по дням. Своего номера у записи нет, поэтому узнаём её по времени и тексту, а одинаковые ещё и считаем. */
 export function groupByDay(entries: LogEntry[]): LogDay[] {
   const days = new Map<string, LogDay>()

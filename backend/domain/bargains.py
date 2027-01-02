@@ -1,9 +1,11 @@
 """Какую игру выгодно купить ради карточек, которые из неё выпадут."""
 
 from collections import defaultdict
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from enum import StrEnum
 from functools import cached_property
+from math import inf
 
 from domain.pricing import get_seller_price
 from domain.sales import get_fair_price
@@ -116,6 +118,22 @@ class Bargain:
     def is_good(self, min_profit: int) -> bool:
         """Стоит ли покупать: заработок достаточный, и держится он не на везении."""
         return self.profit >= max(min_profit, self.offer.price * MIN_MARGIN) and (self.chance is None or self.chance >= LUCK)
+
+
+def choose_to_buy(bargains: Iterable[Bargain], money: float = inf) -> list[Bargain]:
+    """Что купить на эти деньги: сначала то, где каждый рубль принесёт больше.
+
+    Одну и ту же игру продают и отдельно, и в наборах, но карточки из неё выпадут только один раз.
+    """
+    chosen: list[Bargain] = []
+    games: set[str] = set()
+    for bargain in sorted(bargains, key=lambda bargain: bargain.margin, reverse=True):
+        app_ids = {game.app_id for game in bargain.games}
+        if bargain.offer.price <= money and games.isdisjoint(app_ids):
+            chosen.append(bargain)
+            games |= app_ids
+            money -= bargain.offer.price
+    return chosen
 
 
 def count_drops(size: int) -> int:

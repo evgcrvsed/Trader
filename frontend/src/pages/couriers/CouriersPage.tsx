@@ -35,7 +35,7 @@ export function CouriersPage() {
   const filters = useUrlFilters({ show: 'good', q: '', page: '1' })
   const { q, show } = filters.values
   const isAll = show === 'all'
-  const page = Math.max(1, Number(filters.values.page) || 1)
+  const page = Number(filters.values.page)
   const query = useCouriers({ q, is_all: isAll, page })
   const switches = useSettings().data?.switches
 

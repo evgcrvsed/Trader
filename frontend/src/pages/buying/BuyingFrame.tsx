@@ -13,7 +13,7 @@ import { Warnings } from './Warnings'
 
 const useTexts = defineTexts(
   { standing: 'Стоят в Steam', waiting: 'Ждут очереди', planned: 'Встанут, если включить', settings: 'Настройки', bought: 'Что уже куплено' },
-  { standing: 'Standing in Steam', waiting: 'In the queue', planned: 'Ready to place', settings: 'Settings', bought: 'What was bought' },
+  { standing: 'Active in Steam', waiting: 'In the queue', planned: 'Ready to place', settings: 'Settings', bought: 'What was bought' },
 )
 
 /** Общая рамка закупки: выключатель, вкладки и то, о чём стоит знать на любой из них. */

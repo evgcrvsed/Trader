@@ -31,6 +31,14 @@ class ShortFormatter(logging.Formatter):
         return super().format(record)
 
 
+def explain_crash(record: logging.LogRecord) -> bool:
+    """О сбое в самом кабинете uvicorn пишет под своим именем и по-английски."""
+    record.name = 'Кабинет'
+    if str(record.msg).startswith('Exception in ASGI application'):
+        record.msg, record.args = 'Внутренний сбой, подробности в журнале', ()
+    return True
+
+
 telegram = TelegramHandler()
 
 
@@ -44,6 +52,7 @@ def setup_logging() -> None:
     # На подробном уровне библиотеки печатают адреса с ключами Steam Guard и каждое обращение к кабинету
     for library in ('urllib3', 'uvicorn', 'asyncio', 'alembic'):
         logging.getLogger(library).setLevel(logging.WARNING)
+    logging.getLogger('uvicorn.error').addFilter(explain_crash)
 
 
 def set_telegram(settings: TelegramSettings | None) -> None:

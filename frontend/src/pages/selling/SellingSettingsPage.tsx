@@ -1,11 +1,10 @@
+import { STEAM } from '@/app/engines'
 import { SettingsForm } from '@/app/SettingsForm'
 import { defineTexts } from '@/i18n'
 import { Card, FieldGrid, GamePicker, Hint, MoneyField, Note, NumberField } from '@/ui'
 
 import { SellingFrame } from './SellingFrame'
 import css from './SellingSettingsPage.module.css'
-
-const STEAM = '753'
 
 const useTexts = defineTexts(
   {
@@ -27,7 +26,7 @@ const useTexts = defineTexts(
     sellEvery: 'Проверять цены раз в',
     minutes: 'мин',
     sellEveryHint:
-      'Бот смотрит, не перебил ли кто твою цену, и выставляет новое. Чем реже, тем больше времени у закупки и парсера: запросы к Steam у них общие. Когда им делать нечего, проверяет каждые 5 минут.',
+      'Бот смотрит, не перебил ли кто твою цену, и выставляет новое. Чем реже, тем больше времени у других дел: запросы к Steam у них общие. Когда им делать нечего, проверяет каждые 5 минут.',
     ignoreDays: 'Отложенные проверять снова через',
     days: 'дн.',
     ignoreDaysHint: 'Это предметы с вкладки «Пока не продаём»: вдруг подорожают. У тех, что уже там, срок не изменится.',
@@ -51,7 +50,7 @@ const useTexts = defineTexts(
     sellEvery: 'Check prices every',
     minutes: 'min',
     sellEveryHint:
-      'The bot looks whether somebody is cheaper than you and lists new items. The less often, the more time is left for buying and the price scanner: they share the requests to Steam. When those have nothing to do, it checks every 5 minutes.',
+      'The bot checks whether somebody has undercut you and lists new items. The less often, the more time is left for the other tasks: they share the requests to Steam. When those have nothing to do, it checks every 5 minutes.',
     ignoreDays: 'Check postponed items again in',
     days: 'days',
     ignoreDaysHint: 'These are the items on the tab “Not selling yet”: they may go up in price. For those already there the time will not change.',

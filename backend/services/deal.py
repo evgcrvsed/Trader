@@ -1,4 +1,5 @@
 from collections.abc import Collection
+from datetime import datetime
 
 from db.session import get_db
 from domain.deals import Trade, match
@@ -44,6 +45,11 @@ class DealService:
         with get_db() as session:
             events = DealRepository(session).get_events(app_ids)
         return sorted(match(events), key=lambda trade: trade.last.made_at, reverse=True)
+
+    def get_card_sales(self, account_id: int, game_ids: Collection[str]) -> list[tuple[str, datetime, int]]:
+        """Продажи карточек этих игр: игра, когда и сколько получили."""
+        with get_db() as session:
+            return DealRepository(session).get_card_sales(account_id, game_ids)
 
     def get_items(self, trades: list[Trade]) -> dict[int, DealRead]:
         """Картинки и описания предметов: номер последнего события сделки -> предмет."""

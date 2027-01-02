@@ -14,7 +14,7 @@ const useTexts = defineTexts(
     restart: 'Собрать заново',
     title: (game: string) => `Собрать ${game} заново?`,
     text: (count: number, speed: number, time: string) =>
-      `Бот заново проверит ${ru.count(count, 'предмет', 'предмета', 'предметов')}. В минуту выходит около ${speed}, так что это займёт не меньше ${time}.\n\nСтарые цены останутся, пока не появятся новые.`,
+      `Бот заново проверит ${ru.count(count, 'предмет', 'предмета', 'предметов')}. В минуту выходит около ${speed}, так что это займёт ${time}.\n\nСтарые цены останутся, пока не появятся новые.`,
     off: 'Парсер сейчас выключен, поэтому начнёт, когда ты его включишь.',
     done: (game: string) => `${game} снова в очереди на сбор`,
   },
@@ -22,13 +22,13 @@ const useTexts = defineTexts(
     restart: 'Collect again',
     title: (game: string) => `Collect ${game} again?`,
     text: (count: number, speed: number, time: string) =>
-      `The bot will check ${en.count(count, 'item', 'items')} again. It does about ${speed} a minute, so it takes at least ${time}.\n\nThe old prices stay until the new ones come.`,
+      `The bot will check ${en.count(count, 'item', 'items')} again. It does about ${speed} a minute, so it takes ${time}.\n\nThe old prices stay until the new ones come.`,
     off: 'The scanner is off now, so it will start when you turn it on.',
     done: (game: string) => `${game} is back in the queue`,
   },
 )
 
-/** Узнать цены собранной игры заново. Это часы работы, поэтому сначала спрашивает. */
+/** Узнать цены собранной игры заново. Это надолго, поэтому сначала спрашивает. */
 export function RestartButton({ game }: { game: ParsedGame }) {
   const t = useTexts()
   const toast = useToast()

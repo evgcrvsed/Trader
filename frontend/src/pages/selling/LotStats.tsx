@@ -25,7 +25,7 @@ const useTexts = defineTexts(
     confirm: 'Открыть подтверждения',
   },
   {
-    count: 'Listings on sale',
+    count: 'Active listings',
     checking: 'the bot is checking prices now',
     soon: 'the bot is about to check prices',
     next: (time: string) => `the bot checks prices at ${time}`,
@@ -35,7 +35,7 @@ const useTexts = defineTexts(
     incomeHelp: (price: string, fee: string) => `Buyers will pay ${price}, and Steam and the games take ${fee} of it. This is the sum without that fee.`,
     hot: 'Likely soon',
     hotHint: (count: number) => `${en.count(count, 'listing', 'listings')} in hot demand`,
-    hotHelp: 'Hot demand: somebody already offers almost your price, or more than a thousand buy orders are waiting. The rest may stay on sale for long.',
+    hotHelp: 'Hot demand: somebody already offers almost your price, or more than a thousand buy orders are waiting. The rest may stay on sale for a long time.',
     waiting: 'Need confirmation',
     waitingHelp: 'Until a listing is confirmed in Steam Guard, nobody sees it on the market. The bot confirms its own listings, usually at once.',
     confirm: 'Open confirmations',

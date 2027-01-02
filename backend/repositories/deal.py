@@ -1,9 +1,11 @@
 from collections.abc import Collection
+from datetime import datetime
 
 from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
+from domain.bargains import STEAM
 from domain.deals import Event
 from models import Deal
 from repositories.base import BaseRepository
@@ -33,6 +35,14 @@ class DealRepository(BaseRepository[Deal]):
 
     def get_by_ids(self, ids: list[int]) -> list[Deal]:
         return list(self.session.scalars(select(Deal).where(Deal.id.in_(ids))).all())
+
+    def get_card_sales(self, account_id: int, game_ids: Collection[str]) -> list[tuple[str, datetime, int]]:
+        """Продажи карточек этих игр: игра, когда и сколько получили. Номер игры стоит в начале названия карточки."""
+        game_id = func.split_part(Deal.name, '-', 1)
+        query = select(game_id, Deal.made_at, Deal.money).where(
+            Deal.account_id == account_id, Deal.is_sale, Deal.app_id == STEAM, game_id.in_(game_ids),
+        )
+        return list(self.session.execute(query).tuples().all())
 
     def has_any(self, account_id: int) -> bool:
         return self.session.scalar(select(func.count()).where(Deal.account_id == account_id)) > 0

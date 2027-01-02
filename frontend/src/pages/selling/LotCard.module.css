@@ -4,6 +4,7 @@
   display: grid;
   grid-row: span 4;
   grid-template-rows: subgrid;
+  grid-template-columns: minmax(0, 1fr); /* на самых узких телефонах картинка шире карточки */
   padding-bottom: var(--s3);
   border: 1px solid var(--line);
   border-radius: var(--radius);

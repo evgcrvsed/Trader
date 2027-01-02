@@ -11,7 +11,7 @@ const useTexts = defineTexts(
     title: (game: string) => `Что выгодно купить в ${game}`,
     collected: (date: string) => `Цены собраны ${date}, с тех пор могли измениться`,
     begun: 'Бот как раз взялся за эту игру, первые цены появятся через несколько минут',
-    left: (count: number, time: string) => `Список ещё пополнится: осталось проверить ${ru.count(count, 'предмет', 'предмета', 'предметов')}, это не меньше ${time}`,
+    left: (count: number, time: string) => `Список ещё пополнится: осталось проверить ${ru.count(count, 'предмет', 'предмета', 'предметов')}, это ${time}`,
     waiting: 'Проверена только часть. Остальное бот соберёт, когда дойдёт очередь',
     untouched: 'Свежие цены бот узнает, когда дойдёт очередь',
     stopped: 'Проверена только часть, остальное сейчас никто не собирает',
@@ -21,11 +21,11 @@ const useTexts = defineTexts(
     title: (game: string) => `What is worth buying in ${game}`,
     collected: (date: string) => `The prices were collected on ${date} and may have changed since`,
     begun: 'The bot has just started on this game, the first prices will come in a few minutes',
-    left: (count: number, time: string) => `The list will grow: ${en.count(count, 'item is', 'items are')} still to check, at least ${time}`,
+    left: (count: number, time: string) => `The list will grow: ${en.count(count, 'item is', 'items are')} still to check, ${time}`,
     waiting: 'Only a part is checked. The bot will collect the rest when its turn comes',
     untouched: 'The bot will get fresh prices when its turn comes',
-    stopped: 'Only a part is checked, and nobody collects the rest now',
-    abandoned: 'Nobody collects the prices of this game now',
+    stopped: 'Only a part is checked, and nobody is collecting the rest now',
+    abandoned: 'Nobody is collecting the prices of this game now',
   },
 )
 

@@ -5,6 +5,7 @@ from decimal import Decimal
 from http import HTTPStatus
 
 from steam import guard
+from steam.checkout import SteamCheckout
 from steam.community import SteamCommunity
 from steam.confirmations import ConfirmationExecutor
 from steam.exceptions import ApiException, InvalidCredentials
@@ -21,7 +22,7 @@ from steam.utils import login_required
 
 
 class SteamClient:
-    """Вход, кошелёк и инвентарь. Остальное разложено по market, confirmations, trades и community."""
+    """Вход, кошелёк и инвентарь. Остальное разложено по market, confirmations, trades, community, store и checkout."""
 
     def __init__(
         self,
@@ -43,6 +44,7 @@ class SteamClient:
         self.trades = SteamTrades(self.session, self.confirmations)
         self.community = SteamCommunity(self.session)
         self.store = SteamStore(self.session)
+        self.checkout = SteamCheckout(self.session)
 
         if steam_guard is not None:
             self.session.guard = steam_guard if isinstance(steam_guard, dict) else guard.load_steam_guard(steam_guard)

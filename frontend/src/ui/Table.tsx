@@ -11,7 +11,7 @@ export interface Column<Row> {
   title: string
   hint?: ReactNode // пояснение под знаком вопроса
   isNumber?: boolean // ровняем по правому краю
-  isWideOnly?: boolean // на телефоне не показываем: есть в подробностях
+  isWideOnly?: boolean // когда тесно, не показываем: есть в подробностях
   isAction?: boolean // кнопка: стоит справа, на телефоне под цифрами
   isLong?: boolean // много текста: на телефоне занимает всю ширину, под цифрами
   render: (row: Row) => ReactNode
@@ -38,7 +38,7 @@ export function Table<Row>({ columns, rows, getKey, renderDetails, isStale }: Ta
         <thead>
           <tr>
             {columns.map((column) => (
-              <th key={column.key} className={column.isNumber ? css.number : undefined}>
+              <th key={column.key} className={[column.isNumber && css.number, column.isWideOnly && css.wide].filter(Boolean).join(' ') || undefined}>
                 <span>
                   {column.title}
                   {column.hint && <Hint>{column.hint}</Hint>}

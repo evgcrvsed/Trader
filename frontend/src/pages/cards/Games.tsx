@@ -3,9 +3,8 @@ import { useEffect } from 'react'
 
 import type { CardGame, CardState, Cards } from '@/api/types'
 import { defineTexts, en, ru, useFormat } from '@/i18n'
-import { Button, Card, Dot, Empty, GameImage, Small, Switch, Table, useConfirm, type Column } from '@/ui'
+import { Button, Card, Dot, Empty, Fold, GameImage, Small, Switch, Table, useConfirm, type Column } from '@/ui'
 
-import { Fold } from './Fold'
 import css from './Games.module.css'
 import { useGameChoice } from './useGameChoice'
 
@@ -59,7 +58,7 @@ const useTexts = defineTexts(
     askTitle: (game: string) => `Farm cards in ${game}?`,
     askText: 'Steam refunds a game while it has less than two hours of playtime. The bot will go over that, and the game can no longer be refunded.',
     empty: 'The list of games is empty so far',
-    emptyHint: 'The bot will fill it in as soon as it starts working: it will look which games still have cards',
+    emptyHint: 'The bot will fill it in as soon as it starts working and sees which games still have cards',
     finished: (count: number) => `All farmed: ${en.count(count, 'game', 'games')}`,
   },
 )

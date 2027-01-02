@@ -4,13 +4,16 @@ import { useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router'
 
 import { ApiError, request } from '@/api/client'
-import { useAccounts, useAction, useSession, useTradingSwitch } from '@/api/queries'
+import { useAccounts, useAction, useSession, useSettings, useStatus, useTradingSwitch } from '@/api/queries'
 import type { Account } from '@/api/types'
+import { useSellingQuestion } from '@/app/useSellingQuestion'
 import { defineTexts, en, ru, useFormat } from '@/i18n'
 import { AccountFields } from '@/pages/account/AccountFields'
 import { useAccountForm } from '@/pages/account/useAccountForm'
 import { Badge, Button, Card, LinkButton, Note, QueryState, useConfirm, useToast } from '@/ui'
+import { useErrorText } from '@/ui/errors'
 
+import { AccountCode } from './AccountCode'
 import css from './AccountPage.module.css'
 import { SettingsFrame } from './SettingsFrame'
 
@@ -28,6 +31,7 @@ const useTexts = defineTexts(
     works: {
       login: 'Сам входит в Steam: пароль сохранён',
       guard: 'Сам вводит код и подтверждает продажи: ключи Steam Guard на месте',
+      unproven: 'Пароль и ключи сохранены. Подходят ли они, станет ясно после проверки входа',
       direct: 'Ходит в Steam напрямую, с этого компьютера',
       proxy: (label: string | null) => (label ? `Ходит в Steam через прокси ${label}` : 'Ходит в Steam через любой рабочий прокси'),
     },
@@ -41,6 +45,8 @@ const useTexts = defineTexts(
     downloadText: 'В нём пароль и ключи открытым текстом. Никому его не показывай и удали сразу после переноса.\n\nТорговать одним аккаунтом должен один бот, поэтому перед запуском на новом месте останови этот.',
     downloadOrders: (count: number) => `В Steam ${ru.count(count, 'стоит заявка', 'стоят заявки', 'стоит заявок')} на покупку. На новом месте бот о них не узнает, поэтому сначала выключи закупку и дождись, пока он их снимет.`,
     trade: 'Торговать этим аккаунтом',
+    tradeTitle: (name: string) => `Торговать аккаунтом ${name}?`,
+    start: 'Запустить',
     trading: 'Бот торгует этим аккаунтом',
     remove: 'Удалить аккаунт',
     removeHint: 'Пароль и ключи сотрутся из базы, а история сделок пропадёт',
@@ -63,6 +69,7 @@ const useTexts = defineTexts(
     works: {
       login: 'Signs in to Steam itself: the password is saved',
       guard: 'Enters the code and confirms sales itself: the Steam Guard keys are here',
+      unproven: 'The password and the keys are saved. Whether they fit will be clear after the sign-in check',
       direct: 'Goes to Steam directly, from this computer',
       proxy: (label: string | null) => (label ? `Goes to Steam through the proxy ${label}` : 'Goes to Steam through any working proxy'),
     },
@@ -76,6 +83,8 @@ const useTexts = defineTexts(
     downloadText: 'It holds the password and the keys as plain text. Do not show it to anyone and delete it right after the move.\n\nOnly one bot may trade with an account, so stop this one before you start the new one.',
     downloadOrders: (count: number) => `${en.count(count, 'buy order is', 'buy orders are')} standing in Steam. The bot in the new place will not know about them, so turn buying off first and wait until they are cancelled.`,
     trade: 'Trade with this account',
+    tradeTitle: (name: string) => `Trade with the account ${name}?`,
+    start: 'Start',
     trading: 'The bot trades with this account',
     remove: 'Delete the account',
     removeHint: 'The password and the keys are erased from the database, and the deal history is lost',
@@ -102,6 +111,7 @@ function EditForm({ account, onClose }: { account: Account; onClose: () => void 
   const t = useTexts()
   const toast = useToast()
   const client = useQueryClient()
+  const getText = useErrorText()
   const { form, set, errors, save } = useAccountForm(account)
   const submit = useMutation({
     mutationFn: save,
@@ -122,7 +132,7 @@ function EditForm({ account, onClose }: { account: Account; onClose: () => void 
       <AccountFields form={form} set={set} errors={errors} saved={account} />
       {submit.error && (
         <Note tone="bad" title={t.failed}>
-          {submit.error.message}
+          {getText(submit.error)}
         </Note>
       )}
       <div className={css.buttons}>
@@ -141,12 +151,22 @@ function AccountCard({ account, isOnly }: { account: Account; isOnly: boolean })
   const format = useFormat()
   const toast = useToast()
   const confirm = useConfirm()
+  const askToSell = useSellingQuestion()
   const client = useQueryClient()
   const navigate = useNavigate()
+  const getText = useErrorText()
   const isPublic = useSession().data?.is_public
+  const isSelling = useSettings().data?.switches.selling
+  const isOn = useStatus().data?.is_on
   const [isEditing, setIsEditing] = useState(false)
   const trading = useTradingSwitch()
   const name = account.nickname || account.login
+
+  // Бот сразу возьмётся за инвентарь этого аккаунта. Если он занят другим, откажет сервер, и спрашивать не о чем
+  const trade = async () => {
+    if (isSelling && !isOn && !(await askToSell({ title: t.tradeTitle(name), confirm: t.start }))) return
+    trading.mutate({ account: account.id, isOn: true })
+  }
 
   const check = useMutation({
     mutationFn: () => request<Account>('POST', `/accounts/${account.id}/login`),
@@ -158,7 +178,7 @@ function AccountCard({ account, isOnly }: { account: Account; isOnly: boolean })
     if (!response.ok) throw new ApiError((await response.json()).detail, response.status)
     const link = document.createElement('a')
     link.href = URL.createObjectURL(await response.blob())
-    link.download = `trader-${account.login}.json`
+    link.download = `asfextended-${account.login}.json`
     link.click()
     URL.revokeObjectURL(link.href)
   })
@@ -190,21 +210,28 @@ function AccountCard({ account, isOnly }: { account: Account; isOnly: boolean })
         </div>
         {check.error && (
           <Note tone="bad" title={t.failed}>
-            {check.error.message}
+            {getText(check.error)}
           </Note>
         )}
         <ul className={css.facts}>
-          <Fact>{t.works.login}</Fact>
-          <Fact>{t.works.guard}</Fact>
+          {account.is_logged_in ? (
+            <>
+              <Fact>{t.works.login}</Fact>
+              <Fact>{t.works.guard}</Fact>
+            </>
+          ) : (
+            <Fact isTrue={false}>{t.works.unproven}</Fact>
+          )}
           <Fact>{account.proxy ? t.works.proxy(account.proxy_label) : t.works.direct}</Fact>
           {!isOnly && account.is_trading && <Fact>{t.trading}</Fact>}
         </ul>
+        <AccountCode account={account.id} />
         {isEditing ? (
           <EditForm account={account} onClose={() => setIsEditing(false)} />
         ) : (
           <div className={css.buttons}>
             {!isOnly && !account.is_trading && (
-              <Button icon={Play} isBusy={trading.isPending} onClick={() => trading.mutate({ account: account.id, isOn: true })}>
+              <Button icon={Play} isBusy={trading.isPending} onClick={trade}>
                 {t.trade}
               </Button>
             )}
