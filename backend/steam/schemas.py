@@ -94,6 +94,18 @@ class OrderBook(SteamSchema):
             'near_count': sum(count for price, count in batched(self.buy_levels, 2) if price >= self.buy_order - near),
         })
 
+    def confirm(self, lot: int) -> Self | None:
+        """Пересчитанный стакан, по которому уже можно ставить новую заявку. lot — самый дешёвый лот точно, в нашей валюте.
+
+        Сошёлся лот — значит, верен и курс. А лучшая заявка на самом деле бывает чуть дороже пересчитанной, поэтому берём её с запасом.
+        None — лот не сошёлся.
+        """
+        if not self.is_lot_at(lot):
+            return None
+        return self.model_copy(update={
+            'buy_order': self.buy_order + self.order_error, 'sell_order': lot, 'is_rough': False, 'order_error': 0, 'lot_error': 0,
+        })
+
     def is_order_at(self, price: int) -> bool:
         """Стоит ли лучшая заявка по этой цене, если не считать погрешности пересчёта."""
         return -self.order_error - price * RATE_DRIFT <= self.buy_order - price <= self.order_excess

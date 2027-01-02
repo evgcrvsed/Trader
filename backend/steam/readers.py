@@ -151,11 +151,15 @@ class GuestMarket(SteamMarket):
         except (TooManyRequests, ApiException):  # не каждому адресу отвечают и на это, тогда обойдёмся примерной
             return item
 
+    def get_exact_lot(self, app_id: str, name: str) -> int:
+        """Самый дешёвый лот точно, в нашей валюте."""
+        return self.get_lowest_price(app_id, name, self.currency)
+
     def make_lot_exact(self, app_id: str, name: str, book: OrderBook) -> OrderBook:
         """Самый дешёвый лот узнаём отдельно и точно, в рублях. Заявки и продажи гостю так не отдают."""
         if not book.is_rough or not book.has_sellers:
             return book
-        return book.model_copy(update={'sell_order': self.get_lowest_price(app_id, name, self.currency), 'lot_error': 0})
+        return book.model_copy(update={'sell_order': self.get_exact_lot(app_id, name), 'lot_error': 0})
 
     def search(self, *args, **kwargs) -> SearchPage:
         page = super().search(*args, **kwargs)

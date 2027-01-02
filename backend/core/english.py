@@ -77,6 +77,8 @@ ENGLISH: dict[str, str] = {
     # Закупка: bots/buyer.py
     'Сверяю свои заявки со Steam': 'Checking my buy orders against Steam',
     'Узнаю свежую цену': 'Getting the latest price',
+    'Узнаю цену для новой заявки': 'Getting the price for a new order',
+    'Через прокси узнал цены для новых заявок: %d из %d': 'Got the prices for new orders through the proxies: %d of %d',
     'Проверяю, выгодно ли ещё покупать': 'Checking whether it still pays to buy',
     'Ставлю заявку за %s': 'Placing a buy order at %s',
     'Снимаю заявку за %s': 'Canceling the %s buy order',

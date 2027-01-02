@@ -1,5 +1,5 @@
 import time
-from collections import defaultdict
+from collections import Counter, defaultdict
 from datetime import UTC, datetime, timedelta
 from itertools import count
 from typing import Any
@@ -12,14 +12,18 @@ from schemas.market_item import ItemKey, MarketItemRead
 from schemas.order import OrderRead
 from services.market_item import MarketItemService
 from services.order import GRACE, OrderService
+from services.price import PriceService
 from services.settings import SettingsService
 from steam.client import SteamClient
 from steam.readers import Desk, Errand, Reader
 from steam.schemas import OrderBook
 
+WANTED_STEP = 600  # столько цен для новых заявок узнаём за проход
 EVERY = timedelta(hours=1)
 RESERVE_EVERY = timedelta(hours=3)
 RETRY_PAUSE = 30 * 60
+COARSE = 60  # копеек: такой запас в новой заявке ничего не портит
+TRIES = 5
 PRECISION = 0.05  # от цены заявки: с большей погрешностью взгляд через прокси точную проверку не заменяет
 
 
@@ -47,22 +51,49 @@ class WatcherBot(BaseBot):
         self.settings = settings
         self.memory = BuyerBot.get_memory(orders.account_id)
         self.asked: dict[ItemKey, datetime] = {}  # о ком уже спрашивали, пусть Steam и не ответил
+        self.tried: dict[ItemKey, datetime] = {}  # чью цену для новой заявки недавно узнавали
         self.reserve_at = datetime.min.replace(tzinfo=UTC)  # когда снова смотреть на те, где первое место стоило слишком дорого
         self.resume_at = 0.0
 
     def has_work(self) -> bool:
         if time.monotonic() < self.resume_at or not self.settings.get_trade().buyer.is_on:
             return False
-        return datetime.now(UTC) >= self.reserve_at or bool(self._get_unseen())
+        self.memory.watched_at = datetime.now(UTC)
+        return datetime.now(UTC) >= self.reserve_at or bool(self._get_wanted() or self._get_unseen())
 
     def process(self) -> None:
         self.resume_at = time.monotonic() + RETRY_PAUSE  # если сорвётся, пусть пока поработают другие
-        if orders := self._get_unseen():
+        if keys := self._get_wanted():
+            self._look_at_wanted(keys)
+        elif orders := self._get_unseen():
             self._look_at_orders(orders)
         else:
             self._look_at_reserve()
             self.reserve_at = datetime.now(UTC) + RESERVE_EVERY
         self.resume_at = 0.0
+
+    def _look_at_wanted(self, keys: list[ItemKey]) -> None:
+        """Цены для новых заявок. Курс сверяем по самому дешёвому лоту: его цену Steam отдаёт и точно, в рублях."""
+        number, known, tries = count(1), 0, Counter()
+
+        def load(reader: Any, key: ItemKey) -> OrderBook | Errand | None:
+            self.show('Узнаю цену для новой заявки', item=key, number=next(number), total=len(keys))
+            book = reader.market.get_order_book(*key)
+            if book is None or not book.is_rough:
+                return book
+            if book.order_error > max(COARSE, book.buy_order * PRECISION):  # доллар или евро: запас вышел бы дорогим
+                tries[key] += 1
+                return Errand(Desk.BOOKS, load) if tries[key] < TRIES else None  # пусть спросит прокси с валютой помельче
+            return Errand(Desk.PRICES, lambda reader, key: book.confirm(reader.market.get_exact_lot(*key)))
+
+        for key, book in self.reader.read(load, keys, Desk.BOOKS):
+            self.tried[key] = datetime.now(UTC)
+            if isinstance(book, OrderBook):
+                PriceService.save(*key, book)
+                known += 1
+            else:
+                self.memory.doubts.add(key)  # пусть точную цену узнает сам аккаунт
+        self.log.info('Через прокси узнал цены для новых заявок: %d из %d', known, len(keys))
 
     def _look_at_orders(self, orders: list[OrderRead]) -> None:
         items, wallet, min_profit = self._get_items(orders), self.items.get_wallet(), self.settings.get_trade().buyer.min_profit
@@ -112,6 +143,11 @@ class WatcherBot(BaseBot):
                 freed += 1
         if reserve:
             self.log.info('Первое место было слишком дорогим у предметов: %d, похоже, освободилось у %d', len(reserve), freed)
+
+    def _get_wanted(self) -> list[ItemKey]:
+        """Список меняет закупка. Кого только что спрашивали, тех она ещё не успела заказать."""
+        before = datetime.now(UTC) - EVERY
+        return [key for key in self.memory.wanted if self.tried.get(key, before) <= before][:WANTED_STEP]
 
     def _get_unseen(self) -> list[OrderRead]:
         """Заявки, на которые давно не смотрели. Только что поставленную гости могут ещё не видеть."""
