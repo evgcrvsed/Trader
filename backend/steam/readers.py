@@ -47,10 +47,15 @@ Answer = TypeVar('Answer')
 class Desk(StrEnum):
     """Окошки Steam. Лимит у каждого свой, и отказывает он в них по отдельности: половине прокси даёт только стаканы."""
 
-    PAGES = 'pages'  # страницы сайта, поиск и продажи предмета. Лимит на них общий, примерно 20 запросов в минуту
+    PAGES = 'pages'  # страницы сайта, поиск и продажи предмета. Лимит на них общий
     BOOKS = 'books'  # стаканы
     PRICES = 'prices'  # самый дешёвый лот точно, в рублях
     STORE = 'store'
+
+
+# Сколько запросов в минуту Steam терпит с одного адреса сколько угодно долго. При 18 страницах он уже через шесть минут просит паузу
+# на полчаса, при 32 — через четыре. Стаканы отдаёт без отказов, там хватает общей настройки
+MOST_PER_MINUTE = {Desk.PAGES: 11, Desk.PRICES: 11}
 
 
 @dataclass(frozen=True)
@@ -175,7 +180,7 @@ class Guest:
     ) -> None:
         self.url = proxy.url
         self.desk = desk
-        self.limiter = RateLimiter(per_minute, stopper.pause, address=f'{proxy.label} {desk}')
+        self.limiter = RateLimiter(min(per_minute, MOST_PER_MINUTE.get(desk, per_minute)), stopper.pause, address=f'{proxy.label} {desk}')
         session = SteamSession(limiter=self.limiter)
         session.http.mount('https://', adapter)
         session.http.trust_env = False

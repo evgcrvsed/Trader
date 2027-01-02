@@ -62,7 +62,7 @@ class CardSettings(BaseModel):
 class TradeSettings(BaseModel):
     cancel_all_on_start: bool = False
     requests_per_minute: PositiveInt = 14
-    proxy_requests_per_minute: PositiveInt = 18  # с каждого прокси. После двадцати Steam просит не частить
+    proxy_requests_per_minute: PositiveInt = 18  # с каждого прокси. Страниц всё равно берём меньше, см. steam/readers.py
     sell_every: PositiveInt = 30  # минут между кругами продажи, пока работает парсер
     price_lifetime: PositiveInt = 30  # минут
     inventory_lifetime: PositiveInt = 60  # минут

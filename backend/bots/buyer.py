@@ -31,7 +31,7 @@ MOVES_STEP = 60  # и столько заявок за это же время с
 MOVES_PER_CHECK = 4
 EXTRA_STEP = 300  # столько лишних заявок снимаем за проход: каждая занимает полсекунды
 IDLE_PAUSE = 5 * 60
-RETRY_PAUSE = 30 * 60
+RETRY_PAUSE = 5 * 60
 REFUSED_PAUSE = 3 * 60 * 60
 SYNC_EVERY = timedelta(days=1)
 FAIL_PAUSE = timedelta(hours=1)

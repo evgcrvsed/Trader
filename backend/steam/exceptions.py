@@ -13,6 +13,10 @@ class ApiException(TranslatedError):
     pass
 
 
+class ListChanged(ApiException):
+    """Пока читали список страница за страницей, в нём что-то купили."""
+
+
 class LoginRequired(TranslatedError):
     pass
 

@@ -2,12 +2,12 @@ from __future__ import annotations
 
 import json
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from http import HTTPStatus
 from typing import TYPE_CHECKING, Any, TypeVar
 from urllib.parse import quote
 
-from steam.exceptions import ApiException, InvalidCredentials, TooManyRequests
+from steam.exceptions import ApiException, InvalidCredentials, ListChanged, TooManyRequests
 from steam.models import GameOptions, SteamUrl
 from steam.schemas import (
     BuyOrder,
@@ -37,6 +37,7 @@ if TYPE_CHECKING:
 ACTIONS = '/market/actions'
 MARKET_PAGE = f'{SteamUrl.COMMUNITY_URL}/market/'
 PAGE_SIZE = 100
+READ_ATTEMPTS = 4  # заявок и лотов много, и пока читаем список, что-нибудь могут купить
 MAX_ORDERS = 1000  # больше за раз не читаем, это уже минута запросов. Те, что старше, проверяются по одной вместе с ценой
 MANY_LOTS_FIRST = {'sort': 2, 'direction': 2}
 EXPENSIVE_FIRST = {'sort': 3, 'direction': 2}
@@ -329,13 +330,19 @@ class SteamMarket:
         return rows
 
     def _load_rows(self, action: str, option: Any, most: int | None = None) -> tuple[list[dict], int]:
-        """Первые строки списка, не больше most, и сколько их у Steam всего."""
+        """Первые строки списка, не больше most, и сколько их у Steam всего. Если список сдвинулся, пока его читали, читаем заново."""
+        for _ in range(READ_ATTEMPTS - 1):
+            with suppress(ListChanged):
+                return self._read_rows(action, option, most)
+        return self._read_rows(action, option, most)
+
+    def _read_rows(self, action: str, option: Any, most: int | None) -> tuple[list[dict], int]:
         rows: list[dict] = []
         total = None
         while True:
             page = self._check(self._query(ACTIONS, action, len(rows), PAGE_SIZE, option))
             if rows and page['cTotal'] != total:  # лот купили, строки сдвинулись, и одну мы могли пропустить
-                raise ApiException('Список изменился, пока его читали (%s)', action)
+                raise ListChanged('Список изменился, пока его читали (%s)', action)
             total = page['cTotal']
             rows += page['rgItems']
             if not page['rgItems'] or len(rows) >= min(total, most or total):

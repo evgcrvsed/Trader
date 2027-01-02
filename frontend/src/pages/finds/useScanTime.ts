@@ -5,6 +5,7 @@ import { defineTexts, useFormat } from '@/i18n'
 const MINUTE = 60_000
 const HOUR = 60 * MINUTE
 const SHARE = 0.85 // столько запросов аккаунта достаётся самим предметам, остальные уходят на их список
+const PAGES_PER_MINUTE = 11 // больше страниц с одного адреса Steam долго не терпит
 const PAGES_PER_ITEM = 0.8 // у остальных предметов и по цене видно, что на них не заработать
 
 const useTexts = defineTexts(
@@ -16,7 +17,7 @@ const useTexts = defineTexts(
 export function getProxySpeed(proxies: Proxy[], perMinute: number) {
   const alive = proxies.filter((proxy) => proxy.is_working)
   const full = alive.filter((proxy) => !proxy.is_refused)
-  return Math.min(alive.length, full.length / PAGES_PER_ITEM) * perMinute
+  return Math.min(alive.length * perMinute, (full.length * Math.min(perMinute, PAGES_PER_MINUTE)) / PAGES_PER_ITEM)
 }
 
 /** Сколько предметов парсер проверяет за минуту и сколько уйдёт на столько-то: «около 20 мин», «не меньше 3 ч». */
