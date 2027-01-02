@@ -4,6 +4,7 @@ from datetime import UTC, datetime, timedelta
 from db.session import get_db
 from domain.demand import BUSY_SALES
 from domain.flips import get_highest_order, get_order_price
+from domain.links import get_title
 from domain.replay import Replay, replay
 from domain.sales import YEAR, get_fair_price, summarize
 from repositories.market_item import MarketItemRepository, ParsedGameRepository
@@ -58,7 +59,10 @@ class MarketItemService:
             MarketItemRepository(session).add_missing([{'app_id': app_id, 'name': name} for name in names])
 
     def save_found(self, app_id: str, items: Iterable[FoundItem | Variant]) -> None:
-        rows = [{'app_id': app_id, 'name': item.name, **item.look.model_dump(exclude={'details'})} for item in items]
+        rows = [
+            {'app_id': app_id, 'name': item.name, 'title': get_title(app_id, item.name), 'kind': item.look.kind, 'icon': item.look.icon}
+            for item in items
+        ]
         if rows:
             with get_db() as session:
                 MarketItemRepository(session).save_all(rows)

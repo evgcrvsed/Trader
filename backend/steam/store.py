@@ -1,17 +1,21 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+import json
+from collections.abc import Iterable
+from datetime import UTC, datetime
+from typing import TYPE_CHECKING, Any
 
 from steam.exceptions import ApiException
 from steam.models import SteamUrl
 from steam.parsers import get_offers
-from steam.schemas import OffersPage
+from steam.schemas import Cart, OffersPage
 
 if TYPE_CHECKING:
     from steam.session import SteamSession
 
 WITH_CARDS = 29  # так в магазине отмечены игры с коллекционными карточками
 GAMES = 998
+COUNTRY = 'RU'  # чьи цены показывать
 
 
 class SteamStore:
@@ -33,6 +37,46 @@ class SteamStore:
             raise ApiException('Магазин Steam не отдал список скидок: HTTP %s', response.status_code)
         page = response.json()
         return OffersPage(total=page['total_count'], offers=get_offers(page['results_html']))
+
+    def get_details(self, offer_ids: Iterable[str]) -> dict[str, dict[str, Any]]:
+        """До какого времени скидка и как положить игру в корзину. За раз не больше сотни, больше в адрес не помещается.
+
+        offer_ids — как в адресе магазина: app/357070 или sub/66335.
+        """
+        kinds = {'app': 'appid', 'sub': 'packageid', 'bundle': 'bundleid'}
+        query = {
+            'ids': [{kinds[kind]: int(number)} for kind, number in (offer_id.split('/') for offer_id in offer_ids) if kind in kinds],
+            'context': {'language': 'russian', 'country_code': COUNTRY, 'steam_realm': 1},
+            'data_request': {'include_basic_info': False},
+        }
+        response = self.session.http.get(f'{SteamUrl.API_URL}/IStoreBrowseService/GetItems/v1/', params={'input_json': json.dumps(query)})
+        if not response.ok:
+            raise ApiException('Магазин Steam не рассказал о скидках: HTTP %s', response.status_code)
+        details = {}
+        for item in response.json()['response'].get('store_items', []):
+            option = item.get('best_purchase_option', {})
+            ends = [discount['discount_end_date'] for discount in option.get('active_discounts') or [] if discount.get('discount_end_date')]
+            details[item['store_url_path'].split('/')[0] + f'/{item["id"]}'] = {
+                'ends_at': datetime.fromtimestamp(min(ends), UTC) if ends else None, 'package_id': option.get('packageid'),
+            }
+        return details
+
+    # Корзина
+
+    def get_cart(self) -> Cart:
+        return self._ask_cart('GetCart', {}, is_change=False)
+
+    def add_to_cart(self, package_ids: Iterable[int]) -> Cart:
+        """Кладёт игры в корзину аккаунта. Деньги это не тратит: оплачивает корзину владелец сам."""
+        return self._ask_cart('AddItemsToCart', {'items': [{'packageid': package_id} for package_id in package_ids]}, is_change=True)
+
+    def _ask_cart(self, action: str, query: dict[str, Any], is_change: bool) -> Cart:
+        url, token = f'{SteamUrl.API_URL}/IAccountCartService/{action}/v1/', {'access_token': self.session.access_token}
+        body = {'input_json': json.dumps({'user_country': COUNTRY} | query)}
+        response = self.session.http.post(url, params=token, data=body) if is_change else self.session.http.get(url, params=token | body)
+        if not response.ok or response.headers.get('x-eresult') != '1':
+            raise ApiException('Steam не пустил в корзину: HTTP %s, код %s', response.status_code, response.headers.get('x-eresult'))
+        return Cart.model_validate(response.json()['response'].get('cart', {}))
 
     def get_owned_games(self) -> set[str]:
         """Игры, которые на аккаунте уже есть, вместе с бесплатными."""

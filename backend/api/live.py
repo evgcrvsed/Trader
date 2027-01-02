@@ -14,7 +14,7 @@ from services.market_item import MarketItemService
 from services.proxy import ProxyService
 from services.settings import SettingsService
 
-SHOWN = 40
+SHOWN = 12  # последних дел и запросов: больше на главной и не помещается
 
 router = APIRouter()
 

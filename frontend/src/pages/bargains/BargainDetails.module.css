@@ -77,19 +77,8 @@
   font-size: 17px;
 }
 
-.buy {
-  display: inline-flex;
-  align-items: center;
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
   gap: var(--s2);
-  min-height: var(--control);
-  padding: 0 var(--s4);
-  border-radius: var(--radius-s);
-  background: var(--text);
-  color: #171214;
-  font-weight: 550;
-  text-decoration: none;
-}
-
-.buy:hover {
-  background: #fff;
 }

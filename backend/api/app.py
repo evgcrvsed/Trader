@@ -6,6 +6,7 @@ from fastapi import APIRouter, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.middleware.gzip import GZipMiddleware
 from starlette.middleware.sessions import SessionMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
@@ -89,4 +90,5 @@ def create_app(trading: TradingManager, farm: CardManager, proxies: ProxyWatch, 
         SessionMiddleware, secret_key=derive_key('cabinet'), max_age=SESSION_LIFETIME, https_only=config.is_public,
     )
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=config.allowed_hosts)
+    app.add_middleware(GZipMiddleware)  # главная спрашивает о новостях раз в полторы секунды, а открывают её и с телефона
     return app

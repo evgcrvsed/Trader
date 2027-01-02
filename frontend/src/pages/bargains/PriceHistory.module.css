@@ -1,0 +1,54 @@
+.history {
+  display: grid;
+  justify-items: start;
+  gap: var(--s2);
+}
+
+.history p {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  color: var(--muted);
+}
+
+.soon {
+  color: var(--warn) !important;
+}
+
+.steps {
+  width: 100%;
+  max-width: 560px;
+}
+
+.steps figcaption {
+  margin-bottom: var(--s2);
+  color: var(--muted);
+}
+
+.steps strong {
+  color: var(--text);
+}
+
+.chart {
+  display: flex;
+  align-items: flex-end;
+  height: 96px;
+  border-bottom: 1px solid var(--line);
+}
+
+/* Короткую скидку тоже должно быть видно и можно нажать */
+.chart button {
+  flex: var(--width) 1 0;
+  min-width: 8px;
+  height: calc(var(--height) * 100%);
+  padding: 0;
+  border: 0;
+  border-top: 2px solid var(--muted);
+  background: rgb(255 255 255 / 0.05);
+  cursor: pointer;
+}
+
+.chart .shown {
+  border-top-color: var(--accent);
+  background: var(--accent-soft);
+}

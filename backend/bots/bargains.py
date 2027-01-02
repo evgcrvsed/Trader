@@ -27,6 +27,7 @@ from steam.store import SteamStore
 STORE_PAUSE = 3  # секунд между страницами магазина
 GAMES_AT_ONCE = 100  # карточки стольких игр маркет показывает одним списком, это около двадцати запросов
 CARDS_AT_ONCE = 30  # столько карточек на странице маркета
+DETAILS_AT_ONCE = 100
 SALES_LIFETIME = timedelta(days=3)
 RETRY_PAUSE = 30 * 60
 # Обычные карточки: без значков, фонов и блестящих карточек
@@ -93,10 +94,19 @@ class BargainBot(BaseBot):
             # Список идёт от дешёвых к дорогим, но отдельные строки Steam ставит не на место
             if all(offer.price > self.settings.max_price for page in pages for offer in page.offers):
                 break
-        self.bargains.save_offers(offers)
+        self.bargains.save_offers(self._add_details(offers), self.settings.max_price)
         self._load_averages()
         self.memory.save_sale(SaleState(read_at=datetime.now(UTC), max_price=self.settings.max_price, is_told=False))
         self.log.info('Игр и наборов со скидкой не дороже %s: %d', format_rub(self.settings.max_price), len(offers))
+
+    def _add_details(self, offers: list[Offer]) -> list[Offer]:
+        """Добавляет, до какого времени скидка и как положить игру в корзину. Не узнали — не страшно, покажем и так."""
+        details: dict[str, dict[str, Any]] = {}
+        parts = [[offer.id for offer in offers[start:start + DETAILS_AT_ONCE]] for start in range(0, len(offers), DETAILS_AT_ONCE)]
+        for _, answer in self.reader.read(lambda reader, part: reader.store.get_details(part), parts):
+            if not isinstance(answer, Exception):
+                details |= answer
+        return [offer.model_copy(update=details.get(offer.id, {})) for offer in offers]
 
     def _load_averages(self) -> None:
         """По примерным ценам сразу видно, каких игр на маркете проверять не стоит. Не узнали их — проверим все."""

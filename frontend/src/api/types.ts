@@ -303,6 +303,13 @@ export interface BargainGame {
   cards: TradingCard[]
 }
 
+/** С какого времени игра стоила столько. Без скидки discount — ноль. */
+export interface OfferPrice {
+  since: string
+  price: number
+  discount: number
+}
+
 export interface Bargain {
   id: string
   name: string
@@ -310,6 +317,8 @@ export interface Bargain {
   image: string
   price: number
   discount: number
+  ends_at: string | null // до какого времени скидка
+  prices: OfferPrice[] // как менялась цена, пока бот за ней следит
   games_count: number // сколько игр в наборе
   owned: number // сколько из них уже есть
   drops: number
@@ -328,6 +337,15 @@ export interface Bargains extends Page<Bargain> {
   good: number // окупятся точно
   maybe: number // похоже, что окупятся
   seen_at: string | null
+  to_buy: string[] // что стоит купить прямо сейчас
+  to_buy_price: number
+}
+
+/** Корзина в магазине Steam после того, как туда положили игры. */
+export interface Cart {
+  count: number
+  total: number
+  balance: number | null
 }
 
 // Настройки

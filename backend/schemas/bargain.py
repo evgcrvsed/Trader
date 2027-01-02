@@ -14,6 +14,8 @@ class OfferRead(BaseModel):
     price: int
     discount: int
     app_ids: list[str]
+    ends_at: datetime | None = None  # до какого времени скидка
+    package_id: int | None = None  # по этому номеру её кладут в корзину
 
 
 class CardRead(BaseModel):
@@ -25,6 +27,16 @@ class CardRead(BaseModel):
     icon: str
     price: int  # самый дешёвый лот
     lots: int
+
+
+class OfferPriceRead(BaseModel):
+    """С какого времени игра стоила столько."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    since: datetime
+    price: int
+    discount: int
 
 
 class SaleState(BaseModel):

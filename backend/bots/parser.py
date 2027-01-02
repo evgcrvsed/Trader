@@ -25,7 +25,10 @@ MAX_LOTS = 50
 MIN_LOTS = 5
 VARIANTS = 10  # в CS у скина в одной строке лоты всех степеней износа, StatTrak и сувениров
 # В TF2 сорок тысяч предметов, а перепродажа у владельца окупалась только на скинах оружия
-SECTIONS = {GameOptions.TF2.app_id: ('скины оружия', {'Quality': ['paintkitweapon']})}
+SECTIONS = {
+    GameOptions.TF2.app_id: ('скины оружия', {'Quality': ['paintkitweapon']}),
+    GameOptions.STEAM.app_id: ('карточки, фоны, смайлики', {}),
+}
 
 
 def get_note(app_id: str) -> str:

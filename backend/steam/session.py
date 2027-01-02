@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import logging
+import socket
 import urllib.parse as urlparse
+from base64 import b64encode
 from http import HTTPStatus
 
 import requests
@@ -26,6 +28,27 @@ class ProxyAdapter(HTTPAdapter):
 
     def proxy_headers(self, proxy: str) -> dict[str, str]:
         return super().proxy_headers(proxy) | {'Host': urlparse.urlsplit(proxy).netloc.rpartition('@')[2]}
+
+
+def open_tunnel(proxy: str, host: str, port: int, timeout: float) -> socket.socket:
+    """Соединение с host через HTTP-прокси. В строке Host, как и у ProxyAdapter, сам прокси."""
+    url = urlparse.urlsplit(proxy)
+    lines = [f'CONNECT {host}:{port} HTTP/1.1', f'Host: {url.hostname}:{url.port}']
+    if url.username:
+        login = f'{urlparse.unquote(url.username)}:{urlparse.unquote(url.password or "")}'
+        lines.append(f'Proxy-Authorization: Basic {b64encode(login.encode()).decode()}')
+    tunnel = socket.create_connection((url.hostname, url.port), timeout)
+    try:
+        tunnel.sendall('\r\n'.join([*lines, '', '']).encode())
+        answer = b''
+        while b'\r\n\r\n' not in answer and (part := tunnel.recv(1024)):
+            answer += part
+        if b' 200' not in answer.partition(b'\r\n')[0]:
+            raise ConnectionError
+    except OSError:
+        tunnel.close()
+        raise
+    return tunnel
 
 
 class HttpSession(requests.Session):

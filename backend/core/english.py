@@ -113,6 +113,7 @@ ENGLISH: dict[str, str] = {
 
     # Сбор цен: bots/parser.py
     'скины оружия': 'weapon skins',
+    'карточки, фоны, смайлики': 'cards, backgrounds, emoticons',
     'Листаю предметы: %s': 'Browsing items: %s',
     'Изучаю цену и продажи': 'Studying the price and sales',
     '%s: проверено предметов: %d из %d': '%s: items checked: %d of %d',
@@ -155,8 +156,6 @@ ENGLISH: dict[str, str] = {
     '%s: прокси не отвечают, работаю напрямую': '%s: the proxies are not responding, connecting directly',
     'ни один прокси не работает': 'none of the proxies work',
     'прокси не работает': 'the proxy does not work',
-    'прокси не отвечает или не пускает на steamcommunity.com':
-        'the proxy is not responding or does not let me through to steamcommunity.com',
     'молчит: выключен или привязан к другому IP': 'no response: it is off or tied to another IP',
     'неверный логин или пароль': 'wrong login or password',
     'порт закрыт': 'the port is closed',
@@ -260,6 +259,9 @@ ENGLISH: dict[str, str] = {
     'Снимаю заявки: %d': 'Cancelling orders: %d',
     'Steam не назвал цену': 'Steam did not tell the price',
     'Не узнал курс': 'Could not find out the exchange rate',
+    'Магазин Steam не рассказал о скидках: HTTP %s': 'The Steam store did not tell about the discounts: HTTP %s',
+    'Steam не пустил в корзину: HTTP %s, код %s': 'Steam did not let into the cart: HTTP %s, code %s',
+    'Эту игру в корзину не положить, открой её в магазине': 'This game cannot be put into the cart, open it in the store',
     'Прокси больше не отвечают': 'The proxies do not answer any more',
     'Steam не отвечает гостям: %s': 'Steam does not answer guests: %s',
     'Не вышло проверить прокси': 'Failed to check the proxies',

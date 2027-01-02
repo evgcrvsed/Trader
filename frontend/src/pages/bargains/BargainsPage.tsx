@@ -11,6 +11,7 @@ import { Badge, Button, Card, Empty, LinkButton, Note, NothingFound, Pager, Pick
 import { BargainDetails } from './BargainDetails'
 import { BargainsFrame } from './BargainsFrame'
 import css from './BargainsPage.module.css'
+import { CartButton } from './CartButton'
 
 const STEAM = '753' // карточки — предметы самого Steam
 const DAY = 24 * 60 * 60_000
@@ -30,6 +31,7 @@ const useTexts = defineTexts(
     sort: 'Порядок',
     sorts: { profit: 'больше заработок', chance: 'надёжнее', margin: 'больше процент', price: 'дешевле' },
     how: 'Нажми на игру, чтобы увидеть её карточки и расчёт. Купленную игру бот найдёт сам и выбьет из неё карточки',
+    cartAll: (count: number, price: string) => `Все ${ru.number(count)} в корзину, ${price}`,
     cardsOff: 'Покупать игры пока рано: выбивание карточек выключено',
     toCards: 'К карточкам',
     sellingOff: 'Выпавшие карточки пока некому продать: в настройках продажи не отмечен Steam',
@@ -40,6 +42,7 @@ const useTexts = defineTexts(
     game: 'Игра',
     pack: (count: number) => `набор, ${ru.count(count, 'игра', 'игры', 'игр')}`,
     price: 'Цена',
+    until: (date: string) => `до ${date}`,
     cards: (count: number) => ru.count(count, 'карточка', 'карточки', 'карточек'),
     income: 'Придёт за них',
     incomeHint: 'В среднем и после комиссии Steam. Какие карточки выпадут, заранее не известно',
@@ -67,6 +70,7 @@ const useTexts = defineTexts(
     sort: 'Order',
     sorts: { profit: 'more profit', chance: 'safer', margin: 'higher percent', price: 'cheaper' },
     how: 'Click a game to see its cards and the arithmetic. The bot will find a game you bought and farm its cards by itself',
+    cartAll: (count: number, price: string) => `All ${en.number(count)} to the cart, ${price}`,
     cardsOff: 'Too early to buy games: card farming is turned off',
     toCards: 'To the cards',
     sellingOff: 'Nobody will sell the dropped cards: Steam is not ticked in the selling settings',
@@ -77,6 +81,7 @@ const useTexts = defineTexts(
     game: 'Game',
     pack: (count: number) => `package, ${en.count(count, 'game', 'games')}`,
     price: 'Price',
+    until: (date: string) => `until ${date}`,
     cards: (count: number) => en.count(count, 'card', 'cards'),
     income: 'You get',
     incomeHint: 'On average and after the Steam fee. Nobody knows which cards will drop',
@@ -130,7 +135,17 @@ export function BargainsPage() {
         </div>
       ),
     },
-    { key: 'price', title: t.price, isNumber: true, render: (bargain) => format.money(bargain.price) },
+    {
+      key: 'price',
+      title: t.price,
+      isNumber: true,
+      render: (bargain) => (
+        <>
+          {format.money(bargain.price)}
+          {bargain.ends_at && <Small>{t.until(format.date(bargain.ends_at))}</Small>}
+        </>
+      ),
+    },
     {
       key: 'income',
       title: t.income,
@@ -221,7 +236,10 @@ export function BargainsPage() {
               </Toolbar>
               {data.rows.length > 0 ? (
                 <>
-                  <p className={css.how}>{t.how}</p>
+                  <div className={css.how}>
+                    <p>{t.how}</p>
+                    {data.to_buy.length > 1 && <CartButton ids={data.to_buy}>{t.cartAll(data.to_buy.length, format.money(data.to_buy_price))}</CartButton>}
+                  </div>
                   <Table columns={columns} rows={data.rows} getKey={(bargain) => bargain.id} renderDetails={(bargain) => <BargainDetails bargain={bargain} />} isStale={bargains.isPlaceholderData} />
                   <Pager page={page} size={data.page_size} count={data.count} onChange={(next) => set('page')(String(next))} />
                 </>

@@ -7,10 +7,9 @@ from decimal import Decimal
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-import requests
 from requests.structures import CaseInsensitiveDict
 
-from steam.exceptions import LoginRequired, ProxyConnectionError
+from steam.exceptions import LoginRequired
 
 
 def login_required(func):
@@ -131,14 +130,6 @@ class Credentials:
         self.login = login
         self.password = password
         self.api_key = api_key
-
-
-def ping_proxy(proxies: dict) -> bool:
-    try:
-        requests.get('https://steamcommunity.com/', proxies=proxies, timeout=20)
-        return True
-    except Exception:
-        raise ProxyConnectionError('прокси не отвечает или не пускает на steamcommunity.com') from None
 
 
 def create_cookie(name: str, cookie: str, domain: str) -> dict:

@@ -17,7 +17,7 @@ from steam.schemas import InventoryItem, WalletInfo
 from steam.session import SteamSession
 from steam.store import SteamStore
 from steam.trades import SteamTrades
-from steam.utils import login_required, ping_proxy
+from steam.utils import login_required
 
 
 class SteamClient:
@@ -47,21 +47,9 @@ class SteamClient:
         if steam_guard is not None:
             self.session.guard = steam_guard if isinstance(steam_guard, dict) else guard.load_steam_guard(steam_guard)
         if proxies:
-            self.set_proxies(proxies)
+            self.session.http.proxies.update(proxies)
         if login_cookies:
             self.set_login_cookies(login_cookies)
-
-    def set_proxies(self, proxies: dict) -> dict:
-        if not isinstance(proxies, dict):
-            raise TypeError(
-                'Proxy must be a dict. Example: '
-                r'\{"http": "http://login:password@host:port"\, "https": "http://login:password@host:port"\}',
-            )
-
-        if ping_proxy(proxies):
-            self.session.http.proxies.update(proxies)
-
-        return proxies
 
     def set_login_cookies(self, cookies: dict) -> None:
         self.session.http.cookies.update(cookies)

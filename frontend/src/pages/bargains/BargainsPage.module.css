@@ -40,6 +40,18 @@
   color: var(--muted);
 }
 
+.how {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s3);
+}
+
+.how p {
+  flex: 1 1 320px;
+}
+
 @media (max-width: 760px) {
   .game img {
     width: 96px;

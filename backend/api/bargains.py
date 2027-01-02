@@ -1,16 +1,20 @@
 """Игры со скидкой, которые окупятся карточками."""
 
+from datetime import datetime
 from typing import Annotated, Self
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
 
-from api.common import PAGE_SIZE, get_page, pick_account
+from api.accounts import connect
+from api.common import PAGE_SIZE, Farm, get_page, pick_account
+from core.language import tr
 from domain.bargains import STEAM, Bargain, Card, GameCards, Precision, get_usual_price
 from domain.links import make_url
-from schemas.bargain import SaleState
+from schemas.bargain import OfferPriceRead, SaleState
 from services.bargain import BargainService
 from services.settings import SettingsService
+from steam.exceptions import ApiException
 
 STORE_URL = 'https://store.steampowered.com'
 SORTS = {
@@ -58,7 +62,7 @@ class GameView(BaseModel):
     def of(cls, game: GameCards) -> Self:
         return cls(
             app_id=game.app_id, url=f'{STORE_URL}/app/{game.app_id}',
-            name=game.name or game.cards[0].card.kind.removesuffix(' Trading Card'),
+            name=game.name or game.cards[0].card.kind,
             size=game.size, drops=game.drops, income=game.income, cards=[CardView.of(card) for card in game.cards],
         )
 
@@ -70,6 +74,8 @@ class BargainView(BaseModel):
     image: str
     price: int
     discount: int
+    ends_at: datetime | None  # до какого времени скидка
+    prices: list[OfferPriceRead]  # как менялась цена, пока бот за ней следит
     games_count: int  # сколько игр в наборе
     owned: int  # сколько из них уже есть
     drops: int
@@ -82,14 +88,18 @@ class BargainView(BaseModel):
     games: list[GameView]
 
     @classmethod
-    def of(cls, bargain: Bargain, owned: set[str], min_profit: int) -> Self:
+    def of(cls, bargain: Bargain, owned: set[str], min_profit: int, prices: list[OfferPriceRead]) -> Self:
         offer = bargain.offer
         return cls(
-            **offer.model_dump(exclude={'app_ids'}), url=f'{STORE_URL}/{offer.id}', games_count=len(offer.app_ids),
+            **offer.model_dump(exclude={'app_ids'}), url=f'{STORE_URL}/{offer.id}', games_count=len(offer.app_ids), prices=prices,
             owned=len(owned.intersection(offer.app_ids)), drops=bargain.drops, income=bargain.income, profit=bargain.profit,
             margin=round(bargain.margin, 1), chance=bargain.chance, precision=bargain.precision, is_pending=is_pending(bargain, min_profit),
             games=[GameView.of(game) for game in bargain.games],
         )
+
+
+class CartChoice(BaseModel):
+    ids: list[str]  # как в адресе магазина: app/357070 или sub/66335
 
 
 def is_pending(bargain: Bargain, min_profit: int) -> bool:
@@ -103,7 +113,7 @@ def is_pending(bargain: Bargain, min_profit: int) -> bool:
 def get_bargains(q: str = '', sort: str = 'profit', is_all: bool = False, page: Annotated[int, Query(ge=1)] = 1):
     account = pick_account()
     if account is None:
-        return {'rows': [], 'count': 0, 'page_size': PAGE_SIZE, 'known': 0, 'total': 0, 'good': 0, 'maybe': 0, 'seen_at': None}
+        return {'rows': [], 'count': 0, 'page_size': PAGE_SIZE, 'known': 0, 'total': 0, 'good': 0, 'maybe': 0, 'seen_at': None, 'to_buy': [], 'to_buy_price': 0}
     service, settings = BargainService(account.id), SettingsService().get_trade().bargains
     bargains, owned, min_profit = service.get_bargains(settings.max_price), service.get_owned(), settings.min_profit
     text = q.strip().lower()
@@ -115,8 +125,9 @@ def get_bargains(q: str = '', sort: str = 'profit', is_all: bool = False, page: 
     known, total = service.get_counts()
     shown = get_page(found, page)
     service.load_cards(shown)
+    history = service.get_price_history([bargain.offer.id for bargain in shown])
     return {
-        'rows': [BargainView.of(bargain, owned, min_profit) for bargain in shown],
+        'rows': [BargainView.of(bargain, owned, min_profit, history.get(bargain.offer.id, [])) for bargain in shown],
         'count': len(found),
         'page_size': PAGE_SIZE,
         'known': known,  # про сколько игр уже понятно, окупятся ли они
@@ -124,7 +135,35 @@ def get_bargains(q: str = '', sort: str = 'profit', is_all: bool = False, page: 
         'good': sure,  # окупятся точно: цены сверены с продажами
         'maybe': len(good) - sure,  # похоже, что окупятся
         'seen_at': SettingsService().get_sale().read_at,
+        'to_buy': [bargain.offer.id for bargain in good if bargain.precision is Precision.SALES],  # что стоит купить прямо сейчас
+        'to_buy_price': sum(bargain.offer.price for bargain in good if bargain.precision is Precision.SALES),
     }
+
+
+@router.post('/cart')
+def add_to_cart(choice: CartChoice):
+    """Кладёт игры в корзину Steam. Оплачивает её владелец сам: деньги кабинет не тратит."""
+    account = pick_account()
+    packages = BargainService(account.id).get_packages(choice.ids) if account else []
+    if not packages:
+        raise HTTPException(400, tr('Эту игру в корзину не положить, открой её в магазине'))
+    store = connect(account).store
+    try:
+        cart = store.get_cart()
+        if fresh := [package_id for package_id in packages if package_id not in cart.package_ids]:
+            cart = store.add_to_cart(fresh)
+    except ApiException as error:
+        raise HTTPException(502, str(error)) from None
+    return {'count': len(cart.lines), 'total': cart.total, 'balance': account.balance}
+
+
+@router.post('/bought')
+def note_purchase(farm: Farm):
+    """Владелец оплатил корзину: сразу смотрим, что он купил, и беремся за карточки."""
+    if account := pick_account():
+        BargainService(account.id).save_owned(connect(account).store.get_owned_games())
+        farm.wake()
+    return {'ok': True}
 
 
 @router.post('/restart')

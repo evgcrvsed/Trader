@@ -2,9 +2,11 @@ import { ExternalLink } from 'lucide-react'
 
 import type { Bargain, BargainGame, TradingCard } from '@/api/types'
 import { defineTexts, en, ru, useFormat } from '@/i18n'
-import { Badge, ItemImage } from '@/ui'
+import { Badge, ItemImage, LinkButton } from '@/ui'
 
 import css from './BargainDetails.module.css'
+import { CartButton } from './CartButton'
+import { PriceHistory } from './PriceHistory'
 
 const useTexts = defineTexts(
   {
@@ -22,7 +24,8 @@ const useTexts = defineTexts(
     usual: (price: string) => `обычно берут за ${price}`,
     lots: (count: number) => ru.count(count, 'лот', 'лота', 'лотов'),
     sold: (count: number) => `${ru.count(count, 'покупка', 'покупки', 'покупок')} за месяц`,
-    buy: 'Открыть в магазине Steam',
+    cart: (price: string) => `В корзину за ${price}`,
+    store: 'Страница в магазине',
   },
   {
     drops: (drops: number, size: number) => `${en.count(drops, 'card', 'cards')} of ${size} will drop: Steam gives only half of the set`,
@@ -39,7 +42,8 @@ const useTexts = defineTexts(
     usual: (price: string) => `usually sells for ${price}`,
     lots: (count: number) => en.count(count, 'listing', 'listings'),
     sold: (count: number) => `${en.count(count, 'sale', 'sales')} a month`,
-    buy: 'Open in the Steam store',
+    cart: (price: string) => `Add to cart for ${price}`,
+    store: 'Store page',
   },
 )
 
@@ -53,16 +57,19 @@ export function BargainDetails({ bargain }: { bargain: Bargain }) {
       {bargain.games.map((game) => (
         <GameCards key={game.app_id} game={game} hasName={bargain.games_count > 1} />
       ))}
+      <PriceHistory bargain={bargain} />
       <div className={css.total}>
         {bargain.owned > 0 && bargain.games_count > 1 && <p>{t.owned(bargain.owned)}</p>}
         {without > 0 && <p>{t.without(without)}</p>}
         <strong>{t.total(format.money(bargain.income), format.money(bargain.price), format.profit(bargain.profit), bargain.games_count > 1)}</strong>
         {bargain.chance !== null && <p>{t.chance(format.percent(bargain.chance * 100))}</p>}
         {bargain.precision !== 'sales' && <p>{bargain.is_pending ? t.pending : t.rough}</p>}
-        <a className={css.buy} href={bargain.url} target="_blank" rel="noreferrer">
-          <ExternalLink size={18} />
-          {t.buy}
-        </a>
+        <div className={css.buttons}>
+          <CartButton ids={[bargain.id]}>{t.cart(format.money(bargain.price))}</CartButton>
+          <LinkButton to={bargain.url} target="_blank" rel="noreferrer" icon={ExternalLink}>
+            {t.store}
+          </LinkButton>
+        </div>
       </div>
     </div>
   )

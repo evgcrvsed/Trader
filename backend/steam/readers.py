@@ -29,6 +29,7 @@ NAME = 'Trader/2.0'  # гостю с именем, под которым ход�
 PER_MINUTE = 10
 TRIES = 4  # столько гостей пробуют прочитать одно и то же
 MAX_FAILURES = 3  # столько раз подряд не вышло: прокси пора отдохнуть
+SPARE = 5  # столько гостей ждут рядом: если у кого-то не выйдет, дело сразу возьмёт другой
 REST = 10 * 60
 RATE_LIFETIME = 6 * 60 * 60
 # По этой вещи узнаём курс: она дорогая, поэтому копейки его не портят, и продают её всегда
@@ -160,7 +161,7 @@ class Guest:
 class GuestPool(Reader):
     """Раздаёт чтение гостям: каждый берёт следующее дело, как только Steam ему разрешит."""
 
-    pages = 20
+    pages = 60
 
     def __init__(self, load_proxies: Callable[[], list[ProxyRead]], currency: int, stopper: Stopper, note: Callable[..., None]) -> None:
         self.load_proxies = load_proxies
@@ -213,7 +214,7 @@ class GuestPool(Reader):
                     guest.failures = 0
                     answers.put((thing, answer))
 
-        threads = [threading.Thread(target=work, args=(guest,), name='guest', daemon=True) for guest in self.guests[:left]]
+        threads = [threading.Thread(target=work, args=(guest,), name='guest', daemon=True) for guest in self.guests[:left + SPARE]]
         for thread in threads:
             thread.start()
         try:

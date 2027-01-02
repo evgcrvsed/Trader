@@ -149,3 +149,8 @@ def get_usual_price(item: MarketItemRead) -> int:
 def get_income(price: int, wallet: WalletInfo, lowest_price: int) -> int:
     """Сколько придёт с продажи по этой цене. Дешевле lowest_price бот не выставляет."""
     return 0 if price <= lowest_price else get_seller_price(price, wallet)
+
+
+def get_full_price(price: int, discount: int) -> int:
+    """Сколько игра стоила до скидки. Магазин называет цену целыми рублями."""
+    return round(price / (1 - discount / 100) / 100) * 100 if discount < 100 else price

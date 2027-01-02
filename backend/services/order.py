@@ -20,7 +20,8 @@ from services.market_item import MarketItemService
 from steam.models import GameOptions
 from steam.schemas import BuyOrder
 
-GAMES = (GameOptions.TF2, GameOptions.DOTA2, GameOptions.CS, GameOptions.RUST, GameOptions.DST)  # где бот умеет закупать
+# Где бот умеет закупать
+GAMES = (GameOptions.TF2, GameOptions.DOTA2, GameOptions.CS, GameOptions.RUST, GameOptions.DST, GameOptions.STEAM)
 APP_IDS = [game.app_id for game in GAMES]
 GRACE = timedelta(minutes=10)  # только что поставленной заявки в списке Steam может ещё не быть
 

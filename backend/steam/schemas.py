@@ -237,6 +237,12 @@ class FoundItem(SteamSchema):
     price_text: str | None = Field(None, validation_alias='strMinSellSubtotal')
     currency: int | None = Field(None, validation_alias='eCurrency')
 
+    @field_validator('game')
+    @classmethod
+    def read_signs(cls, value: str) -> str:
+        """«s&amp;box» -> «s&box»."""
+        return html.unescape(value)
+
     @property
     def has_wear(self) -> bool:
         """Скин CS: в строке поиска все его степени износа сразу."""
@@ -270,6 +276,19 @@ class Offer(SteamSchema):
     price: int
     discount: int = 0
     app_ids: list[str]
+    ends_at: datetime | None = None  # до какого времени скидка
+    package_id: int | None = None  # по этому номеру её кладут в корзину
+
+
+class Cart(SteamSchema):
+    """Корзина аккаунта в магазине."""
+
+    total: int = Field(0, validation_alias=AliasPath('subtotal', 'amount_in_cents'))
+    lines: list[dict] = Field([], validation_alias='line_items')
+
+    @property
+    def package_ids(self) -> set[int]:
+        return {line['packageid'] for line in self.lines if 'packageid' in line}
 
 
 class OffersPage(SteamSchema):

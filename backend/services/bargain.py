@@ -1,15 +1,23 @@
 from collections.abc import Collection, Iterable, Mapping
+from dataclasses import replace
 from datetime import UTC, datetime
 
 from sqlalchemy.orm import Session
 
 from core.steam_tools import CardAverage
 from db.session import get_db
-from domain.bargains import STEAM, Bargain, GameCards, collect, count_drops, estimate_card, get_income
+from domain.bargains import STEAM, Bargain, GameCards, collect, count_drops, estimate_card, get_full_price, get_income
+from domain.links import get_title
 from domain.pricing import get_junk_price
-from repositories.bargain import CardAverageRepository, CardOfferRepository, CardSetRepository, OwnedGameRepository
+from repositories.bargain import (
+    CardAverageRepository,
+    CardOfferRepository,
+    CardSetRepository,
+    OfferPriceRepository,
+    OwnedGameRepository,
+)
 from repositories.card_game import CardGameRepository
-from schemas.bargain import CardRead, OfferRead
+from schemas.bargain import CardRead, OfferPriceRead, OfferRead
 from services.market_item import MarketItemService
 from services.settings import SettingsService
 from steam.schemas import FoundItem, Offer
@@ -41,15 +49,36 @@ class BargainService:
         fresh = {game.app_id for game in CardGameRepository(session, self.account_id).get_own()}
         return OwnedGameRepository(session, self.account_id).get_ids() | fresh
 
-    def save_offers(self, offers: Iterable[Offer]) -> None:
-        """Новый список вместо прежнего: скидка на то, чего в нём нет, уже кончилась."""
+    def save_offers(self, offers: Iterable[Offer], max_price: int) -> None:
+        """Новый список вместо прежнего: скидка на то, чего в нём нет, уже кончилась. max_price — до какой цены его читали."""
         now = datetime.now(UTC)
         rows = {offer.id: offer.model_dump() | {'seen_at': now} for offer in offers}
         with get_db() as session:
-            repo = CardOfferRepository(session)
+            repo, prices = CardOfferRepository(session), OfferPriceRepository(session)
+            known = prices.get_last()
+            news = [
+                {'offer_id': row['id'], 'price': row['price'], 'discount': row['discount']}
+                for row in rows.values() if known.get(row['id']) != (row['price'], row['discount'])
+            ] + [
+                {'offer_id': offer.id, 'price': get_full_price(offer.price, offer.discount), 'discount': 0}
+                for offer in repo.get_cheap_first() if offer.id not in rows and offer.price <= max_price
+            ]
+            prices.add_missing([row | {'since': now} for row in news])
             if rows:
                 repo.save_all(list(rows.values()))
             repo.delete_old(now)
+
+    def get_packages(self, offer_ids: Collection[str]) -> list[int]:
+        """По каким номерам эти игры кладут в корзину."""
+        with get_db() as session:
+            offers = CardOfferRepository(session).get_cheap_first()
+            return [offer.package_id for offer in offers if offer.id in offer_ids and offer.package_id]
+
+    def get_price_history(self, offer_ids: Collection[str]) -> dict[str, list[OfferPriceRead]]:
+        """Как менялись цены игр с тех пор, как бот за ними следит."""
+        with get_db() as session:
+            history = OfferPriceRepository(session).get_history(offer_ids)
+            return {offer_id: [OfferPriceRead.model_validate(row) for row in rows] for offer_id, rows in history.items()}
 
     def save_owned(self, app_ids: Collection[str]) -> None:
         if not app_ids:  # игры есть у каждого, кто торгует. Значит, Steam просто не ответил как надо
@@ -90,11 +119,15 @@ class BargainService:
     @staticmethod
     def _get_known(session: Session, app_ids: Collection[str]) -> dict[str, GameCards]:
         """Что известно о карточках этих игр: лучше всего цены с маркета, а пока их нет, то примерные."""
+        averages = CardAverageRepository(session).get_by_app()
         games = {
             app_id: GameCards(app_id, average.size, average.income, is_rough=True, name=average.name)
-            for app_id, average in CardAverageRepository(session).get_by_app().items() if app_id in app_ids
+            for app_id, average in averages.items() if app_id in app_ids
         }
-        return games | {app_id: GameCards(app_id, *sums) for app_id, sums in CardSetRepository(session).get_sums(app_ids).items()}
+        return games | {
+            app_id: GameCards(app_id, *sums, name=averages[app_id].name if app_id in averages else '')
+            for app_id, sums in CardSetRepository(session).get_sums(app_ids).items()
+        }
 
     def save_cards(self, app_ids: Collection[str], found: Iterable[FoundItem], currency: int) -> None:
         """Раскладывает карточки по играм. Номер игры стоит в начале названия: «357070-ULTAKAAR 03»."""
@@ -103,7 +136,9 @@ class BargainService:
             app_id, price = item.name.split('-', 1)[0], item.get_price(currency)
             if app_id in sets and price:
                 look = item.look
-                sets[app_id][item.name] = CardRead(name=item.name, title=look.title, kind=look.kind, icon=look.icon, price=price, lots=item.lots)
+                sets[app_id][item.name] = CardRead(
+                    name=item.name, title=get_title(STEAM, item.name), kind=look.kind, icon=look.icon, price=price, lots=item.lots,
+                )
         wallet, lowest, now = self.items.get_wallet(), self._get_lowest_price(), datetime.now(UTC)
         rows = []
         for app_id, found_cards in sets.items():
@@ -156,7 +191,7 @@ class BargainService:
             for app_id, cards in sets.items()
         }
         for bargain in bargains:
-            bargain.games = [full.get(game.app_id, game) for game in bargain.games]
+            bargain.games = [replace(full[game.app_id], name=game.name) if game.app_id in full else game for game in bargain.games]
 
     def get_unchecked_cards(self, max_price: int, min_profit: int, since: datetime, limit: int) -> list[str]:
         """Карточки самых многообещающих игр, о продажах которых ещё не узнавали: спрашивать обо всех слишком долго."""

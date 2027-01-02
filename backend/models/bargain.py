@@ -19,6 +19,19 @@ class CardOffer(Base):
     discount: Mapped[int]
     app_ids: Mapped[list[str]] = mapped_column(ARRAY(Text))  # в наборе игр несколько
     seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))  # когда видели его на распродаже
+    ends_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # до какого времени скидка
+    package_id: Mapped[int | None]  # по этому номеру её кладут в корзину
+
+
+class OfferPrice(Base):
+    """Как менялась цена игры: строка появляется, когда бот увидел новую цену."""
+
+    __tablename__ = 'offer_prices'
+
+    offer_id: Mapped[str] = mapped_column(Text, primary_key=True)
+    since: Mapped[datetime] = mapped_column(DateTime(timezone=True), primary_key=True)
+    price: Mapped[int]
+    discount: Mapped[int]  # 0 — скидка кончилась
 
 
 class CardSet(Base):

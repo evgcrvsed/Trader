@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import gzip
 import random
+import ssl
 import struct
 import time
 from base64 import b64encode
@@ -15,7 +16,6 @@ from contextlib import suppress
 from datetime import UTC, datetime, timedelta
 from enum import IntEnum
 from typing import NamedTuple, TypeVar
-from urllib.parse import urlsplit
 
 import requests
 import websocket
@@ -26,7 +26,7 @@ from steam.guard import generate_one_time_code
 from steam.models import SteamUrl
 from steam.parsers import get_package_apps
 from steam.protobuf import Message, encode
-from steam.session import USER_AGENT
+from steam.session import USER_AGENT, ProxyAdapter, open_tunnel
 
 PROTOCOL = 65580
 PROTOBUF = 0x80000000  # отметка в номере сообщения: дальше protobuf
@@ -101,6 +101,7 @@ class SteamConnection:
         self._http.headers['User-Agent'] = USER_AGENT
         if proxy:
             self._http.proxies = {'https': proxy}
+            self._http.mount('https://', ProxyAdapter())
         self._reset()
 
     def _reset(self) -> None:
@@ -151,20 +152,22 @@ class SteamConnection:
 
     def _connect(self) -> None:
         self._reset()
-        proxy = {}
-        if self.proxy:
-            url = urlsplit(self.proxy)
-            proxy = {
-                'proxy_type': 'http', 'http_proxy_host': url.hostname, 'http_proxy_port': url.port,
-                'http_proxy_auth': (url.username, url.password) if url.username else None,
-            }
         servers = self._load_servers()
         for server in random.sample(servers, min(len(servers), 4)):
             with suppress(OSError, websocket.WebSocketException):
-                self._socket = websocket.create_connection(f'wss://{server}/cmsocket/', timeout=TIMEOUT, **proxy)
+                self._socket = self._dial(server)
                 self._send(Kind.HELLO, encode((1, PROTOCOL)))
                 return
         raise ApiException('До серверов Steam не достучаться')
+
+    def _dial(self, server: str) -> websocket.WebSocket:
+        url = f'wss://{server}/cmsocket/'
+        if not self.proxy:
+            return websocket.create_connection(url, timeout=TIMEOUT)
+        host, _, port = server.partition(':')
+        tunnel = open_tunnel(self.proxy, host, int(port or 443), TIMEOUT)
+        secure = ssl.create_default_context().wrap_socket(tunnel, server_hostname=host)
+        return websocket.create_connection(url, timeout=TIMEOUT, socket=secure)
 
     def _load_servers(self) -> list[str]:
         """Адреса самых свободных серверов."""
