@@ -13,6 +13,7 @@ from repositories.bargain import (
     CardAverageRepository,
     CardOfferRepository,
     CardSetRepository,
+    GamePurchaseRepository,
     OfferPriceRepository,
     OwnedGameRepository,
 )
@@ -46,9 +47,13 @@ class BargainService:
             return self._get_owned(session)
 
     def _get_owned(self, session: Session) -> set[str]:
-        """Список своих игр читаем редко, а свежую покупку раньше замечает тот, кто выбивает карточки."""
+        """Список своих игр читаем редко, а свежую покупку раньше замечает тот, кто выбивает карточки.
+
+        Купленное помним и сами: иногда Steam подолгу не показывает новую игру в списке.
+        """
         fresh = {game.app_id for game in CardGameRepository(session, self.account_id).get_own()}
-        return OwnedGameRepository(session, self.account_id).get_ids() | fresh
+        bought = {app_id for row in GamePurchaseRepository(session, self.account_id).get_own() if row.is_paid for app_id in row.app_ids}
+        return OwnedGameRepository(session, self.account_id).get_ids() | fresh | bought
 
     def save_offers(self, offers: Iterable[Offer], max_price: int) -> None:
         """Новый список вместо прежнего: скидка на то, чего в нём нет, уже кончилась. max_price — до какой цены его читали."""
