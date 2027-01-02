@@ -1,3 +1,4 @@
+import logging
 import time
 from collections import Counter, defaultdict
 from datetime import UTC, datetime, timedelta
@@ -5,7 +6,7 @@ from itertools import count
 from typing import Any
 
 from bots.base import BaseBot
-from bots.buyer import BuyerBot
+from bots.buyer import BIG_NEWS, BuyerBot
 from domain.flips import estimate
 from domain.orders import is_good, is_worth_checking
 from schemas.market_item import ItemKey, MarketItemRead
@@ -93,7 +94,7 @@ class WatcherBot(BaseBot):
                 known += 1
             else:
                 self.memory.doubts.add(key)  # пусть точную цену узнает сам аккаунт
-        self.log.info('Через прокси узнал цены для новых заявок: %d из %d', known, len(keys))
+        self._tell('Через прокси узнал цены для новых заявок: %d из %d', known, len(keys))
 
     def _look_at_orders(self, orders: list[OrderRead]) -> None:
         items, wallet, min_profit = self._get_items(orders), self.items.get_wallet(), self.settings.get_trade().buyer.min_profit
@@ -117,7 +118,7 @@ class WatcherBot(BaseBot):
                 changed += 1
             if is_precise(book, order.price) and book.near_count <= 1:  # иначе рядом чужая, и кто из них выше, отсюда не видно
                 self.memory.seen[order.key] = datetime.now(UTC)
-        self.log.info('Через прокси просмотрел заявок: %d, точную цену узнаю у %d', len(orders), changed)
+        self._tell('Через прокси просмотрел заявок: %d, точную цену узнаю у %d', len(orders), changed)
 
     def _look_at_reserve(self) -> None:
         """Где первое место стоило слишком дорого, чужую заявку могли уже исполнить или снять."""
@@ -143,6 +144,10 @@ class WatcherBot(BaseBot):
                 freed += 1
         if reserve:
             self.log.info('Первое место было слишком дорогим у предметов: %d, похоже, освободилось у %d', len(reserve), freed)
+
+    def _tell(self, text: str, *numbers: int) -> None:
+        """О паре предметов пишем только в подробный журнал."""
+        self.log.log(logging.INFO if max(numbers) >= BIG_NEWS else logging.DEBUG, text, *numbers)
 
     def _get_wanted(self) -> list[ItemKey]:
         """Список меняет закупка. Кого только что спрашивали, тех она ещё не успела заказать."""

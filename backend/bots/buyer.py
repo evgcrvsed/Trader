@@ -13,7 +13,7 @@ from core.control import StopRequested
 from core.language import tr
 from core.telegram import IMPORTANT
 from domain.flips import Flip
-from domain.orders import fit, is_too_expensive, should_move
+from domain.orders import LIMIT_BALANCES, fit, is_too_expensive, should_move
 from domain.pricing import format_rub
 from schemas.market_item import ItemKey
 from schemas.order import OrderRead
@@ -43,6 +43,8 @@ HELP_PAUSE = timedelta(minutes=15)  # если прокси молчат дол�
 FORGOTTEN = timedelta(days=30)  # предметы вне плана перечитываем раз в месяц: вдруг их снова стали покупать
 CONFIRM_ATTEMPTS = 3
 BIG_NEWS = 50  # о мелких перестановках в Telegram не пишем
+FULL_SHARE = 0.97  # занято столько от предела Steam — считаем, что занято всё
+TELL_EVERY = 10 * 60.0  # и в журнал о них пишем не чаще
 
 Task = tuple[ItemKey, Callable[[], bool]]  # о каком предмете дело и само дело
 
@@ -57,7 +59,7 @@ class Memory:
     is_proven: bool = False  # видели в Steam нашу заявку с правильной ценой
     trial: tuple[ItemKey | None, str] = (None, '')  # предмет, на котором это проверяем, и номер заявки
     balance: int = 0
-    limit: int | None = None  # на какую сумму можно поставить нам. Узнаём, когда Steam откажет
+    limit: int | None = None  # на какую сумму можно поставить нам. Точно узнаём, когда Steam откажет
     seen: dict[ItemKey, datetime] = field(default_factory=dict)  # когда на предмет поглядывали через прокси
     doubts: set[ItemKey] = field(default_factory=set)  # где при этом что-то изменилось: там нужна точная цена
     wanted: list[ItemKey] = field(default_factory=list)  # что собираемся заказать, когда прокси узнают цену. Сначала самое выгодное
@@ -90,6 +92,7 @@ class BuyerBot(BaseBot):
         self.is_stopping = False  # закупку выключили, снимаем заявки
         self.is_swept = False  # сняли все, и Steam это подтвердил
         self.placed = 0
+        self.told, self.told_at = 0, -TELL_EVERY  # что и когда последний раз писали в журнал
 
     @classmethod
     def get_memory(cls, account_id: int) -> Memory:
@@ -177,8 +180,11 @@ class BuyerBot(BaseBot):
 
     def _choose(self, plan: list[Flip], standing: list[OrderRead]) -> set[ItemKey]:
         """На чём заявкам стоять: самое выгодное, что помещается в предел Steam."""
-        limit, prices = self.memory.limit, {order.key: order.price for order in standing}
-        return {flip.item.key for flip in (plan if limit is None else fit(plan, limit, prices))}
+        return {flip.item.key for flip in fit(plan, self._get_limit(), {order.key: order.price for order in standing})}
+
+    def _get_limit(self) -> int:
+        """На какую сумму Steam разрешит заявки. Пока он ни разу не отказал, считаем сами."""
+        return self.memory.balance * LIMIT_BALANCES if self.memory.limit is None else self.memory.limit
 
     def _get_wanted(self, plan: list[Flip], standing: list[OrderRead], paused: set[ItemKey]) -> list[ItemKey]:
         """Что заказать осталось, но цену пора узнать заново. Через прокси это минуты, а сам аккаунт спрашивал бы часами."""
@@ -392,12 +398,14 @@ class BuyerBot(BaseBot):
         return sum(order.price for order in self.orders.get_standing())
 
     def _report(self, done: int) -> None:
-        count = len(self.orders.get_standing())
-        total = format_rub(self._get_total())
-        if self.memory.limit is not None:
+        count, money = len(self.orders.get_standing()), self._get_total()
+        total = format_rub(money)
+        if money >= self._get_limit() * FULL_SHARE:
             total = tr('%s, больше Steam не разрешает', total)
         if done:
-            self.log.info('Заявок стоит: %d на %s', count, total)
+            if abs(count - self.told) >= BIG_NEWS or time.monotonic() > self.told_at + TELL_EVERY:
+                self.log.info('Заявок стоит: %d на %s', count, total)
+                self.told, self.told_at = count, time.monotonic()
         else:
             if self.placed >= BIG_NEWS:
                 self.log.info('Расставил заявки: %d на %s', count, total, extra=IMPORTANT)

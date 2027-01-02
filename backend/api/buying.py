@@ -5,13 +5,11 @@ from pydantic import BaseModel
 
 from api.common import PAGE_SIZE, get_page
 from api.flips import SORTS, FlipView, find
-from domain.orders import fit
+from domain.orders import LIMIT_BALANCES, fit
 from schemas.account import AccountRead
 from services.account import AccountService
 from services.order import OrderService
 from services.settings import SettingsService
-
-LIMIT = 10  # балансов: на большую сумму Steam заявок не разрешает
 
 router = APIRouter()
 
@@ -56,7 +54,7 @@ def get_orders(
     service = OrderService(account.id)
     suitable = service.get_plan(settings, account.balance)
     standing = {order.key: order for order in service.get_standing()}
-    allowed = None if account.balance is None else account.balance * LIMIT
+    allowed = None if account.balance is None else account.balance * LIMIT_BALANCES
     plan = suitable if allowed is None else fit(suitable, allowed, {key: order.price for key, order in standing.items()})
     waiting = [flip for flip in plan if flip.item.key not in standing]
     flips = service.get_flips(reversed(standing.values()), suitable) if show == 'standing' else waiting  # новые сверху

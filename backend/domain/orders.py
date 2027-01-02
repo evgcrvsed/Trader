@@ -13,6 +13,7 @@ BIG_MARKETS = {game.app_id for game in (GameOptions.STEAM, GameOptions.CS, GameO
 OFTEN = 12  # раз в месяц
 WEEKLY_MARGIN = 40  # %
 RARE_MARGIN = 60
+LIMIT_BALANCES = 10  # на большую сумму Steam заявок не разрешает
 LOWEST_MARGIN = 25  # %, при меньшем стоящую заявку снимаем в любом случае
 MIN_YEAR_SALES = 12  # если покупают реже, обычная цена держится на нескольких сделках, и верить ей нельзя
 TOLERANCE = 0.03  # из-за копеек заявку не трогаем: новая встаёт в очередь последней

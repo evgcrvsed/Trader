@@ -11,7 +11,7 @@ import { useKnownOrders } from './useKnownOrders'
 const useTexts = defineTexts(
   {
     where: 'Где покупать',
-    whereHint: 'В TF2 купленное можно продать сразу, поэтому там бот покупает больше всего. В остальных играх Steam разрешает это только через неделю, и бот берёт лишь самое надёжное',
+    whereHint: 'В TF2 купленное можно продать сразу. В остальных играх Steam разрешает это только через неделю, поэтому там бот ждёт от предмета большего заработка',
     rules:
       'Заявки бот ставит от самых выгодных к менее выгодным. Когда Steam больше не разрешает, лучшая находка занимает место самой слабой заявки.\n\nЗаработок нужен от 30%. Но в других играх, кроме TF2, купленное неделю лежит, и цена может упасть. Поэтому там, чем реже предмет покупают, тем больше нужен запас: от 40%, если реже 12 раз в месяц, и от 60%, если реже раза в неделю. В небольших играх всегда от 60%. Всё это проверено на прошлом годе.\n\nПока купленное не продано, второй такой же предмет бот не берёт.',
     everywhere: 'Во всех играх',
@@ -27,7 +27,7 @@ const useTexts = defineTexts(
   },
   {
     where: 'Where to buy',
-    whereHint: 'What is bought in TF2 can be sold at once, so the bot buys there most of all. In other games Steam allows it only after a week, and the bot takes only the safest items',
+    whereHint: 'What is bought in TF2 can be sold at once. In other games Steam allows it only after a week, so there the bot wants an item to bring more',
     rules:
       'The bot places orders from the best ones down to the weaker ones. When Steam allows no more, a better find takes the place of the weakest order.\n\nA purchase must bring 30% or more. But outside TF2 it lies for a week, and the price may fall. So the less often an item is bought there, the more it has to bring: 40% if it is bought less than 12 times a month, 60% if less than once a week. In small games it is always 60%. All of this is checked on the past year.\n\nUntil a purchase is sold, the bot does not buy a second item of the same kind.',
     everywhere: 'In all games',
