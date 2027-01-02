@@ -40,6 +40,11 @@ class ParserSettings(BaseModel):
     couriers_per_day: PositiveInt = 1
 
 
+class CardSettings(BaseModel):
+    is_on: bool = False
+    keep_refunds: bool = True  # не накручивать часы в играх, за которые ещё можно вернуть деньги
+
+
 class TradeSettings(BaseModel):
     cancel_all_on_start: bool = False
     requests_per_minute: PositiveInt = 12
@@ -50,3 +55,4 @@ class TradeSettings(BaseModel):
     seller: SellerSettings = SellerSettings()
     buyer: BuyerSettings = BuyerSettings()
     parser: ParserSettings = ParserSettings()
+    cards: CardSettings = CardSettings()

@@ -1,0 +1,17 @@
+from datetime import datetime
+
+from pydantic import BaseModel, ConfigDict
+
+
+class CardGameRead(BaseModel):
+    """Игра, в которой ещё выпадают карточки."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    app_id: str
+    name: str
+    drops_left: int
+    dropped: int = 0
+    hours: float
+    refund_until: datetime | None = None
+    skip_until: datetime | None = None

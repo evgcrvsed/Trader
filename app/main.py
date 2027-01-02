@@ -16,6 +16,7 @@ from sqlalchemy.exc import OperationalError
 from core.config import CabinetSettings, DatabaseSettings
 from core.logger import set_telegram, set_verbose, setup_logging
 from db.session import init_db
+from services.farming import CardManager
 from services.legacy_import import import_old_storage
 from services.settings import SettingsService, WeakPassword
 from services.trading import TradingManager
@@ -28,9 +29,11 @@ def open_cabinet() -> None:
     settings = CabinetSettings()
     trading = TradingManager()
     trading.resume()
+    cards = CardManager()
+    cards.start()
     log.info('Кабинет открыт: %s', settings.address or f'http://localhost:{settings.port}')
     uvicorn.run(
-        create_app(trading, settings), host=settings.host, port=settings.port, log_config=None, access_log=False,
+        create_app(trading, cards, settings), host=settings.host, port=settings.port, log_config=None, access_log=False,
         forwarded_allow_ips='*' if settings.is_public else None,  # адрес посетителя сообщает Caddy, напрямую сюда не попасть
     )
 

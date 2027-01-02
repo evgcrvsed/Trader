@@ -33,5 +33,6 @@ class Account(Base):
 
     # Последний успешный вход
     cookies: Mapped[str | None] = mapped_column(EncryptedText)
+    client_token: Mapped[str | None] = mapped_column(EncryptedText)  # вход не на сайт, а туда, куда входит клиент Steam
     balance: Mapped[int | None]
     checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

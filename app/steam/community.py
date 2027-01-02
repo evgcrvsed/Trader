@@ -2,15 +2,36 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from steam.exceptions import ApiException, InvalidCredentials
+from steam.models import SteamUrl
+from steam.parsers import get_card_drops, get_steam_id
+from steam.schemas import CardDrops
+from steam.utils import login_required
+
 if TYPE_CHECKING:
     from steam.session import SteamSession
 
 
 class SteamCommunity:
-    """Профили и друзья. Торговый бот ими пока не пользуется."""
+    """Профили, друзья и значки."""
 
     def __init__(self, session: SteamSession) -> None:
         self.session = session
+
+    @login_required
+    def get_card_drops(self) -> list[CardDrops]:
+        """Игры с карточками и сколько их там ещё выпадет."""
+        steam_id, found, page, pages = self.session.guard['steamid'], [], 1, 1
+        while page <= pages:
+            response = self.session.http.get(f'{SteamUrl.COMMUNITY_URL}/profiles/{steam_id}/badges/', params={'p': page, 'l': 'english'})
+            if not response.ok:
+                raise ApiException(f'Steam не отдал страницу значков: HTTP {response.status_code}')
+            if get_steam_id(response.text) != steam_id:  # гостю Steam остаток карточек не показывает
+                raise InvalidCredentials('Вход больше не действует')
+            rows, pages = get_card_drops(response.text)
+            found += rows
+            page += 1
+        return found
 
     def get_profile(self, steam_id: str) -> dict:
         params = {'steamids': steam_id, 'key': self.session.api_key}

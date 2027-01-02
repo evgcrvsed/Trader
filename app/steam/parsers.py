@@ -7,6 +7,10 @@ import json
 import re
 from typing import TYPE_CHECKING
 
+from bs4 import BeautifulSoup
+
+from steam.schemas import CardDrops
+
 if TYPE_CHECKING:
     from steam.models import Game
 
@@ -14,6 +18,58 @@ if TYPE_CHECKING:
 def get_wallet_info_from_html(html: str) -> dict | None:
     match = re.search(r'var g_rgWalletInfo = (.*?);', html)
     return json.loads(match.group(1)) if match else None
+
+
+def get_steam_id(html: str) -> str | None:
+    """Чей это вход. None — страницу показали гостю."""
+    match = re.search(r'g_steamID = "(\d+)"', html)
+    return match.group(1) if match else None
+
+
+def get_card_drops(html: str) -> tuple[list[CardDrops], int]:
+    """Игры со страницы значков, где написано, сколько карточек ещё выпадет, и сколько всего таких страниц."""
+    page = BeautifulSoup(html, 'html.parser')
+    found = []
+    for row in page.select('.badge_row'):
+        if row.select_one('.salespend_card_drop_info'):  # праздничный набор: его карточки дают не за игру
+            continue
+        link, drops = row.select_one('a.badge_row_overlay'), row.select_one('.progress_info_bold')
+        app = re.search(r'/gamecards/(\d+)/?$', link['href']) if link else None  # у набора из металлических карточек в конце ещё ?border=1
+        if not app or not drops:
+            continue
+        left = re.search(r'(\d+) card drops? remaining', drops.get_text())
+        hours = re.search(r'([\d,.]+) hrs', row.select_one('.badge_title_stats_playtime').get_text())
+        name = row.select_one('.badge_title').find(string=True, recursive=False)
+        found.append(CardDrops(
+            app_id=app[1], name=' '.join(name.split()), drops_left=int(left[1]) if left else 0,
+            hours=float(hours[1].replace(',', '')) if hours else 0,
+        ))
+    pages = [int(link.get_text()) for link in page.select('.pagelink') if link.get_text().isdigit()]
+    return found, max(pages, default=1)
+
+
+def get_package_apps(data: bytes) -> list[str]:
+    """Какие игры внутри покупки. Steam описывает её в своём двоичном виде: вид значения, имя, само значение."""
+    sizes = {2: 4, 3: 4, 4: 4, 6: 4, 7: 8, 10: 8}
+    place, path, apps = 4, [], []  # первые четыре байта — номер вида записи
+    while place < len(data):
+        kind, place = data[place], place + 1
+        if kind in (8, 11):  # конец вложенного списка
+            if not path:
+                break
+            path.pop()
+            continue
+        end = data.index(0, place)
+        name, place = data[place:end].decode(errors='replace'), end + 1
+        if kind == 0:
+            path.append(name)
+        elif kind == 1:
+            place = data.index(0, place) + 1
+        else:
+            value, place = data[place:place + sizes[kind]], place + sizes[kind]
+            if path and path[-1] == 'appids':
+                apps.append(str(int.from_bytes(value, 'little')))
+    return apps
 
 
 def merge_items_with_descriptions_from_inventory(inventory_response: dict, game: Game) -> dict:

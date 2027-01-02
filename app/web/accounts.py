@@ -153,7 +153,8 @@ def import_account(transfer: AccountTransfer):
     except LoginTaken:
         raise HTTPException(409, 'Такой аккаунт здесь уже есть') from None
     settings, here = transfer.settings, SettingsService().get_trade()
-    settings.buyer, settings.parser.couriers_buy = here.buyer, here.parser.couriers_buy  # тратить деньги на новом месте разрешают заново
+    # Тратить деньги и выбивать карточки на новом месте разрешают заново
+    settings.buyer, settings.parser.couriers_buy, settings.cards = here.buyer, here.parser.couriers_buy, here.cards
     SettingsService().save_trade(settings)
     if transfer.telegram:
         SettingsService().save_telegram(transfer.telegram)

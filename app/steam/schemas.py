@@ -175,6 +175,15 @@ class ItemPage(SteamSchema):
     my_orders: list[BuyOrder] = []  # свои заявки на него. Для CS Steam их так не отдаёт
 
 
+class CardDrops(SteamSchema):
+    """Строка страницы значков: сколько карточек ещё выпадет в игре."""
+
+    app_id: str
+    name: str
+    drops_left: int
+    hours: float
+
+
 class InventoryItem(SteamSchema):
     asset_id: str = Field(validation_alias='id')
     app_id: str = Field(validation_alias='appid')

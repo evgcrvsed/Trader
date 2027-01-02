@@ -6,7 +6,7 @@ from fastapi import APIRouter, Request
 from pydantic import BaseModel, Field, PositiveInt, ValidationError
 
 from core.logger import set_verbose
-from schemas.settings import BuyerSettings, ParserSettings, SellerSettings, TradeSettings
+from schemas.settings import ParserSettings, SellerSettings, TradeSettings
 from services.settings import SettingsService
 from steam.models import GameOptions
 from web.render import explain_errors, render
@@ -42,8 +42,8 @@ class SettingsForm(BaseModel):
     parser_portion: PositiveInt
     parser_games: Annotated[str, Field(pattern=r'^\s*\d+(\s*,\s*\d+)*\s*$')] = ''
 
-    def to_settings(self, buyer: BuyerSettings) -> TradeSettings:
-        """Закупка настраивается на своей странице, её настройки оставляем как есть."""
+    def to_settings(self, now: TradeSettings) -> TradeSettings:
+        """now — нынешние настройки. Закупка и карточки настраиваются на своих страницах, их оставляем как есть."""
         return TradeSettings(
             cancel_all_on_start=self.cancel_all_on_start,
             verbose_logs=self.verbose_logs,
@@ -58,7 +58,8 @@ class SettingsForm(BaseModel):
                 ignore_days=self.seller_ignore_days,
                 max_per_item=self.seller_max_per_item,
             ),
-            buyer=buyer,
+            buyer=now.buyer,
+            cards=now.cards,
             parser=ParserSettings(
                 is_on=self.parser_is_on,
                 games=re.findall(r'\d+', self.parser_games),
@@ -123,7 +124,7 @@ async def save_settings(request: Request):
     values = {name: value for name, value in form.items() if value != ''} | {'seller_games': form.getlist('seller_games')}
     errors = {}
     try:
-        settings = SettingsForm.model_validate(values).to_settings(SettingsService().get_trade().buyer)
+        settings = SettingsForm.model_validate(values).to_settings(SettingsService().get_trade())
     except ValidationError as error:
         errors = explain_errors(error)
     else:

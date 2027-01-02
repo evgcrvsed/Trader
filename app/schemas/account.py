@@ -80,5 +80,6 @@ class AccountRead(BaseModel):
     is_trading: bool
     old_deals_page: int | None
     cookies: str | None
+    client_token: str | None
     balance: int | None
     checked_at: datetime | None

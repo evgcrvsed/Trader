@@ -46,7 +46,7 @@ class AccountService:
             for name, value in data.model_dump().items():
                 if value is not None or name == 'proxy_id':
                     setattr(account, name, value)
-            account.cookies = None  # сменились данные или прокси: входим заново
+            account.cookies = account.client_token = None  # сменились данные или прокси: входим заново
 
     def delete(self, account_id: int) -> None:
         with get_db() as session:
@@ -61,6 +61,10 @@ class AccountService:
             account.checked_at = datetime.now(UTC)
             if balance is not None:
                 account.balance = balance
+
+    def save_client_token(self, account_id: int, token: str | None) -> None:
+        with get_db() as session:
+            AccountRepository(session).get_by_id(account_id).client_token = token
 
     def set_trading(self, account_id: int, is_trading: bool) -> None:
         with get_db() as session:

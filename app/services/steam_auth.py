@@ -6,6 +6,7 @@ from schemas.proxy import ProxyRead
 from services.account import AccountService
 from services.proxy import ProxyService
 from steam.client import SteamClient
+from steam.connection import SteamConnection
 from steam.exceptions import InvalidCredentials, ProxyConnectionError
 from steam.limiter import RateLimiter
 from steam.schemas import WalletInfo
@@ -36,6 +37,14 @@ class SteamAuthService:
         wallet = self._restore(client, account) or self._login(client, account)
         self._save_session(client, account, wallet.balance)
         return client, wallet
+
+    def get_connection(self, account: AccountRead) -> SteamConnection:
+        """Подключение, каким пользуется клиент Steam. Откроет его тот, кому оно нужно."""
+        proxy = self._pick_proxy(account)
+        return SteamConnection(
+            account.login, account.password, account.steam_id, account.shared_secret, account.client_token,
+            lambda token: self.accounts.save_client_token(account.id, token), proxy.url if proxy else None,
+        )
 
     def _save_session(self, client: SteamClient, account: AccountRead, balance: int | None = None) -> None:
         self.accounts.save_login(account.id, json.dumps(client.session.dump_cookies()), balance)

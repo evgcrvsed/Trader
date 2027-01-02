@@ -1,0 +1,49 @@
+{% extends 'base.html' %}
+{% block title %}Карточки · Trader{% endblock %}
+{% block content %}
+<header class="top">
+  <h1>Карточки</h1>
+</header>
+{% if saved %}<p class="note good">Сохранено. Бот учтёт это сразу.</p>{% endif %}
+
+<p class="note warn">Соглашение Steam запрещает любых ботов, а накрутку часов и карточки без живого игрока называет отдельно. Случаев, чтобы за это заблокировали один обычный аккаунт, не известно, но Steam вправе сделать это без предупреждения, вместе с играми и балансом. Включай, если согласен на такой риск.</p>
+
+<form class="card" method="post" action="/cards">
+  <label class="switch"><input type="checkbox" name="is_on" {{ 'checked' if values.is_on }}><span>Выбивать карточки<span class="hint">Бот сообщает Steam, что игра запущена, и карточки падают в инвентарь, а дальше их продаёт продавец. Сами игры он не скачивает и не запускает. Сядешь играть сам — бот уступит и продолжит, когда закончишь</span></span></label>
+  <label class="switch"><input type="checkbox" name="keep_refunds" {{ 'checked' if values.keep_refunds }}><span>Не трогать игры, за которые ещё можно вернуть деньги<span class="hint">Steam возвращает деньги, только если игра куплена меньше 14 дней назад и в ней меньше двух часов. Выпадение карточек эти часы накрутит</span></span></label>
+  <button class="button main">Сохранить</button>
+</form>
+
+{% if not has_account %}
+<p class="muted">Сначала добавь аккаунт.</p>
+{% else %}
+<div data-live>
+<dl class="totals" data-part="totals">
+  <div><dt>Осталось выбить</dt><dd>{{ left }}</dd></div>
+  <div data-tip="Сколько карточек выпало, пока играл бот."><dt>Уже выбил</dt><dd>{{ dropped }}</dd></div>
+</dl>
+<div data-part="list">
+{% if activity %}<p class="note">{{ activity }}</p>{% endif %}
+{% if games %}
+<div class="card table">
+  <table>
+    <thead><tr><th>Игра</th><th>Осталось карточек</th><th data-tip="Пока в игре меньше трёх часов, карточки могут не выпадать, поэтому сначала бот набирает часы сразу во многих играх, а потом выбивает по одной.">Наиграно</th><th>Что с ней</th></tr></thead>
+    <tbody>
+      {% for game in games %}
+      <tr>
+        <td><a href="https://store.steampowered.com/app/{{ game.app_id }}" target="_blank" rel="noopener">{{ game.name }}</a></td>
+        <td data-label="Осталось карточек"><strong>{{ game.drops_left }}</strong></td>
+        <td data-label="Наиграно">{{ ('%.1f' | format(game.hours)) | replace('.', ',') }} ч</td>
+        <td data-label="Что с ней">{% if game.app_id in playing %}<strong class="plus">запущена</strong>{% elif game.app_id in aside %}карточки не падали, отложена до {{ game.skip_until | local_date }}{% elif game.app_id in kept %}можно вернуть до {{ game.refund_until | local_date }}{% else %}<span class="muted">ждёт</span>{% endif %}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+<p class="muted">{{ 'Карточек не осталось: во всех играх они уже выпали. Новые игры бот найдёт сам.' if values.is_on else 'Включи выбивание, и бот посмотрит, в каких играх карточки ещё остались.' }}</p>
+{% endif %}
+</div>
+</div>
+{% endif %}
+{% endblock %}

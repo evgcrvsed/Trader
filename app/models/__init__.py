@@ -1,5 +1,6 @@
 from models.account import Account
 from models.base import Base
+from models.card_game import CardGame
 from models.courier import Courier, CourierLot, CourierPurchase
 from models.deal import Deal
 from models.ignored_item import IgnoredItem
@@ -13,6 +14,6 @@ from models.proxy import Proxy
 from models.setting import Setting
 
 __all__ = [
-    'Account', 'Base', 'Courier', 'CourierLot', 'CourierPurchase', 'Deal', 'IgnoredItem', 'Inventory', 'Lot', 'MarketItem',
-    'Order', 'ParsedGame', 'Price', 'Proxy', 'Setting',
+    'Account', 'Base', 'CardGame', 'Courier', 'CourierLot', 'CourierPurchase', 'Deal', 'IgnoredItem', 'Inventory', 'Lot',
+    'MarketItem', 'Order', 'ParsedGame', 'Price', 'Proxy', 'Setting',
 ]
